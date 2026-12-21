@@ -1,0 +1,389 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://osdi.xaclabs.dev/schemas/osdi-config.schema.json",
+  "title": "OSDI Organization Configuration",
+  "description": "Schema for OSDI organization configuration YAML files stored in an <org>/.osdi repository. Any YAML file may declare any subset of the top-level keys; files are merged by the OSDI CLI.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "organization": {
+      "$ref": "#/$defs/organization"
+    },
+    "sources": {
+      "type": "array",
+      "description": "Read-only external community sources (for example Discord or Slack) ingested into OSDI.",
+      "items": {
+        "$ref": "#/$defs/source"
+      }
+    },
+    "members": {
+      "type": "object",
+      "description": "Organization members keyed by a stable member key. GitHub is the primary governance identity; other platforms bind through identities.",
+      "additionalProperties": {
+        "$ref": "#/$defs/member"
+      }
+    },
+    "groups": {
+      "type": "object",
+      "description": "Governance groups (committees, SIGs, WGs, and teams) keyed by a stable group key.",
+      "additionalProperties": {
+        "$ref": "#/$defs/group"
+      }
+    },
+    "label_sets": {
+      "type": "object",
+      "description": "Reusable label sets keyed by label set name. Each set maps label names to their color and description.",
+      "additionalProperties": {
+        "$ref": "#/$defs/labelSet"
+      }
+    },
+    "repos": {
+      "type": "object",
+      "description": "Repository declarations keyed by repository name. Repositories inherit organization.repo_defaults and declare only their differences.",
+      "additionalProperties": {
+        "$ref": "#/$defs/repo"
+      }
+    }
+  },
+  "$defs": {
+    "label": {
+      "type": "object",
+      "description": "A GitHub label definition.",
+      "additionalProperties": false,
+      "required": ["color"],
+      "properties": {
+        "color": {
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{6}$",
+          "description": "Six-character hexadecimal label color without a leading '#' (for example \"d73a4a\")."
+        },
+        "description": {
+          "type": "string",
+          "description": "Human-readable description of the label."
+        }
+      }
+    },
+    "labelSet": {
+      "type": "object",
+      "description": "A reusable collection of labels keyed by label name.",
+      "additionalProperties": {
+        "$ref": "#/$defs/label"
+      }
+    },
+    "repoDefaults": {
+      "type": "object",
+      "description": "Default repository settings inherited by all repositories unless overridden per repository.",
+      "additionalProperties": false,
+      "properties": {
+        "label_sets": {
+          "type": "array",
+          "description": "Names of label sets applied to repositories by default.",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "has_issues": {
+          "type": "boolean",
+          "description": "Whether repositories have GitHub Issues enabled by default."
+        },
+        "has_discussions": {
+          "type": "boolean",
+          "description": "Whether repositories have GitHub Discussions enabled by default."
+        },
+        "has_wiki": {
+          "type": "boolean",
+          "description": "Whether repositories have the GitHub Wiki enabled by default."
+        },
+        "has_projects": {
+          "type": "boolean",
+          "description": "Whether repositories have GitHub Projects enabled by default."
+        },
+        "allow_squash_merge": {
+          "type": "boolean",
+          "description": "Whether squash merges are allowed by default."
+        },
+        "allow_merge_commit": {
+          "type": "boolean",
+          "description": "Whether merge commits are allowed by default."
+        },
+        "allow_rebase_merge": {
+          "type": "boolean",
+          "description": "Whether rebase merges are allowed by default."
+        },
+        "delete_branch_on_merge": {
+          "type": "boolean",
+          "description": "Whether head branches are deleted automatically after merge by default."
+        }
+      }
+    },
+    "organization": {
+      "type": "object",
+      "description": "Top-level organization metadata, endpoints, safety switches, and repository defaults.",
+      "additionalProperties": false,
+      "required": ["github_org"],
+      "properties": {
+        "github_org": {
+          "type": "string",
+          "minLength": 1,
+          "description": "GitHub organization login managed by this configuration (for example \"acme-core\")."
+        },
+        "display_name": {
+          "type": "string",
+          "description": "Human-readable organization display name."
+        },
+        "description": {
+          "type": "string",
+          "description": "Short description of the organization."
+        },
+        "website": {
+          "type": "string",
+          "format": "uri",
+          "description": "Public organization website URL."
+        },
+        "osdi_endpoint": {
+          "type": "string",
+          "format": "uri",
+          "description": "Public OSDI Worker endpoint for this organization (for example \"https://osdi.acme.dev\")."
+        },
+        "discussion_repo": {
+          "type": "string",
+          "default": ".osdi",
+          "description": "Repository that hosts organization discussions. Defaults to \".osdi\"."
+        },
+        "manage_org_members": {
+          "type": "boolean",
+          "default": false,
+          "description": "When true, manage organization member removals and demotions. Defaults to false for progressive adoption safety."
+        },
+        "prune_unmanaged_labels": {
+          "type": "boolean",
+          "default": false,
+          "description": "When true, delete existing repository labels not declared in configuration. Defaults to false for progressive adoption safety."
+        },
+        "repo_defaults": {
+          "$ref": "#/$defs/repoDefaults"
+        }
+      }
+    },
+    "source": {
+      "type": "object",
+      "description": "A read-only external collection source using the platform-neutral space_id and channel_id identifiers.",
+      "additionalProperties": false,
+      "required": ["provider", "name", "space_id", "channel_id", "kind"],
+      "properties": {
+        "provider": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Source platform provider (for example \"discord\" or \"slack\")."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Unique source name, such as the channel or forum name."
+        },
+        "space_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Provider workspace or server identifier (for example a Discord Guild ID or Slack Workspace ID)."
+        },
+        "channel_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Provider channel or forum identifier."
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["forum", "channel"],
+          "description": "Source channel kind: \"forum\" or \"channel\"."
+        },
+        "group": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Optional group key from groups used for attribution."
+        }
+      }
+    },
+    "member": {
+      "type": "object",
+      "description": "An organization member with a primary GitHub identity and optional identities on other platforms.",
+      "additionalProperties": false,
+      "required": ["github"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Member display name."
+        },
+        "github": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Primary GitHub login for this member."
+        },
+        "org_role": {
+          "type": "string",
+          "enum": ["owner", "member", "emeritus"],
+          "default": "member",
+          "description": "Organization governance role. Defaults to \"member\"."
+        },
+        "bio": {
+          "type": "string",
+          "description": "Short member biography or role summary."
+        },
+        "identities": {
+          "type": "object",
+          "description": "Extensible map of platform name to platform-specific identity (for example discord or slack user ID).",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "githubTeam": {
+      "type": "object",
+      "description": "Optional GitHub Team mapping for a group. Declaring it puts the group under GitHub Team plan/apply governance; omitting it leaves the group as metadata only.",
+      "additionalProperties": false,
+      "properties": {
+        "slug": {
+          "type": "string",
+          "minLength": 1,
+          "description": "GitHub Team slug."
+        },
+        "privacy": {
+          "type": "string",
+          "enum": ["closed", "secret"],
+          "description": "GitHub Team visibility: \"closed\" or \"secret\"."
+        },
+        "parent_team": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Optional parent GitHub Team slug."
+        }
+      }
+    },
+    "group": {
+      "type": "object",
+      "description": "A governance group such as a committee, SIG, working group, or team.",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["committee", "sig", "wg", "team"],
+          "default": "team",
+          "description": "Group kind: \"committee\", \"sig\", \"wg\", or \"team\". Defaults to \"team\"."
+        },
+        "description": {
+          "type": "string",
+          "description": "Human-readable description of the group's scope."
+        },
+        "leads": {
+          "type": "array",
+          "description": "Member keys leading this group.",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "members": {
+          "type": "array",
+          "description": "Member keys belonging to this group.",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "github_team": {
+          "$ref": "#/$defs/githubTeam"
+        }
+      }
+    },
+    "repo": {
+      "type": "object",
+      "description": "A repository declaration that inherits organization.repo_defaults and declares only its differences.",
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "type": "string",
+          "description": "Repository description."
+        },
+        "homepage": {
+          "type": "string",
+          "description": "Repository homepage URL."
+        },
+        "topics": {
+          "type": "array",
+          "description": "Repository topic tags.",
+          "items": {
+            "type": "string"
+          }
+        },
+        "archived": {
+          "type": "boolean",
+          "description": "Whether the repository is archived."
+        },
+        "owners": {
+          "type": "array",
+          "description": "Group keys that own this repository.",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "label_sets": {
+          "type": "array",
+          "description": "Label set names applied to this repository, overriding organization.repo_defaults.label_sets when set.",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "labels": {
+          "type": "object",
+          "description": "Additional repository-specific labels keyed by label name.",
+          "additionalProperties": {
+            "$ref": "#/$defs/label"
+          }
+        },
+        "team_permissions": {
+          "type": "object",
+          "description": "Map of GitHub Team slug to repository permission level.",
+          "additionalProperties": {
+            "type": "string",
+            "enum": ["pull", "triage", "push", "maintain", "admin"]
+          }
+        },
+        "has_issues": {
+          "type": "boolean",
+          "description": "Whether GitHub Issues is enabled for this repository."
+        },
+        "has_discussions": {
+          "type": "boolean",
+          "description": "Whether GitHub Discussions is enabled for this repository."
+        },
+        "has_wiki": {
+          "type": "boolean",
+          "description": "Whether the GitHub Wiki is enabled for this repository."
+        },
+        "has_projects": {
+          "type": "boolean",
+          "description": "Whether GitHub Projects is enabled for this repository."
+        },
+        "allow_squash_merge": {
+          "type": "boolean",
+          "description": "Whether squash merges are allowed for this repository."
+        },
+        "allow_merge_commit": {
+          "type": "boolean",
+          "description": "Whether merge commits are allowed for this repository."
+        },
+        "allow_rebase_merge": {
+          "type": "boolean",
+          "description": "Whether rebase merges are allowed for this repository."
+        },
+        "delete_branch_on_merge": {
+          "type": "boolean",
+          "description": "Whether head branches are deleted automatically after merge for this repository."
+        }
+      }
+    }
+  }
+}

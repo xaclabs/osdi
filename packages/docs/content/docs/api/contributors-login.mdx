@@ -1,0 +1,254 @@
+---
+title: "GET /api/v1/contributors/{login}"
+description: "Single contributor multi-dimensional details, roles, and recent facts"
+_openapi:
+  method: "GET"
+  path: "/api/v1/contributors/{login}"
+  slug: "contributors-login"
+---
+
+## Parameters
+
+| Name | In | Type | Required | Description |
+| --- | --- | --- | --- | --- |
+| `login` | path | string | yes | GitHub login of the contributor (case-insensitive) |
+| `org` | query | string | no | Optional GitHub organization slug to scope totals, roles, and recent facts |
+
+## Responses
+
+### `200` — Contributor detail
+
+Schema: `ContributorDetailResponse`
+
+Example response:
+
+```json
+{
+  "login": "string",
+  "found": true,
+  "avatar_url": "string",
+  "is_bot": true,
+  "first_seen_at": 0,
+  "last_active_at": 0,
+  "totals": {
+    "prs_opened": 0,
+    "prs_merged": 0,
+    "prs_reviewed": 0,
+    "issues_opened": 0,
+    "discussions_opened": 0,
+    "discussions_answered": 0,
+    "total_additions": 0,
+    "total_deletions": 0
+  },
+  "orgs": [
+    {
+      "github_login": "string",
+      "github_org": "string",
+      "is_bot": true,
+      "avatar_url": "string",
+      "prs_opened": 0,
+      "prs_merged": 0,
+      "prs_reviewed": 0,
+      "issues_opened": 0,
+      "discussions_opened": 0,
+      "discussions_answered": 0,
+      "total_additions": 0,
+      "total_deletions": 0,
+      "first_seen_at": 0,
+      "last_active_at": 0,
+      "updated_at": 0,
+      "role": "string"
+    }
+  ],
+  "roles": [
+    {
+      "github_org": "string",
+      "key": "string",
+      "name": "string",
+      "org_role": "string",
+      "bio": "string",
+      "identities": {}
+    }
+  ],
+  "recent": {
+    "threads": [
+      {
+        "uri": "string",
+        "kind": "string",
+        "github_org": "string",
+        "repo_full_name": "string",
+        "channel_id": "string",
+        "external_id": "string",
+        "number": 0,
+        "title": "string",
+        "body": "string",
+        "state": "string",
+        "author_handle": "string",
+        "author_github_login": "string",
+        "is_bot": true,
+        "labels": [
+          "string"
+        ],
+        "comment_count": 0,
+        "url": "string",
+        "meta": {},
+        "created_at": 0,
+        "updated_at": 0,
+        "closed_at": 0
+      }
+    ],
+    "comments": [
+      {
+        "id": "string",
+        "thread_uri": "string",
+        "kind": "string",
+        "author_handle": "string",
+        "author_github_login": "string",
+        "is_bot": true,
+        "body": "string",
+        "review_state": "string",
+        "is_answer": true,
+        "url": "string",
+        "created_at": 0,
+        "updated_at": 0
+      }
+    ],
+    "merged_prs": [
+      {
+        "thread_uri": "string",
+        "github_org": "string",
+        "repo_full_name": "string",
+        "title": "string",
+        "url": "string",
+        "merged_at": 0,
+        "additions": 0,
+        "deletions": 0,
+        "changed_files": 0,
+        "review_count": 0,
+        "first_response_ms": 0
+      }
+    ]
+  }
+}
+```
+
+Response fields:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `login` | string | yes | GitHub login of the contributor |
+| `found` | boolean | no | Whether matching contributor records were found |
+| `avatar_url` | string \| null | yes | Avatar image URL, if available |
+| `is_bot` | boolean | yes | Whether the contributor is a bot account |
+| `first_seen_at` | integer | yes | First activity timestamp in epoch milliseconds |
+| `last_active_at` | integer | yes | Most recent activity timestamp in epoch milliseconds |
+| `totals` | `ContributorTotals` (object) | yes | Reference to `ContributorTotals`. |
+| `totals.prs_opened` | integer | yes | Pull requests opened |
+| `totals.prs_merged` | integer | yes | Pull requests merged |
+| `totals.prs_reviewed` | integer | yes | Pull requests reviewed |
+| `totals.issues_opened` | integer | yes | Issues opened |
+| `totals.discussions_opened` | integer | yes | Discussions opened |
+| `totals.discussions_answered` | integer | yes | Discussions answered |
+| `totals.total_additions` | integer | yes | Total lines added across merged pull requests |
+| `totals.total_deletions` | integer | yes | Total lines deleted across merged pull requests |
+| `orgs` | array of `ContributorOrg` | yes | Per-organization contribution breakdown |
+| `orgs[].github_login` | string | yes | GitHub login of the contributor |
+| `orgs[].github_org` | string | yes | GitHub organization slug |
+| `orgs[].is_bot` | boolean | yes | Whether the contributor is a bot account |
+| `orgs[].avatar_url` | string \| null | yes | Avatar image URL, if available |
+| `orgs[].prs_opened` | integer | yes | Pull requests opened in this org |
+| `orgs[].prs_merged` | integer | yes | Pull requests merged in this org |
+| `orgs[].prs_reviewed` | integer | yes | Pull requests reviewed in this org |
+| `orgs[].issues_opened` | integer | yes | Issues opened in this org |
+| `orgs[].discussions_opened` | integer | yes | Discussions opened in this org |
+| `orgs[].discussions_answered` | integer | yes | Discussions answered in this org |
+| `orgs[].total_additions` | integer | yes | Total lines added in this org |
+| `orgs[].total_deletions` | integer | yes | Total lines deleted in this org |
+| `orgs[].first_seen_at` | integer | yes | First activity timestamp in this org, in epoch milliseconds |
+| `orgs[].last_active_at` | integer | yes | Most recent activity timestamp in this org, in epoch milliseconds |
+| `orgs[].updated_at` | integer | yes | Last stats update timestamp in epoch milliseconds |
+| `orgs[].role` | string \| null | yes | Manifest role in this org, if any |
+| `roles` | array of `ContributorRole` | yes | Manifest roles held by the contributor |
+| `roles[].github_org` | string | yes | GitHub organization slug for the role |
+| `roles[].key` | string | yes | Stable member or group key from the org manifest |
+| `roles[].name` | string \| null | yes | Display name associated with the role |
+| `roles[].org_role` | string | yes | Role within the organization |
+| `roles[].bio` | string \| null | yes | Short member biography |
+| `roles[].identities` | object | yes | Linked identities across providers |
+| `recent` | object | yes | Recent contribution activity |
+| `recent.threads` | array of `Thread` | yes | Most recent threads authored by the contributor |
+| `recent.threads[].uri` | string | yes | Canonical OSDI thread URI, for example gh:org/repo#123 or discord:1000 |
+| `recent.threads[].kind` | string | yes | Thread kind: issue, pr, discussion, or discord_post |
+| `recent.threads[].github_org` | string | yes | GitHub organization slug that owns the thread |
+| `recent.threads[].repo_full_name` | string \| null | yes | Repository full name (org/repo), or null for non-repo threads |
+| `recent.threads[].channel_id` | string \| null | yes | Source channel identifier for chat threads, if applicable |
+| `recent.threads[].external_id` | string | yes | Identifier of the thread in its source system |
+| `recent.threads[].number` | integer \| null | yes | Issue or pull request number, if applicable |
+| `recent.threads[].title` | string | yes | Thread title |
+| `recent.threads[].body` | string | yes | Thread body text |
+| `recent.threads[].state` | string | yes | Thread state such as open, closed, or merged |
+| `recent.threads[].author_handle` | string | yes | Display handle of the thread author |
+| `recent.threads[].author_github_login` | string \| null | yes | GitHub login of the author, if linked |
+| `recent.threads[].is_bot` | boolean | yes | Whether the author is a bot account |
+| `recent.threads[].labels` | array of string | yes | GitHub label names applied to the thread |
+| `recent.threads[].comment_count` | integer | yes | Number of comments on the thread |
+| `recent.threads[].url` | string | yes | Canonical web URL for the thread |
+| `recent.threads[].meta` | object \| null | yes | Source-specific metadata, if any |
+| `recent.threads[].created_at` | integer | yes | Creation timestamp in epoch milliseconds |
+| `recent.threads[].updated_at` | integer | yes | Last update timestamp in epoch milliseconds |
+| `recent.threads[].closed_at` | integer \| null | yes | Closed timestamp in epoch milliseconds, if closed |
+| `recent.comments` | array of `ThreadComment` | yes | Most recent comments authored by the contributor |
+| `recent.comments[].id` | string | yes | Unique comment identifier |
+| `recent.comments[].thread_uri` | string | yes | Canonical URI of the parent thread |
+| `recent.comments[].kind` | string | yes | Comment kind such as comment, review, or discord_reply |
+| `recent.comments[].author_handle` | string | yes | Display handle of the comment author |
+| `recent.comments[].author_github_login` | string \| null | yes | GitHub login of the comment author, if linked |
+| `recent.comments[].is_bot` | boolean | yes | Whether the comment author is a bot account |
+| `recent.comments[].body` | string | yes | Comment body text |
+| `recent.comments[].review_state` | string \| null | yes | Pull request review state, if applicable |
+| `recent.comments[].is_answer` | boolean | yes | Whether the comment is marked as an accepted answer |
+| `recent.comments[].url` | string \| null | yes | Canonical web URL for the comment, if available |
+| `recent.comments[].created_at` | integer | yes | Creation timestamp in epoch milliseconds |
+| `recent.comments[].updated_at` | integer | yes | Last update timestamp in epoch milliseconds |
+| `recent.merged_prs` | array of `MergedPrFact` | yes | Most recent merged pull requests authored by the contributor |
+| `recent.merged_prs[].thread_uri` | string | yes | Canonical URI of the pull request thread |
+| `recent.merged_prs[].github_org` | string | yes | GitHub organization slug |
+| `recent.merged_prs[].repo_full_name` | string | yes | Repository full name (org/repo) |
+| `recent.merged_prs[].title` | string | yes | Pull request title |
+| `recent.merged_prs[].url` | string | yes | Canonical web URL for the pull request |
+
+_Additional nested fields omitted for brevity._
+
+### `400` — Bad request
+
+Schema: `ErrorResponse`
+
+Response fields:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `ok` | boolean | no | Always false for error responses |
+| `error` | string | yes | Machine-readable error code |
+| `issues` | array of object | no | Validation issues for 400 responses |
+| `issues[].path` | string | yes | Request field path that failed validation |
+| `issues[].message` | string | yes | Human-readable validation failure message |
+
+### `404` — Not found
+
+Schema: `ErrorResponse`
+
+Response fields:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `ok` | boolean | no | Always false for error responses |
+| `error` | string | yes | Machine-readable error code |
+| `issues` | array of object | no | Validation issues for 400 responses |
+| `issues[].path` | string | yes | Request field path that failed validation |
+| `issues[].message` | string | yes | Human-readable validation failure message |
+
+## Example request
+
+```bash
+curl -sS -X GET "https://open.xaclabs.dev/api/v1/contributors/alice?org=acme-core"
+```

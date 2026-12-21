@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: GitHub Discussions
+    url: https://github.com/xaclabs/.osdi/discussions
+    about: Ask questions, share ideas, and discuss OSDI with the community.
+  - name: Report a security vulnerability
+    url: https://github.com/xaclabs/osdi/security/advisories/new
+    about: Report vulnerabilities privately. Do not open public issues.

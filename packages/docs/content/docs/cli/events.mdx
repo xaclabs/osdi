@@ -1,0 +1,20 @@
+---
+title: "osdi events"
+description: "List optional governance/collaboration audit events"
+---
+
+## Usage
+
+```bash
+osdi events [flags]
+```
+
+## Flags
+
+| Flag | Shorthand | Default | Description |
+| --- | --- | --- | --- |
+| `--limit` |  | `50` | Maximum events to return |
+| `--offset` |  | `0` | Result offset for pagination |
+| `--org` |  | `""` | Filter by GitHub org (or $OSDI_ORG) |
+| `--since` |  | `""` | Only events since (e.g. 24h, 7d, YYYY-MM-DD) |
+| `--type` |  | `""` | Filter by event_type |

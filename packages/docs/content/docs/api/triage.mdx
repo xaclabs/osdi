@@ -1,0 +1,199 @@
+---
+title: "GET /api/v1/triage"
+description: "Loop Engineering triage: unanswered community posts, unlabeled issues, pending PR reviews"
+_openapi:
+  method: "GET"
+  path: "/api/v1/triage"
+  slug: "triage"
+---
+
+## Parameters
+
+| Name | In | Type | Required | Description |
+| --- | --- | --- | --- | --- |
+| `org` | query | string | no | Filter by GitHub organization slug (case-insensitive) |
+| `repo` | query | string | no | Filter by repository full name (org/repo) or short name within the org |
+| `since` | query | string | no | Only include threads updated at or after this ISO-8601 date or epoch-ms timestamp |
+| `limit` | query | string | no | Maximum number of items per triage list (1-200, default 50) |
+| `unanswered` | query | string | no | When true, return only unanswered community posts (1/true/yes) |
+
+## Responses
+
+### `200` — Triage lists
+
+Schema: `TriageResponse`
+
+Example response:
+
+```json
+{
+  "generated_at": 0,
+  "unanswered_community": [
+    {
+      "uri": "string",
+      "kind": "string",
+      "github_org": "string",
+      "repo_full_name": "string",
+      "channel_id": "string",
+      "external_id": "string",
+      "number": 0,
+      "title": "string",
+      "body": "string",
+      "state": "string",
+      "author_handle": "string",
+      "author_github_login": "string",
+      "is_bot": true,
+      "labels": [
+        "string"
+      ],
+      "comment_count": 0,
+      "url": "string",
+      "meta": {},
+      "created_at": 0,
+      "updated_at": 0,
+      "closed_at": 0
+    }
+  ],
+  "unlabeled_issues": [
+    {
+      "uri": "string",
+      "kind": "string",
+      "github_org": "string",
+      "repo_full_name": "string",
+      "channel_id": "string",
+      "external_id": "string",
+      "number": 0,
+      "title": "string",
+      "body": "string",
+      "state": "string",
+      "author_handle": "string",
+      "author_github_login": "string",
+      "is_bot": true,
+      "labels": [
+        "string"
+      ],
+      "comment_count": 0,
+      "url": "string",
+      "meta": {},
+      "created_at": 0,
+      "updated_at": 0,
+      "closed_at": 0
+    }
+  ],
+  "pending_reviews": [
+    {
+      "uri": "string",
+      "kind": "string",
+      "github_org": "string",
+      "repo_full_name": "string",
+      "channel_id": "string",
+      "external_id": "string",
+      "number": 0,
+      "title": "string",
+      "body": "string",
+      "state": "string",
+      "author_handle": "string",
+      "author_github_login": "string",
+      "is_bot": true,
+      "labels": [
+        "string"
+      ],
+      "comment_count": 0,
+      "url": "string",
+      "meta": {},
+      "created_at": 0,
+      "updated_at": 0,
+      "closed_at": 0
+    }
+  ]
+}
+```
+
+Response fields:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `generated_at` | integer | yes | Response generation timestamp in epoch milliseconds |
+| `unanswered_community` | array of `Thread` | yes | Unanswered community posts needing a response |
+| `unanswered_community[].uri` | string | yes | Canonical OSDI thread URI, for example gh:org/repo#123 or discord:1000 |
+| `unanswered_community[].kind` | string | yes | Thread kind: issue, pr, discussion, or discord_post |
+| `unanswered_community[].github_org` | string | yes | GitHub organization slug that owns the thread |
+| `unanswered_community[].repo_full_name` | string \| null | yes | Repository full name (org/repo), or null for non-repo threads |
+| `unanswered_community[].channel_id` | string \| null | yes | Source channel identifier for chat threads, if applicable |
+| `unanswered_community[].external_id` | string | yes | Identifier of the thread in its source system |
+| `unanswered_community[].number` | integer \| null | yes | Issue or pull request number, if applicable |
+| `unanswered_community[].title` | string | yes | Thread title |
+| `unanswered_community[].body` | string | yes | Thread body text |
+| `unanswered_community[].state` | string | yes | Thread state such as open, closed, or merged |
+| `unanswered_community[].author_handle` | string | yes | Display handle of the thread author |
+| `unanswered_community[].author_github_login` | string \| null | yes | GitHub login of the author, if linked |
+| `unanswered_community[].is_bot` | boolean | yes | Whether the author is a bot account |
+| `unanswered_community[].labels` | array of string | yes | GitHub label names applied to the thread |
+| `unanswered_community[].comment_count` | integer | yes | Number of comments on the thread |
+| `unanswered_community[].url` | string | yes | Canonical web URL for the thread |
+| `unanswered_community[].meta` | object \| null | yes | Source-specific metadata, if any |
+| `unanswered_community[].created_at` | integer | yes | Creation timestamp in epoch milliseconds |
+| `unanswered_community[].updated_at` | integer | yes | Last update timestamp in epoch milliseconds |
+| `unanswered_community[].closed_at` | integer \| null | yes | Closed timestamp in epoch milliseconds, if closed |
+| `unlabeled_issues` | array of `Thread` | yes | Open issues without any labels |
+| `unlabeled_issues[].uri` | string | yes | Canonical OSDI thread URI, for example gh:org/repo#123 or discord:1000 |
+| `unlabeled_issues[].kind` | string | yes | Thread kind: issue, pr, discussion, or discord_post |
+| `unlabeled_issues[].github_org` | string | yes | GitHub organization slug that owns the thread |
+| `unlabeled_issues[].repo_full_name` | string \| null | yes | Repository full name (org/repo), or null for non-repo threads |
+| `unlabeled_issues[].channel_id` | string \| null | yes | Source channel identifier for chat threads, if applicable |
+| `unlabeled_issues[].external_id` | string | yes | Identifier of the thread in its source system |
+| `unlabeled_issues[].number` | integer \| null | yes | Issue or pull request number, if applicable |
+| `unlabeled_issues[].title` | string | yes | Thread title |
+| `unlabeled_issues[].body` | string | yes | Thread body text |
+| `unlabeled_issues[].state` | string | yes | Thread state such as open, closed, or merged |
+| `unlabeled_issues[].author_handle` | string | yes | Display handle of the thread author |
+| `unlabeled_issues[].author_github_login` | string \| null | yes | GitHub login of the author, if linked |
+| `unlabeled_issues[].is_bot` | boolean | yes | Whether the author is a bot account |
+| `unlabeled_issues[].labels` | array of string | yes | GitHub label names applied to the thread |
+| `unlabeled_issues[].comment_count` | integer | yes | Number of comments on the thread |
+| `unlabeled_issues[].url` | string | yes | Canonical web URL for the thread |
+| `unlabeled_issues[].meta` | object \| null | yes | Source-specific metadata, if any |
+| `unlabeled_issues[].created_at` | integer | yes | Creation timestamp in epoch milliseconds |
+| `unlabeled_issues[].updated_at` | integer | yes | Last update timestamp in epoch milliseconds |
+| `unlabeled_issues[].closed_at` | integer \| null | yes | Closed timestamp in epoch milliseconds, if closed |
+| `pending_reviews` | array of `Thread` | yes | Open pull requests awaiting a first review |
+| `pending_reviews[].uri` | string | yes | Canonical OSDI thread URI, for example gh:org/repo#123 or discord:1000 |
+| `pending_reviews[].kind` | string | yes | Thread kind: issue, pr, discussion, or discord_post |
+| `pending_reviews[].github_org` | string | yes | GitHub organization slug that owns the thread |
+| `pending_reviews[].repo_full_name` | string \| null | yes | Repository full name (org/repo), or null for non-repo threads |
+| `pending_reviews[].channel_id` | string \| null | yes | Source channel identifier for chat threads, if applicable |
+| `pending_reviews[].external_id` | string | yes | Identifier of the thread in its source system |
+| `pending_reviews[].number` | integer \| null | yes | Issue or pull request number, if applicable |
+| `pending_reviews[].title` | string | yes | Thread title |
+| `pending_reviews[].body` | string | yes | Thread body text |
+| `pending_reviews[].state` | string | yes | Thread state such as open, closed, or merged |
+| `pending_reviews[].author_handle` | string | yes | Display handle of the thread author |
+| `pending_reviews[].author_github_login` | string \| null | yes | GitHub login of the author, if linked |
+| `pending_reviews[].is_bot` | boolean | yes | Whether the author is a bot account |
+| `pending_reviews[].labels` | array of string | yes | GitHub label names applied to the thread |
+| `pending_reviews[].comment_count` | integer | yes | Number of comments on the thread |
+| `pending_reviews[].url` | string | yes | Canonical web URL for the thread |
+| `pending_reviews[].meta` | object \| null | yes | Source-specific metadata, if any |
+| `pending_reviews[].created_at` | integer | yes | Creation timestamp in epoch milliseconds |
+| `pending_reviews[].updated_at` | integer | yes | Last update timestamp in epoch milliseconds |
+| `pending_reviews[].closed_at` | integer \| null | yes | Closed timestamp in epoch milliseconds, if closed |
+
+### `400` — Bad request
+
+Schema: `ErrorResponse`
+
+Response fields:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `ok` | boolean | no | Always false for error responses |
+| `error` | string | yes | Machine-readable error code |
+| `issues` | array of object | no | Validation issues for 400 responses |
+| `issues[].path` | string | yes | Request field path that failed validation |
+| `issues[].message` | string | yes | Human-readable validation failure message |
+
+## Example request
+
+```bash
+curl -sS -X GET "https://open.xaclabs.dev/api/v1/triage?org=acme-core&since=14d&limit=10&unanswered=true"
+```

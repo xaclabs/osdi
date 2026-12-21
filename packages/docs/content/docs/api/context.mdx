@@ -1,0 +1,190 @@
+---
+title: "GET /api/v1/context"
+description: "AI context bundle for one thread URI"
+_openapi:
+  method: "GET"
+  path: "/api/v1/context"
+  slug: "context"
+---
+
+## Parameters
+
+| Name | In | Type | Required | Description |
+| --- | --- | --- | --- | --- |
+| `uri` | query | string | yes | Canonical thread URI (for example gh:org/repo#123 or discord:1000) |
+
+## Responses
+
+### `200` — Context bundle
+
+Schema: `ContextResponse`
+
+Example response:
+
+```json
+{
+  "thread": {
+    "uri": "string",
+    "kind": "string",
+    "github_org": "string",
+    "repo_full_name": "string",
+    "channel_id": "string",
+    "external_id": "string",
+    "number": 0,
+    "title": "string",
+    "body": "string",
+    "state": "string",
+    "author_handle": "string",
+    "author_github_login": "string",
+    "is_bot": true,
+    "labels": [
+      "string"
+    ],
+    "comment_count": 0,
+    "url": "string",
+    "meta": {},
+    "created_at": 0,
+    "updated_at": 0,
+    "closed_at": 0
+  },
+  "comments": [
+    {
+      "id": "string",
+      "thread_uri": "string",
+      "kind": "string",
+      "author_handle": "string",
+      "author_github_login": "string",
+      "is_bot": true,
+      "body": "string",
+      "review_state": "string",
+      "is_answer": true,
+      "url": "string",
+      "created_at": 0,
+      "updated_at": 0
+    }
+  ],
+  "links": {
+    "outbound": [
+      {
+        "from_uri": "string",
+        "to_uri": "string",
+        "relation": "string",
+        "detected_at": 0
+      }
+    ],
+    "inbound": [
+      {
+        "from_uri": "string",
+        "to_uri": "string",
+        "relation": "string",
+        "detected_at": 0
+      }
+    ]
+  },
+  "responsible_groups": [
+    {
+      "key": "string",
+      "kind": "string",
+      "description": "string",
+      "leads": [
+        "string"
+      ],
+      "members": [
+        "string"
+      ],
+      "github_team": {}
+    }
+  ]
+}
+```
+
+Response fields:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `thread` | `Thread` (object) | yes | Reference to `Thread`. |
+| `thread.uri` | string | yes | Canonical OSDI thread URI, for example gh:org/repo#123 or discord:1000 |
+| `thread.kind` | string | yes | Thread kind: issue, pr, discussion, or discord_post |
+| `thread.github_org` | string | yes | GitHub organization slug that owns the thread |
+| `thread.repo_full_name` | string \| null | yes | Repository full name (org/repo), or null for non-repo threads |
+| `thread.channel_id` | string \| null | yes | Source channel identifier for chat threads, if applicable |
+| `thread.external_id` | string | yes | Identifier of the thread in its source system |
+| `thread.number` | integer \| null | yes | Issue or pull request number, if applicable |
+| `thread.title` | string | yes | Thread title |
+| `thread.body` | string | yes | Thread body text |
+| `thread.state` | string | yes | Thread state such as open, closed, or merged |
+| `thread.author_handle` | string | yes | Display handle of the thread author |
+| `thread.author_github_login` | string \| null | yes | GitHub login of the author, if linked |
+| `thread.is_bot` | boolean | yes | Whether the author is a bot account |
+| `thread.labels` | array of string | yes | GitHub label names applied to the thread |
+| `thread.comment_count` | integer | yes | Number of comments on the thread |
+| `thread.url` | string | yes | Canonical web URL for the thread |
+| `thread.meta` | object \| null | yes | Source-specific metadata, if any |
+| `thread.created_at` | integer | yes | Creation timestamp in epoch milliseconds |
+| `thread.updated_at` | integer | yes | Last update timestamp in epoch milliseconds |
+| `thread.closed_at` | integer \| null | yes | Closed timestamp in epoch milliseconds, if closed |
+| `comments` | array of `ThreadComment` | yes | Comments on the thread in chronological order |
+| `comments[].id` | string | yes | Unique comment identifier |
+| `comments[].thread_uri` | string | yes | Canonical URI of the parent thread |
+| `comments[].kind` | string | yes | Comment kind such as comment, review, or discord_reply |
+| `comments[].author_handle` | string | yes | Display handle of the comment author |
+| `comments[].author_github_login` | string \| null | yes | GitHub login of the comment author, if linked |
+| `comments[].is_bot` | boolean | yes | Whether the comment author is a bot account |
+| `comments[].body` | string | yes | Comment body text |
+| `comments[].review_state` | string \| null | yes | Pull request review state, if applicable |
+| `comments[].is_answer` | boolean | yes | Whether the comment is marked as an accepted answer |
+| `comments[].url` | string \| null | yes | Canonical web URL for the comment, if available |
+| `comments[].created_at` | integer | yes | Creation timestamp in epoch milliseconds |
+| `comments[].updated_at` | integer | yes | Last update timestamp in epoch milliseconds |
+| `links` | object | yes | Cross-thread links in both directions |
+| `links.outbound` | array of `ThreadLink` | yes | Links from this thread to other threads |
+| `links.outbound[].from_uri` | string | yes | Canonical URI of the source thread |
+| `links.outbound[].to_uri` | string | yes | Canonical URI of the target thread |
+| `links.outbound[].relation` | string | yes | Relationship type such as mentions or references |
+| `links.outbound[].detected_at` | integer | yes | When the link was detected, in epoch milliseconds |
+| `links.inbound` | array of `ThreadLink` | yes | Links from other threads to this thread |
+| `links.inbound[].from_uri` | string | yes | Canonical URI of the source thread |
+| `links.inbound[].to_uri` | string | yes | Canonical URI of the target thread |
+| `links.inbound[].relation` | string | yes | Relationship type such as mentions or references |
+| `links.inbound[].detected_at` | integer | yes | When the link was detected, in epoch milliseconds |
+| `responsible_groups` | array of `OrgGroup` | yes | Groups responsible for the thread based on repo or source ownership |
+| `responsible_groups[].key` | string | yes | Stable group key from the org manifest |
+| `responsible_groups[].kind` | string | no | Group kind such as sig, team, or working-group |
+| `responsible_groups[].description` | string | no | Group description |
+| `responsible_groups[].leads` | array of string | no | Member keys of group leads |
+| `responsible_groups[].members` | array of string | no | Member keys belonging to the group |
+| `responsible_groups[].github_team` | any | no | Linked GitHub team configuration, if any |
+
+### `400` — Bad request
+
+Schema: `ErrorResponse`
+
+Response fields:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `ok` | boolean | no | Always false for error responses |
+| `error` | string | yes | Machine-readable error code |
+| `issues` | array of object | no | Validation issues for 400 responses |
+| `issues[].path` | string | yes | Request field path that failed validation |
+| `issues[].message` | string | yes | Human-readable validation failure message |
+
+### `404` — Not found
+
+Schema: `ErrorResponse`
+
+Response fields:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `ok` | boolean | no | Always false for error responses |
+| `error` | string | yes | Machine-readable error code |
+| `issues` | array of object | no | Validation issues for 400 responses |
+| `issues[].path` | string | yes | Request field path that failed validation |
+| `issues[].message` | string | yes | Human-readable validation failure message |
+
+## Example request
+
+```bash
+curl -sS -X GET "https://open.xaclabs.dev/api/v1/context?uri=gh%3Aacme-core%2Fengine%2342"
+```

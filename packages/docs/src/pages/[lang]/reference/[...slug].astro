@@ -1,0 +1,23 @@
+---
+import ReferenceView from '../../../components/ReferenceView.astro';
+import { isLang, LANGS } from '../../../i18n/content';
+import { source } from '../../../lib/source';
+
+export function getStaticPaths() {
+  const pages = source.getPages().filter((entry) => entry.slugs.length > 0);
+  return pages.flatMap((page) =>
+    LANGS.map((lang) => ({
+      params: { lang, slug: page.slugs.join('/') },
+      props: { slugs: page.slugs },
+    })),
+  );
+}
+
+const rawLang = Astro.params.lang;
+const lang = isLang(rawLang) ? rawLang : 'en';
+const slugs = Astro.params.slug?.split('/').filter(Boolean) ?? [];
+const page = source.getPage(slugs);
+if (!page) throw new Error(`Reference page not found for slugs: ${slugs.join('/')}`);
+---
+
+<ReferenceView lang={lang} page={page} currentPath={Astro.url.pathname} />

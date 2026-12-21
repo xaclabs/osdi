@@ -1,0 +1,20 @@
+---
+title: "osdi triage"
+description: "Loop Engineering inspection: unanswered posts, unlabeled issues, pending PRs"
+---
+
+## Usage
+
+```bash
+osdi triage [flags]
+```
+
+## Flags
+
+| Flag | Shorthand | Default | Description |
+| --- | --- | --- | --- |
+| `--limit` |  | `0` | Maximum items per section |
+| `--org` |  | `""` | Filter by GitHub org (or $OSDI_ORG) |
+| `--repo` |  | `""` | Filter by repository |
+| `--since` |  | `48h` | Only items updated since (e.g. 48h, 14d, YYYY-MM-DD) |
+| `--unanswered` |  | `false` | Focus on unanswered community threads |

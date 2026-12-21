@@ -1,0 +1,23 @@
+---
+title: "osdi discussions"
+description: "List GitHub discussions"
+---
+
+## Usage
+
+```bash
+osdi discussions [flags]
+```
+
+## Flags
+
+| Flag | Shorthand | Default | Description |
+| --- | --- | --- | --- |
+| `--author` |  | `""` | Filter by author handle/login |
+| `--label` |  | `""` | Filter by label |
+| `--limit` |  | `50` | Maximum number of threads to return |
+| `--offset` |  | `0` | Result offset for pagination |
+| `--org` |  | `""` | Filter by GitHub org (or $OSDI_ORG) |
+| `--repo` |  | `""` | Filter by repository |
+| `--since` |  | `""` | Only results updated since (e.g. 14d, 48h, YYYY-MM-DD) |
+| `--state` |  | `""` | Filter by state (open, closed, merged, ...) |

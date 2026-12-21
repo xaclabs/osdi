@@ -1,0 +1,28 @@
+---
+title: "osdi init"
+description: "Scaffold a complete <org>/.osdi project and (optionally) Terraform infra"
+---
+
+## Usage
+
+```bash
+osdi init [org] [flags]
+```
+
+## Flags
+
+| Flag | Shorthand | Default | Description |
+| --- | --- | --- | --- |
+| `--backend` |  | `""` | Terraform state backend: s3, hcp, or local (default: s3 for cloudflare) |
+| `--deploy` |  | `""` | Deployment target: cloudflare or none (default: cloudflare, or none when --endpoint is given without --deploy) |
+| `--dir` |  | `""` | Target directory (default: `./<org>/.osdi`) |
+| `--discord-channel-id` |  | `""` | Optional Discord Channel ID written into sources.yaml |
+| `--discord-guild-id` |  | `""` | Optional Discord Guild ID written into sources.yaml |
+| `--display-name` |  | `""` | Human-readable organization display name (default: org) |
+| `--domain` |  | `""` | Custom domain for cloudflare deployments (default: open.&lt;org&gt;.dev) |
+| `--endpoint` |  | `""` | Public OSDI endpoint URL (default: `https://<domain>` for cloudflare, else https://osdi.example.com) |
+| `--force` |  | `false` | Overwrite existing scaffold files |
+| `--non-interactive` |  | `false` | Disable interactive prompts and use flags/defaults |
+| `--org` |  | `""` | GitHub organization name |
+| `--osdi-version` |  | `v0.1.0` | OSDI release version for the Cloudflare Terraform module source |
+| `--website` |  | `""` | Organization website URL (default: `https://github.com/<org>`) |

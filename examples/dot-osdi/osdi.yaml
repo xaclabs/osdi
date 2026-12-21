@@ -1,0 +1,27 @@
+# yaml-language-server: $schema=https://osdi.xaclabs.dev/schemas/osdi-config.schema.json
+# OSDI organization configuration.
+
+organization:
+  github_org: acme-core
+  display_name: Acme Core
+  description: Core runtime and infrastructure
+  website: https://acme.dev
+  osdi_endpoint: https://osdi.acme.dev
+  discussion_repo: .osdi
+
+  # Progressive adoption safety switches (conservative defaults prevent accidental removals).
+  manage_org_members: false # When true, manage removals and demotions of org members
+  prune_unmanaged_labels: false # When true, delete existing repository labels not declared in configuration
+
+  # Repository defaults declared once at the organization level.
+  repo_defaults:
+    label_sets:
+      - standard
+    has_issues: true
+    has_discussions: false
+    has_wiki: false
+    has_projects: false
+    allow_squash_merge: true
+    allow_merge_commit: false
+    allow_rebase_merge: true
+    delete_branch_on_merge: true

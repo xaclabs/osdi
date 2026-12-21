@@ -1,0 +1,36 @@
+---
+title: "OpenAPI Specification"
+description: "Open-Source Developer Infrastructure — public read-only API, contributor proofs, and ingestion endpoints."
+---
+
+- **API title:** OSDI API
+- **OpenAPI version:** `3.1.0`
+- **API version:** `1.0.0`
+- **Base URL:** `https://open.xaclabs.dev` (or your self-hosted instance, e.g. `http://localhost:8787`)
+- **Auth:** Public read-only `GET` endpoints require no authentication. Internal ingestion and bootstrap endpoints require `Authorization: Bearer <OSDI_ADMIN_TOKEN>` and are intentionally excluded from this public reference.
+- **Config schema:** Download [osdi-config.schema.json](/schemas/osdi-config.schema.json) for editor autocomplete and validation.
+
+## Endpoints
+
+| Method | Path | Summary |
+| --- | --- | --- |
+| `GET` | `/api/v1/meta` | [Site metadata and hosted GitHub Orgs](./meta) |
+| `GET` | `/api/v1/orgs/{org}` | [Organization governance structure synced from &lt;org&gt;/.osdi](./orgs-org) |
+| `GET` | `/api/v1/threads` | [Unified thread list and full-text search (FTS5 trigram + short-query LIKE fallback)](./threads) |
+| `GET` | `/api/v1/context` | [AI context bundle for one thread URI](./context) |
+| `GET` | `/api/v1/triage` | [Loop Engineering triage: unanswered community posts, unlabeled issues, pending PR reviews](./triage) |
+| `GET` | `/api/v1/events` | [Optional audit events stream (governance default, off returns enabled:false)](./events) |
+| `GET` | `/api/v1/stats/pulse` | [Org Pulse dashboard statistics from pre-aggregated rollups](./stats-pulse) |
+| `GET` | `/api/v1/contributors` | [Public contributor leaderboard](./contributors) |
+| `GET` | `/api/v1/contributors/{login}` | [Single contributor multi-dimensional details, roles, and recent facts](./contributors-login) |
+| `GET` | `/c/{login}/proof.json` | [Ed25519 signed verifiable contribution proof JSON](./c-login-proof-json) |
+| `GET` | `/c/{login}/card.svg` | [Dynamic SVG contributor proof card](./c-login-card-svg) |
+| `GET` | `/.well-known/osdi-pubkey.json` | [Instance Ed25519 public key (JWK) for offline proof verification](./well-known-osdi-pubkey-json) |
+| `GET` | `/api/v1/health` | [Sync watermarks, webhook heartbeat, and task error status (no-store)](./health) |
+
+## Conventions
+
+- All timestamps are Unix epoch seconds.
+- Errors use the `ErrorResponse` envelope: `{ "ok": false, "error": "..." }`.
+- Thread URIs use the cross-platform scheme `gh:<org>/<repo>#<number>` or `discord:<guild>/<channel>/<thread>`.
+- Verifiable contributor proofs are signed with the instance Ed25519 key published at `/.well-known/osdi-pubkey.json`.

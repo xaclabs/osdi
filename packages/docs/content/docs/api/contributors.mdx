@@ -1,0 +1,101 @@
+---
+title: "GET /api/v1/contributors"
+description: "Public contributor leaderboard"
+_openapi:
+  method: "GET"
+  path: "/api/v1/contributors"
+  slug: "contributors"
+---
+
+## Parameters
+
+| Name | In | Type | Required | Description |
+| --- | --- | --- | --- | --- |
+| `org` | query | string | no | Filter by GitHub organization slug (case-insensitive) |
+| `q` | query | string | no | Case-insensitive substring filter on GitHub login |
+| `include_bots` | query | string | no | Include bot accounts when set to 1, true, or yes |
+| `limit` | query | string | no | Maximum number of contributors to return (1-100, default 20) |
+| `offset` | query | string | no | Number of matching contributors to skip for pagination (default 0) |
+
+## Responses
+
+### `200` — Contributor leaderboard
+
+Schema: `ContributorsResponse`
+
+Example response:
+
+```json
+{
+  "contributors": [
+    {
+      "github_login": "string",
+      "is_bot": true,
+      "avatar_url": "string",
+      "prs_opened": 0,
+      "prs_merged": 0,
+      "prs_reviewed": 0,
+      "issues_opened": 0,
+      "discussions_opened": 0,
+      "discussions_answered": 0,
+      "total_additions": 0,
+      "total_deletions": 0,
+      "first_seen_at": 0,
+      "last_active_at": 0,
+      "orgs": [
+        "string"
+      ]
+    }
+  ],
+  "total": 0,
+  "limit": 0,
+  "offset": 0,
+  "org": "string",
+  "include_bots": true
+}
+```
+
+Response fields:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `contributors` | array of `ContributorSummary` | yes | Contributor leaderboard entries ordered by merged PRs |
+| `contributors[].github_login` | string | yes | GitHub login of the contributor |
+| `contributors[].is_bot` | boolean | yes | Whether the contributor is a bot account |
+| `contributors[].avatar_url` | string \| null | yes | Avatar image URL, if available |
+| `contributors[].prs_opened` | integer | yes | Pull requests opened |
+| `contributors[].prs_merged` | integer | yes | Pull requests merged |
+| `contributors[].prs_reviewed` | integer | yes | Pull requests reviewed |
+| `contributors[].issues_opened` | integer | yes | Issues opened |
+| `contributors[].discussions_opened` | integer | yes | Discussions opened |
+| `contributors[].discussions_answered` | integer | yes | Discussions answered |
+| `contributors[].total_additions` | integer | yes | Total lines added across merged pull requests |
+| `contributors[].total_deletions` | integer | yes | Total lines deleted across merged pull requests |
+| `contributors[].first_seen_at` | integer | yes | First activity timestamp in epoch milliseconds |
+| `contributors[].last_active_at` | integer | yes | Most recent activity timestamp in epoch milliseconds |
+| `contributors[].orgs` | array of string | yes | GitHub organizations the contributor has been active in |
+| `total` | integer | yes | Total number of contributors matching the filters |
+| `limit` | integer | yes | Maximum number of contributors returned |
+| `offset` | integer | yes | Number of matching contributors skipped |
+| `org` | string \| null | yes | Applied organization filter, or null for all orgs |
+| `include_bots` | boolean | yes | Whether bot accounts were included |
+
+### `400` — Bad request
+
+Schema: `ErrorResponse`
+
+Response fields:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `ok` | boolean | no | Always false for error responses |
+| `error` | string | yes | Machine-readable error code |
+| `issues` | array of object | no | Validation issues for 400 responses |
+| `issues[].path` | string | yes | Request field path that failed validation |
+| `issues[].message` | string | yes | Human-readable validation failure message |
+
+## Example request
+
+```bash
+curl -sS -X GET "https://open.xaclabs.dev/api/v1/contributors?org=acme-core&q=scheduler&limit=10"
+```

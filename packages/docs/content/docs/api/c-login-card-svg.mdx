@@ -1,0 +1,55 @@
+---
+title: "GET /c/{login}/card.svg"
+description: "Dynamic SVG contributor proof card"
+_openapi:
+  method: "GET"
+  path: "/c/{login}/card.svg"
+  slug: "c-login-card-svg"
+---
+
+## Parameters
+
+| Name | In | Type | Required | Description |
+| --- | --- | --- | --- | --- |
+| `login` | path | string | yes | GitHub login of the contributor to render a card for (case-insensitive) |
+| `theme` | query | `"light"` \| `"dark"` | no | Card visual theme: light (default) or dark |
+
+## Responses
+
+### `200` — SVG card
+
+_No response body._
+
+### `400` — Bad request
+
+Schema: `ErrorResponse`
+
+Response fields:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `ok` | boolean | no | Always false for error responses |
+| `error` | string | yes | Machine-readable error code |
+| `issues` | array of object | no | Validation issues for 400 responses |
+| `issues[].path` | string | yes | Request field path that failed validation |
+| `issues[].message` | string | yes | Human-readable validation failure message |
+
+### `404` — Not found
+
+Schema: `ErrorResponse`
+
+Response fields:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `ok` | boolean | no | Always false for error responses |
+| `error` | string | yes | Machine-readable error code |
+| `issues` | array of object | no | Validation issues for 400 responses |
+| `issues[].path` | string | yes | Request field path that failed validation |
+| `issues[].message` | string | yes | Human-readable validation failure message |
+
+## Example request
+
+```bash
+curl -sS -X GET "https://open.xaclabs.dev/c/alice/card.svg"
+```

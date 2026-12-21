@@ -1,0 +1,69 @@
+---
+title: "GET /api/v1/meta"
+description: "Site metadata and hosted GitHub Orgs"
+_openapi:
+  method: "GET"
+  path: "/api/v1/meta"
+  slug: "meta"
+---
+
+## Parameters
+
+This endpoint takes no parameters.
+
+## Responses
+
+### `200` — Site metadata
+
+Schema: `MetaResponse`
+
+Example response:
+
+```json
+{
+  "site_name": "string",
+  "public_url": "string",
+  "events_mode": "string",
+  "orgs": [
+    {
+      "github_org": "string",
+      "commit_sha": "string",
+      "pushed_at": 0
+    }
+  ],
+  "generated_at": 0
+}
+```
+
+Response fields:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `site_name` | string | yes | Configured site name |
+| `public_url` | string | yes | Public base URL of this OSDI instance |
+| `events_mode` | string | yes | Configured audit events mode: governance or off |
+| `orgs` | array of object | yes | Hosted GitHub organizations and their latest manifest sync state |
+| `orgs[].github_org` | string | yes | GitHub organization slug |
+| `orgs[].commit_sha` | string \| null | yes | Last ingested manifest commit SHA, if any |
+| `orgs[].pushed_at` | integer \| null | yes | Last manifest push timestamp in epoch milliseconds, if any |
+| `generated_at` | integer | yes | Response generation timestamp in epoch milliseconds |
+
+### `400` — Bad request
+
+Schema: `ErrorResponse`
+
+Response fields:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `ok` | boolean | no | Always false for error responses |
+| `error` | string | yes | Machine-readable error code |
+| `issues` | array of object | no | Validation issues for 400 responses |
+| `issues[].path` | string | yes | Request field path that failed validation |
+| `issues[].message` | string | yes | Human-readable validation failure message |
+
+## Example request
+
+```bash
+curl -sS -X GET "https://open.xaclabs.dev/api/v1/meta"
+```

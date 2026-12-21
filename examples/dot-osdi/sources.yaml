@@ -1,0 +1,20 @@
+# yaml-language-server: $schema=https://osdi.xaclabs.dev/schemas/osdi-config.schema.json
+# Read-only external collection sources (Discord now; Slack extension path shown below).
+# All providers use space_id + channel_id for a uniform cross-platform schema.
+
+sources:
+  - provider: discord
+    name: help-and-feedback
+    space_id: "123456789012345678" # Discord Guild ID
+    channel_id: "234567890123456789"
+    kind: forum # forum | channel
+    group: sig-dx # Logical group from groups.yaml for attribution
+
+# Future Slack source (same schema, no breaking changes):
+# sources:
+#   - provider: slack
+#     name: dev-support
+#     space_id: "T01234567" # Slack Workspace ID
+#     channel_id: "C09876543"
+#     kind: channel
+#     group: sig-runtime

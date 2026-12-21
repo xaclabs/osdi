@@ -1,0 +1,113 @@
+---
+import ReferenceNavNodes from './ReferenceNavNodes.astro';
+
+interface NavNode {
+  type?: 'page' | 'folder' | 'separator' | 'root';
+  name?: unknown;
+  url?: string;
+  external?: boolean;
+  children?: NavNode[];
+  index?: NavNode;
+  badge?: string;
+  accent?: 'green' | 'violet' | 'coral' | 'lilac';
+}
+
+interface Props {
+  lang: string;
+  nodes: NavNode[];
+  currentPath: string;
+  depth?: number;
+}
+
+const { lang, nodes, currentPath, depth = 0 } = Astro.props;
+
+const normalize = (value: string) => value.replace(/\/+$/, '') || '/';
+
+function hrefFor(url: string | undefined, external: boolean | undefined) {
+  if (!url) return '#';
+  if (external || /^https?:\/\//.test(url)) return url;
+  return `/${lang}${url}${url.endsWith('/') ? '' : '/'}`;
+}
+
+const isActive = (url: string | undefined, external: boolean | undefined) => {
+  if (!url || external || /^https?:\/\//.test(url)) return false;
+  return normalize(`/${lang}${url}`) === normalize(currentPath);
+};
+
+const accentMap: Record<string, string> = {
+  green: 'var(--green)',
+  violet: 'var(--violet)',
+  coral: 'var(--coral)',
+  lilac: 'var(--lilac)',
+};
+---
+
+{
+  nodes.map((node) => {
+    if (node.type === 'separator') {
+      return <div class="my-3 h-[2px] bg-line opacity-25" />;
+    }
+
+    if (node.type === 'folder') {
+      const indexNode = node.index;
+      const indexHref = hrefFor(indexNode?.url, indexNode?.external);
+      const active = isActive(indexNode?.url, indexNode?.external);
+      return (
+        <div class={depth > 0 ? 'border-l-2 border-line pl-2' : ''}>
+          <div class="flex items-center gap-1.5 pb-1 pt-2.5 first:pt-0">
+            <span class="inline-block h-2 w-2 shrink-0 border border-line bg-[var(--lilac)]" aria-hidden="true" />
+            {indexNode ? (
+              <a
+                href={indexHref}
+                class:list={[
+                  'block flex-1 rounded-[4px] border-2 px-2 py-1 text-sm font-bold transition-colors',
+                  active ? 'border-line bg-ink text-paper' : 'border-transparent text-ink hover:border-line hover:bg-muted',
+                ]}
+              >
+                {node.name}
+              </a>
+            ) : (
+              <span class="min-w-0 flex-1 px-0.5 py-0.5 font-mono text-[0.64rem] font-bold uppercase tracking-[0.1em] text-ink-muted">
+                {node.name}
+              </span>
+            )}
+          </div>
+          {node.children && node.children.length > 0 && (
+            <div class="space-y-0.5">
+              <ReferenceNavNodes lang={lang} nodes={node.children} currentPath={currentPath} depth={depth + 1} />
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    const href = hrefFor(node.url, node.external);
+    const active = isActive(node.url, node.external);
+    const external = node.external || /^https?:\/\//.test(node.url ?? '');
+    return (
+      <a
+        href={href}
+        target={external ? '_blank' : undefined}
+        rel={external ? 'noreferrer' : undefined}
+        aria-current={active ? 'page' : undefined}
+        class:list={[
+          'flex items-center gap-1.5 rounded-[4px] border-2 px-2.5 py-1.5 transition-colors',
+          node.badge ? 'text-[0.76rem] leading-snug' : 'text-sm',
+          active
+            ? 'border-line bg-ink font-semibold text-paper'
+            : 'border-transparent text-ink hover:border-line hover:bg-muted',
+        ]}
+      >
+        {node.badge && (
+          <span
+            class="shrink-0 rounded-[3px] border border-line px-1 py-0.5 font-mono text-[0.54rem] font-bold leading-none text-[#0d0d0d]"
+            style={`background: ${accentMap[node.accent ?? 'lilac']}`}
+          >
+            {node.badge}
+          </span>
+        )}
+        <span class="min-w-0 flex-1 break-words font-mono">{node.name}</span>
+      </a>
+    );
+  })
+}

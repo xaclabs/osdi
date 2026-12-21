@@ -1,0 +1,19 @@
+{
+  "title": "OpenAPI Specification",
+  "pages": [
+    "index",
+    "meta",
+    "orgs-org",
+    "threads",
+    "context",
+    "triage",
+    "events",
+    "stats-pulse",
+    "contributors",
+    "contributors-login",
+    "c-login-proof-json",
+    "c-login-card-svg",
+    "well-known-osdi-pubkey-json",
+    "health"
+  ]
+}

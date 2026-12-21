@@ -1,0 +1,83 @@
+---
+import type { Lang, ReferenceCopy } from '../i18n/content';
+import ReferenceNavNodes from './ReferenceNavNodes.astro';
+
+interface NavNode {
+  type?: 'page' | 'folder' | 'separator' | 'root';
+  name?: unknown;
+  url?: string;
+  external?: boolean;
+  children?: NavNode[];
+  index?: NavNode;
+  badge?: string;
+  accent?: 'green' | 'violet' | 'coral' | 'lilac';
+}
+
+interface Props {
+  lang: Lang;
+  nodes: NavNode[];
+  currentPath: string;
+  section: 'api' | 'cli';
+  t: ReferenceCopy;
+}
+
+const { lang, nodes, currentPath, section, t } = Astro.props;
+const referenceHome = `/${lang}/reference/`;
+const apiHref = `/${lang}/reference/api/`;
+const cliHref = `/${lang}/reference/cli/`;
+const treeLabel =
+  section === 'api'
+    ? lang === 'zh'
+      ? '接口目录'
+      : 'Endpoints'
+    : lang === 'zh'
+      ? '命令目录'
+      : 'Commands';
+---
+
+<div class="space-y-3">
+  <a
+    href={referenceHome}
+    class="inline-flex items-center gap-1 font-mono text-[0.68rem] font-bold uppercase tracking-[0.1em] text-ink-muted transition-colors hover:text-[var(--violet)]"
+  >
+    ← {t.backToReference}
+  </a>
+
+  <div
+    class="grid grid-cols-2 gap-1 rounded-[4px] border-2 border-line bg-[var(--surface-muted)] p-1"
+    role="navigation"
+    aria-label={t.sidebarTitle}
+  >
+    <a
+      href={apiHref}
+      class:list={[
+        'rounded-[3px] border-2 px-2 py-1.5 text-center font-mono text-[0.7rem] font-bold uppercase tracking-[0.06em] transition-colors',
+        section === 'api'
+          ? 'border-line bg-ink text-paper shadow-[2px_2px_0_var(--shadow)]'
+          : 'border-transparent text-ink hover:border-line hover:bg-surface',
+      ]}
+      aria-current={section === 'api' ? 'page' : undefined}
+    >
+      {t.apiTab}
+    </a>
+    <a
+      href={cliHref}
+      class:list={[
+        'rounded-[3px] border-2 px-2 py-1.5 text-center font-mono text-[0.7rem] font-bold uppercase tracking-[0.06em] transition-colors',
+        section === 'cli'
+          ? 'border-line bg-ink text-paper shadow-[2px_2px_0_var(--shadow)]'
+          : 'border-transparent text-ink hover:border-line hover:bg-surface',
+      ]}
+      aria-current={section === 'cli' ? 'page' : undefined}
+    >
+      {t.cliTab}
+    </a>
+  </div>
+
+  <div>
+    <p class="neo-label mb-1.5 px-1">{treeLabel}</p>
+    <nav aria-label={treeLabel} class="space-y-0.5">
+      <ReferenceNavNodes lang={lang} nodes={nodes} currentPath={currentPath} />
+    </nav>
+  </div>
+</div>

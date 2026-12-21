@@ -1,0 +1,175 @@
+[tools]
+node = "24.14.0"
+pnpm = "10.32.1"
+go = "1.27.5"
+terraform = "1.17.3"
+biome = "2.6.11"
+golangci-lint = "2.15.0"
+git-lfs = "3.8.1"
+actionlint = "1.7.12"
+shellcheck = "0.12.0"
+
+[tasks.install]
+description = "Install JS workspace dependencies"
+run = "pnpm install"
+
+[tasks.doctor]
+description = "Check local contributor toolchain"
+run = "go -C cli run ./cmd/dx doctor"
+
+[tasks.dx]
+description = "Run internal developer-experience CLI"
+run = "go -C cli run ./cmd/dx"
+
+[tasks."fmt:ts"]
+description = "Format TypeScript/TSX/JS sources with Biome"
+run = "biome format --write packages/shared/src packages/server/src packages/server/scripts packages/server/tests packages/web/src packages/docs/src packages/docs/scripts"
+
+[tasks."fmt:go"]
+description = "Format Go sources with gofmt"
+run = "gofmt -s -w cli/"
+
+[tasks."fmt:tf"]
+description = "Format Terraform files"
+run = "terraform fmt -recursive terraform/"
+
+[tasks.fmt]
+description = "Format all TypeScript, Go and Terraform sources"
+depends = ["fmt:ts", "fmt:go", "fmt:tf"]
+
+[tasks."fmt:check:ts"]
+description = "Check TypeScript/TSX/JS formatting with Biome"
+run = "biome format packages/shared/src packages/server/src packages/server/scripts packages/server/tests packages/web/src packages/docs/src packages/docs/scripts"
+
+[tasks."fmt:check:go"]
+description = "Check Go formatting with gofmt"
+run = "test -z \"$(gofmt -s -l cli/)\""
+
+[tasks."fmt:check:tf"]
+description = "Check Terraform formatting"
+run = "terraform fmt -check -recursive terraform/"
+
+[tasks."fmt:check"]
+description = "Check formatting across TypeScript, Go and Terraform"
+depends = ["fmt:check:ts", "fmt:check:go", "fmt:check:tf"]
+
+[tasks."lint:ts"]
+description = "Lint TypeScript/TSX/JS sources with Biome"
+run = "biome lint packages/shared/src packages/server/src packages/server/scripts packages/server/tests packages/web/src packages/docs/src packages/docs/scripts"
+
+[tasks."lint:go"]
+description = "Lint Go sources with go vet and golangci-lint"
+run = "go -C cli vet ./... && cd cli && golangci-lint run --config .golangci.yml ./..."
+
+[tasks."lint:actions"]
+description = "Lint GitHub Actions workflows with actionlint"
+run = "actionlint .github/workflows/*.yml examples/dot-osdi/.github/workflows/*.yml"
+
+[tasks.lint]
+description = "Lint TypeScript, Go and GitHub Actions workflows"
+depends = ["lint:ts", "lint:go", "lint:actions"]
+
+[tasks.export-openapi]
+description = "Export OpenAPI 3.1 schema from @osdi/server"
+run = "pnpm --filter @osdi/server exec tsx scripts/export-openapi.ts"
+
+[tasks.codegen]
+description = "Export OpenAPI spec and regenerate Go client types"
+run = "go -C cli run ./cmd/dx codegen"
+
+[tasks."codegen:check"]
+description = "Verify OpenAPI spec and Go client types are in sync"
+run = "go -C cli run ./cmd/dx codegen --check"
+
+[tasks."docs:gen"]
+description = "Regenerate CLI reference MDX from Cobra commands"
+run = "go -C cli run ./cmd/dx docs-gen"
+
+[tasks."docs:gen:check"]
+description = "Verify generated CLI reference MDX is up to date"
+run = "go -C cli run ./cmd/dx docs-gen --check"
+
+[tasks."typecheck:shared"]
+run = "pnpm --filter @osdi/shared exec tsc --noEmit"
+
+[tasks."typecheck:server"]
+run = "pnpm --filter @osdi/server exec tsc --noEmit && pnpm --filter @osdi/server exec tsc --noEmit -p tsconfig.test.json"
+
+[tasks."typecheck:web"]
+run = "pnpm --filter @osdi/web exec tsc --noEmit"
+
+[tasks."typecheck:docs"]
+run = "pnpm --filter @osdi/docs exec astro check"
+
+[tasks.typecheck]
+description = "Typecheck all TypeScript packages"
+depends = ["typecheck:shared", "typecheck:server", "typecheck:web", "typecheck:docs"]
+
+[tasks."test:server"]
+run = "pnpm --filter @osdi/server exec vitest run"
+
+[tasks."test:web"]
+run = "pnpm --filter @osdi/web exec vitest run"
+
+[tasks."test:cli"]
+run = "go -C cli test -race ./..."
+
+[tasks.test]
+description = "Run all server, web, and Go CLI tests"
+depends = ["test:server", "test:web", "test:cli"]
+
+[tasks.check]
+description = "Run full repository verification suite"
+run = "go -C cli run ./cmd/dx check"
+
+[tasks."dev:demo"]
+description = "Start local demo API server with seeded data"
+run = "pnpm --filter @osdi/server exec tsx scripts/dev-local.ts --seed"
+
+[tasks."dev:local"]
+description = "Start local API server without seeding"
+run = "pnpm --filter @osdi/server exec tsx scripts/dev-local.ts"
+
+[tasks."dev:server"]
+description = "Start Cloudflare Wrangler local dev server"
+run = "pnpm --filter @osdi/server exec wrangler dev"
+
+[tasks."dev:web"]
+description = "Start Vite web UI dev server"
+run = "pnpm --filter @osdi/web exec vite"
+
+[tasks."dev:docs"]
+description = "Start Astro + Fumadocs dev server on port 4321"
+run = "pnpm --filter @osdi/docs exec astro dev --port 4321"
+
+[tasks."build:web"]
+description = "Build production web SPA bundle"
+run = "pnpm --filter @osdi/web exec tsc --noEmit && pnpm --filter @osdi/web exec vite build"
+
+[tasks."build:docs"]
+description = "Build static Astro + Fumadocs website into packages/docs/dist"
+run = "pnpm --filter @osdi/docs exec astro build"
+
+[tasks."build:cli"]
+description = "Build osdi Go CLI binary to cli/bin/osdi"
+run = "go -C cli build -o bin/osdi ./cmd/osdi"
+
+[tasks.build]
+description = "Build web UI, docs site, and osdi CLI"
+run = "go -C cli run ./cmd/dx build"
+
+[tasks."migrate:local"]
+description = "Apply D1 migrations locally via Wrangler"
+run = "pnpm --filter @osdi/server exec wrangler d1 migrations apply osdi --local"
+
+[tasks."tf:fmt"]
+description = "Check Terraform formatting across terraform/"
+run = "terraform fmt -check -recursive terraform/"
+
+[tasks."release:bundle"]
+description = "Build self-contained Cloudflare Terraform release zip into dist/"
+run = "go -C cli run ./cmd/dx release-bundle"
+
+[tasks."deploy:docs"]
+description = "Build and manually deploy static Astro + Fumadocs site via Wrangler (optional; Cloudflare Git Integration recommended)"
+run = "pnpm --filter @osdi/docs exec astro build && pnpm --filter @osdi/docs exec wrangler deploy"

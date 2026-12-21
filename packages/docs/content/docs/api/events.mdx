@@ -1,0 +1,91 @@
+---
+title: "GET /api/v1/events"
+description: "Optional audit events stream (governance default, off returns enabled:false)"
+_openapi:
+  method: "GET"
+  path: "/api/v1/events"
+  slug: "events"
+---
+
+## Parameters
+
+| Name | In | Type | Required | Description |
+| --- | --- | --- | --- | --- |
+| `org` | query | string | no | Filter by GitHub organization slug (case-insensitive) |
+| `type` | query | string | no | Event type or dot-prefixed namespace prefix (for example team or team.edited) |
+| `since` | query | string | no | Only include events that occurred at or after this ISO-8601 date or epoch-ms timestamp |
+| `limit` | query | string | no | Maximum number of events to return (1-200, default 50) |
+| `offset` | query | string | no | Number of matching events to skip for pagination (default 0) |
+
+## Responses
+
+### `200` — Events
+
+Schema: `EventsResponse`
+
+Example response:
+
+```json
+{
+  "enabled": true,
+  "mode": "string",
+  "events": [
+    {
+      "id": "string",
+      "source": "string",
+      "github_org": "string",
+      "event_type": "string",
+      "repo_full_name": "string",
+      "actor": "string",
+      "target_uri": "string",
+      "summary": "string",
+      "payload": {},
+      "occurred_at": 0
+    }
+  ],
+  "total": 0,
+  "limit": 0,
+  "offset": 0
+}
+```
+
+Response fields:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `enabled` | boolean | yes | Whether the audit events stream is enabled |
+| `mode` | string | no | Configured events mode: governance or off |
+| `events` | array of `Event` | yes | Events ordered by most recent first |
+| `events[].id` | string | yes | Unique event identifier |
+| `events[].source` | string | yes | Event source such as github or discord |
+| `events[].github_org` | string | yes | GitHub organization slug the event belongs to |
+| `events[].event_type` | string | yes | Dot-namespaced event type, for example team.edited |
+| `events[].repo_full_name` | string \| null | yes | Repository full name, if the event is repo-scoped |
+| `events[].actor` | string \| null | yes | Actor login or handle that triggered the event |
+| `events[].target_uri` | string \| null | yes | Canonical thread URI the event targets, if any |
+| `events[].summary` | string | yes | Short human-readable event summary |
+| `events[].payload` | any | no | Raw provider event payload |
+| `events[].occurred_at` | integer | yes | When the event occurred, in epoch milliseconds |
+| `total` | integer | no | Total number of matching events |
+| `limit` | integer | no | Maximum number of events returned |
+| `offset` | integer | no | Number of matching events skipped |
+
+### `400` — Bad request
+
+Schema: `ErrorResponse`
+
+Response fields:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `ok` | boolean | no | Always false for error responses |
+| `error` | string | yes | Machine-readable error code |
+| `issues` | array of object | no | Validation issues for 400 responses |
+| `issues[].path` | string | yes | Request field path that failed validation |
+| `issues[].message` | string | yes | Human-readable validation failure message |
+
+## Example request
+
+```bash
+curl -sS -X GET "https://open.xaclabs.dev/api/v1/events?org=acme-core&since=14d&limit=10"
+```

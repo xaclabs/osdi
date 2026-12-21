@@ -1,0 +1,1769 @@
+{
+  "version": 1,
+  "commands": [
+    {
+      "slug": "apply",
+      "name": "apply",
+      "path": "osdi apply",
+      "use": "apply",
+      "category": "governance",
+      "short": "Apply OSDI YAML governance to GitHub locally with human-in-the-loop confirmation",
+      "long": "Apply OSDI YAML governance to GitHub locally with human-in-the-loop confirmation",
+      "safety": "network-write",
+      "mode": "sandbox",
+      "args": [],
+      "flags": [
+        {
+          "name": "dir",
+          "shorthand": "",
+          "type": "string",
+          "default": ".",
+          "description": "Path to the <org>/.osdi directory",
+          "inherited": false
+        },
+        {
+          "name": "token",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "GitHub token override (default: GH_TOKEN/GITHUB_TOKEN, then gh auth token)",
+          "inherited": false
+        },
+        {
+          "name": "endpoint",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "OSDI endpoint URL (default: $OSDI_ENDPOINT or osdi_endpoint in osdi.yaml)",
+          "inherited": true
+        },
+        {
+          "name": "format",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Output format: md, json, jsonl, human (auto-detects TTY)",
+          "inherited": true
+        },
+        {
+          "name": "max-chars",
+          "shorthand": "",
+          "type": "int",
+          "default": "0",
+          "description": "Hard truncate output to at most N characters for LLM context budgets (0 = off)",
+          "inherited": true
+        }
+      ],
+      "sampleArgs": [],
+      "sampleFlags": {
+        "dir": "acme-core/.osdi",
+        "format": "md"
+      },
+      "sampleOutput": "Plan: acme-core\n\n+ create team sig-scheduler\n~ update repo acme-core/engine settings [SAFE]\n~ add member alice-gh -> sig-scheduler [SAFE]\n\nApply these 3 change(s)? [y/N] y\nApplied 3 change(s) to acme-core."
+    },
+    {
+      "slug": "backfill",
+      "name": "backfill",
+      "path": "osdi backfill",
+      "use": "backfill",
+      "category": "ops",
+      "short": "Local historical backfill from GitHub GraphQL and Discord REST with checkpoint resume",
+      "long": "Local historical backfill from GitHub GraphQL and Discord REST with checkpoint resume",
+      "safety": "network-write",
+      "mode": "sandbox",
+      "args": [],
+      "flags": [
+        {
+          "name": "checkpoint",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Checkpoint JSON path (default: .osdi-backfill-<org>.json)",
+          "inherited": false
+        },
+        {
+          "name": "dir",
+          "shorthand": "",
+          "type": "string",
+          "default": ".",
+          "description": "Path to <org>/.osdi (used to discover Discord sources with --discord)",
+          "inherited": false
+        },
+        {
+          "name": "discord",
+          "shorthand": "",
+          "type": "bool",
+          "default": "false",
+          "description": "Also backfill Discord sources from sources.yaml / DISCORD_BOT_TOKEN",
+          "inherited": false
+        },
+        {
+          "name": "org",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "GitHub organization (or $OSDI_ORG)",
+          "inherited": false
+        },
+        {
+          "name": "repo",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Limit GitHub history backfill to one repository",
+          "inherited": false
+        },
+        {
+          "name": "resume",
+          "shorthand": "",
+          "type": "bool",
+          "default": "false",
+          "description": "Resume from the local JSON checkpoint",
+          "inherited": false
+        },
+        {
+          "name": "since",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Only fetch history since YYYY-MM-DD",
+          "inherited": false
+        },
+        {
+          "name": "token",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Admin token (default: OSDI_ADMIN_TOKEN, then GitHub Actions OIDC)",
+          "inherited": false
+        },
+        {
+          "name": "endpoint",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "OSDI endpoint URL (default: $OSDI_ENDPOINT or osdi_endpoint in osdi.yaml)",
+          "inherited": true
+        },
+        {
+          "name": "format",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Output format: md, json, jsonl, human (auto-detects TTY)",
+          "inherited": true
+        },
+        {
+          "name": "max-chars",
+          "shorthand": "",
+          "type": "int",
+          "default": "0",
+          "description": "Hard truncate output to at most N characters for LLM context budgets (0 = off)",
+          "inherited": true
+        }
+      ],
+      "sampleArgs": [],
+      "sampleFlags": {
+        "format": "md",
+        "org": "acme-core",
+        "since": "2026-01-01"
+      },
+      "sampleOutput": "batch: fetched GitHub issues and PRs (page 1/3)\nbatch: fetched GitHub issues and PRs (page 3/3)\nbatch: fetched Discord forum posts (page 2/2)\nrecompute: rebuilding contributor and thread indexes\nBackfill complete for acme-core: 4 batch(es) sent, checkpoint=.osdi-backfill-acme-core.json, recompute=true"
+    },
+    {
+      "slug": "context",
+      "name": "context",
+      "path": "osdi context",
+      "use": "context <uri>",
+      "category": "query",
+      "short": "Pack one thread with comments, links and responsible SIG for AI reasoning",
+      "long": "Pack one thread with comments, links and responsible SIG for AI reasoning",
+      "safety": "read-only",
+      "mode": "live-api",
+      "api": {
+        "method": "GET",
+        "path": "/api/v1/context",
+        "queryArg": "uri",
+        "pathArg": "",
+        "fixedParams": {}
+      },
+      "args": [
+        {
+          "name": "uri",
+          "required": true,
+          "placeholder": "gh:acme-core/engine#42"
+        }
+      ],
+      "flags": [
+        {
+          "name": "endpoint",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "OSDI endpoint URL (default: $OSDI_ENDPOINT or osdi_endpoint in osdi.yaml)",
+          "inherited": true
+        },
+        {
+          "name": "format",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Output format: md, json, jsonl, human (auto-detects TTY)",
+          "inherited": true
+        },
+        {
+          "name": "max-chars",
+          "shorthand": "",
+          "type": "int",
+          "default": "0",
+          "description": "Hard truncate output to at most N characters for LLM context budgets (0 = off)",
+          "inherited": true
+        }
+      ],
+      "sampleArgs": [
+        "gh:acme-core/engine#42"
+      ],
+      "sampleFlags": {
+        "format": "md"
+      },
+      "sampleOutput": "# Context: gh:acme-core/engine#42\n\n## Thread\n- uri: gh:acme-core/engine#42\n- kind: issue\n- title: Scheduler timeout under burst load\n- state: open\n- author: @alice-gh\n- repo: acme-core/engine\n- labels: bug, scheduler\n- responsible group: SIG-Scheduler"
+    },
+    {
+      "slug": "contributor",
+      "name": "contributor",
+      "path": "osdi contributor",
+      "use": "contributor <github-login>",
+      "category": "query",
+      "short": "Show a contributor's multi-dimensional stats, roles and facts",
+      "long": "Show a contributor's multi-dimensional stats, roles and facts",
+      "safety": "read-only",
+      "mode": "live-api",
+      "api": {
+        "method": "GET",
+        "path": "/api/v1/contributors/{login}",
+        "queryArg": "",
+        "pathArg": "login",
+        "fixedParams": {}
+      },
+      "args": [
+        {
+          "name": "login",
+          "required": true,
+          "placeholder": "alice-gh"
+        }
+      ],
+      "flags": [
+        {
+          "name": "org",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Filter by GitHub org",
+          "inherited": false
+        },
+        {
+          "name": "endpoint",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "OSDI endpoint URL (default: $OSDI_ENDPOINT or osdi_endpoint in osdi.yaml)",
+          "inherited": true
+        },
+        {
+          "name": "format",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Output format: md, json, jsonl, human (auto-detects TTY)",
+          "inherited": true
+        },
+        {
+          "name": "max-chars",
+          "shorthand": "",
+          "type": "int",
+          "default": "0",
+          "description": "Hard truncate output to at most N characters for LLM context budgets (0 = off)",
+          "inherited": true
+        }
+      ],
+      "sampleArgs": [
+        "alice-gh"
+      ],
+      "sampleFlags": {
+        "format": "md",
+        "org": "acme-core"
+      },
+      "sampleOutput": "# Contributor: @alice-gh\n\n- login: alice-gh\n- display name: Alice Nguyen\n- org: acme-core\n- roles: SIG-Scheduler lead, maintainer\n- score: 92 (issues 18, prs 7, reviews 14)\n- first contribution: 2025-06-02\n- facts: 4 verified · 2 pending"
+    },
+    {
+      "slug": "contributors",
+      "name": "contributors",
+      "path": "osdi contributors",
+      "use": "contributors",
+      "category": "query",
+      "short": "List the public contributor leaderboard",
+      "long": "List the public contributor leaderboard",
+      "safety": "read-only",
+      "mode": "live-api",
+      "api": {
+        "method": "GET",
+        "path": "/api/v1/contributors",
+        "queryArg": "",
+        "pathArg": "",
+        "fixedParams": {}
+      },
+      "args": [],
+      "flags": [
+        {
+          "name": "include-bots",
+          "shorthand": "",
+          "type": "bool",
+          "default": "false",
+          "description": "Include bot accounts",
+          "inherited": false
+        },
+        {
+          "name": "limit",
+          "shorthand": "",
+          "type": "int",
+          "default": "20",
+          "description": "Maximum contributors to return",
+          "inherited": false
+        },
+        {
+          "name": "offset",
+          "shorthand": "",
+          "type": "int",
+          "default": "0",
+          "description": "Result offset for pagination",
+          "inherited": false
+        },
+        {
+          "name": "org",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Filter by GitHub org (or $OSDI_ORG)",
+          "inherited": false
+        },
+        {
+          "name": "q",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Filter by login substring",
+          "inherited": false
+        },
+        {
+          "name": "endpoint",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "OSDI endpoint URL (default: $OSDI_ENDPOINT or osdi_endpoint in osdi.yaml)",
+          "inherited": true
+        },
+        {
+          "name": "format",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Output format: md, json, jsonl, human (auto-detects TTY)",
+          "inherited": true
+        },
+        {
+          "name": "max-chars",
+          "shorthand": "",
+          "type": "int",
+          "default": "0",
+          "description": "Hard truncate output to at most N characters for LLM context budgets (0 = off)",
+          "inherited": true
+        }
+      ],
+      "sampleArgs": [],
+      "sampleFlags": {
+        "format": "md",
+        "limit": "10",
+        "org": "acme-core"
+      },
+      "sampleOutput": "# Contributors\n\nTotal: 2 contributor(s) · showing 2\n\n- @alice-gh — score 92 · issues 18 · prs 7 · reviews 14\n- @bob-gh — score 71 · issues 6 · prs 11 · reviews 9\n- @carol-gh — score 58 · issues 9 · prs 4 · reviews 6"
+    },
+    {
+      "slug": "discord",
+      "name": "discord",
+      "path": "osdi discord",
+      "use": "discord",
+      "category": "query",
+      "short": "List Discord forum posts/threads",
+      "long": "List Discord forum posts/threads",
+      "safety": "read-only",
+      "mode": "live-api",
+      "api": {
+        "method": "GET",
+        "path": "/api/v1/threads",
+        "queryArg": "",
+        "pathArg": "",
+        "fixedParams": {
+          "kind": "discord_post"
+        }
+      },
+      "args": [],
+      "flags": [
+        {
+          "name": "author",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Filter by author handle/login",
+          "inherited": false
+        },
+        {
+          "name": "label",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Filter by label",
+          "inherited": false
+        },
+        {
+          "name": "limit",
+          "shorthand": "",
+          "type": "int",
+          "default": "50",
+          "description": "Maximum number of threads to return",
+          "inherited": false
+        },
+        {
+          "name": "offset",
+          "shorthand": "",
+          "type": "int",
+          "default": "0",
+          "description": "Result offset for pagination",
+          "inherited": false
+        },
+        {
+          "name": "org",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Filter by GitHub org (or $OSDI_ORG)",
+          "inherited": false
+        },
+        {
+          "name": "repo",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Filter by repository",
+          "inherited": false
+        },
+        {
+          "name": "since",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Only results updated since (e.g. 14d, 48h, YYYY-MM-DD)",
+          "inherited": false
+        },
+        {
+          "name": "state",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Filter by state (open, closed, merged, ...)",
+          "inherited": false
+        },
+        {
+          "name": "endpoint",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "OSDI endpoint URL (default: $OSDI_ENDPOINT or osdi_endpoint in osdi.yaml)",
+          "inherited": true
+        },
+        {
+          "name": "format",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Output format: md, json, jsonl, human (auto-detects TTY)",
+          "inherited": true
+        },
+        {
+          "name": "max-chars",
+          "shorthand": "",
+          "type": "int",
+          "default": "0",
+          "description": "Hard truncate output to at most N characters for LLM context budgets (0 = off)",
+          "inherited": true
+        }
+      ],
+      "sampleArgs": [],
+      "sampleFlags": {
+        "format": "md",
+        "org": "acme-core"
+      },
+      "sampleOutput": "# Discord\n\nTotal: 1 thread(s) · showing 1\n\n- [discord_post] **Anyone else seeing webhook retries?** — discord:987654321\n  - state=open · comments=5 · author=@dave · repo=acme-core\n  - updated=2026-03-11T09:12:00Z"
+    },
+    {
+      "slug": "discussions",
+      "name": "discussions",
+      "path": "osdi discussions",
+      "use": "discussions",
+      "category": "query",
+      "short": "List GitHub discussions",
+      "long": "List GitHub discussions",
+      "safety": "read-only",
+      "mode": "live-api",
+      "api": {
+        "method": "GET",
+        "path": "/api/v1/threads",
+        "queryArg": "",
+        "pathArg": "",
+        "fixedParams": {
+          "kind": "discussion"
+        }
+      },
+      "args": [],
+      "flags": [
+        {
+          "name": "author",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Filter by author handle/login",
+          "inherited": false
+        },
+        {
+          "name": "label",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Filter by label",
+          "inherited": false
+        },
+        {
+          "name": "limit",
+          "shorthand": "",
+          "type": "int",
+          "default": "50",
+          "description": "Maximum number of threads to return",
+          "inherited": false
+        },
+        {
+          "name": "offset",
+          "shorthand": "",
+          "type": "int",
+          "default": "0",
+          "description": "Result offset for pagination",
+          "inherited": false
+        },
+        {
+          "name": "org",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Filter by GitHub org (or $OSDI_ORG)",
+          "inherited": false
+        },
+        {
+          "name": "repo",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Filter by repository",
+          "inherited": false
+        },
+        {
+          "name": "since",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Only results updated since (e.g. 14d, 48h, YYYY-MM-DD)",
+          "inherited": false
+        },
+        {
+          "name": "state",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Filter by state (open, closed, merged, ...)",
+          "inherited": false
+        },
+        {
+          "name": "endpoint",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "OSDI endpoint URL (default: $OSDI_ENDPOINT or osdi_endpoint in osdi.yaml)",
+          "inherited": true
+        },
+        {
+          "name": "format",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Output format: md, json, jsonl, human (auto-detects TTY)",
+          "inherited": true
+        },
+        {
+          "name": "max-chars",
+          "shorthand": "",
+          "type": "int",
+          "default": "0",
+          "description": "Hard truncate output to at most N characters for LLM context budgets (0 = off)",
+          "inherited": true
+        }
+      ],
+      "sampleArgs": [],
+      "sampleFlags": {
+        "format": "md",
+        "org": "acme-core"
+      },
+      "sampleOutput": "# Discussions\n\nTotal: 1 thread(s) · showing 1\n\n- [discussion] **RFC: federation URI conventions** — disc:acme-core/engine#12\n  - state=open · comments=4 · author=@carol-gh · repo=acme-core/engine\n  - labels=proposal, federation"
+    },
+    {
+      "slug": "events",
+      "name": "events",
+      "path": "osdi events",
+      "use": "events",
+      "category": "query",
+      "short": "List optional governance/collaboration audit events",
+      "long": "List optional governance/collaboration audit events",
+      "safety": "read-only",
+      "mode": "live-api",
+      "api": {
+        "method": "GET",
+        "path": "/api/v1/events",
+        "queryArg": "",
+        "pathArg": "",
+        "fixedParams": {}
+      },
+      "args": [],
+      "flags": [
+        {
+          "name": "limit",
+          "shorthand": "",
+          "type": "int",
+          "default": "50",
+          "description": "Maximum events to return",
+          "inherited": false
+        },
+        {
+          "name": "offset",
+          "shorthand": "",
+          "type": "int",
+          "default": "0",
+          "description": "Result offset for pagination",
+          "inherited": false
+        },
+        {
+          "name": "org",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Filter by GitHub org (or $OSDI_ORG)",
+          "inherited": false
+        },
+        {
+          "name": "since",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Only events since (e.g. 24h, 7d, YYYY-MM-DD)",
+          "inherited": false
+        },
+        {
+          "name": "type",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Filter by event_type",
+          "inherited": false
+        },
+        {
+          "name": "endpoint",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "OSDI endpoint URL (default: $OSDI_ENDPOINT or osdi_endpoint in osdi.yaml)",
+          "inherited": true
+        },
+        {
+          "name": "format",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Output format: md, json, jsonl, human (auto-detects TTY)",
+          "inherited": true
+        },
+        {
+          "name": "max-chars",
+          "shorthand": "",
+          "type": "int",
+          "default": "0",
+          "description": "Hard truncate output to at most N characters for LLM context budgets (0 = off)",
+          "inherited": true
+        }
+      ],
+      "sampleArgs": [],
+      "sampleFlags": {
+        "format": "md",
+        "org": "acme-core",
+        "since": "7d"
+      },
+      "sampleOutput": "# Events\n\nTotal: 2 event(s) · showing 2\n\n- 2026-03-11T09:10:00Z label.added repo=acme-core/engine target=#42\n- 2026-03-11T09:30:00Z pr.merged repo=acme-core/engine target=#57 by @bob-gh\n- 2026-03-11T09:42:00Z member.joined org=acme-core member=@erin-gh"
+    },
+    {
+      "slug": "health",
+      "name": "health",
+      "path": "osdi health",
+      "use": "health",
+      "category": "query",
+      "short": "Show OSDI sync watermarks, webhook heartbeat and task errors",
+      "long": "Show OSDI sync watermarks, webhook heartbeat and task errors",
+      "safety": "read-only",
+      "mode": "live-api",
+      "api": {
+        "method": "GET",
+        "path": "/api/v1/health",
+        "queryArg": "",
+        "pathArg": "",
+        "fixedParams": {}
+      },
+      "args": [],
+      "flags": [
+        {
+          "name": "endpoint",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "OSDI endpoint URL (default: $OSDI_ENDPOINT or osdi_endpoint in osdi.yaml)",
+          "inherited": true
+        },
+        {
+          "name": "format",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Output format: md, json, jsonl, human (auto-detects TTY)",
+          "inherited": true
+        },
+        {
+          "name": "max-chars",
+          "shorthand": "",
+          "type": "int",
+          "default": "0",
+          "description": "Hard truncate output to at most N characters for LLM context budgets (0 = off)",
+          "inherited": true
+        }
+      ],
+      "sampleArgs": [],
+      "sampleFlags": {
+        "format": "md"
+      },
+      "sampleOutput": "# Health\n\n- status: ok\n- last_sync: 2026-03-11T09:45:00Z (2m ago)\n- webhook_heartbeat: 2026-03-11T09:44:30Z\n- threads_indexed: 1284\n- events_indexed: 3917\n- task_errors: 0"
+    },
+    {
+      "slug": "init",
+      "name": "init",
+      "path": "osdi init",
+      "use": "init [org]",
+      "category": "governance",
+      "short": "Scaffold a complete <org>/.osdi project and (optionally) Terraform infra",
+      "long": "Scaffold a complete <org>/.osdi project and (optionally) Terraform infra",
+      "safety": "local-write",
+      "mode": "sandbox",
+      "args": [
+        {
+          "name": "org",
+          "required": false,
+          "placeholder": "acme-core"
+        }
+      ],
+      "flags": [
+        {
+          "name": "backend",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Terraform state backend: s3, hcp, or local (default: s3 for cloudflare)",
+          "inherited": false
+        },
+        {
+          "name": "deploy",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Deployment target: cloudflare or none (default: cloudflare, or none when --endpoint is given without --deploy)",
+          "inherited": false
+        },
+        {
+          "name": "dir",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Target directory (default: ./<org>/.osdi)",
+          "inherited": false
+        },
+        {
+          "name": "discord-channel-id",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Optional Discord Channel ID written into sources.yaml",
+          "inherited": false
+        },
+        {
+          "name": "discord-guild-id",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Optional Discord Guild ID written into sources.yaml",
+          "inherited": false
+        },
+        {
+          "name": "display-name",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Human-readable organization display name (default: org)",
+          "inherited": false
+        },
+        {
+          "name": "domain",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Custom domain for cloudflare deployments (default: open.<org>.dev)",
+          "inherited": false
+        },
+        {
+          "name": "endpoint",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Public OSDI endpoint URL (default: https://<domain> for cloudflare, else https://osdi.example.com)",
+          "inherited": false
+        },
+        {
+          "name": "force",
+          "shorthand": "",
+          "type": "bool",
+          "default": "false",
+          "description": "Overwrite existing scaffold files",
+          "inherited": false
+        },
+        {
+          "name": "non-interactive",
+          "shorthand": "",
+          "type": "bool",
+          "default": "false",
+          "description": "Disable interactive prompts and use flags/defaults",
+          "inherited": false
+        },
+        {
+          "name": "org",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "GitHub organization name",
+          "inherited": false
+        },
+        {
+          "name": "osdi-version",
+          "shorthand": "",
+          "type": "string",
+          "default": "v0.1.0",
+          "description": "OSDI release version for the Cloudflare Terraform module source",
+          "inherited": false
+        },
+        {
+          "name": "website",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Organization website URL (default: https://github.com/<org>)",
+          "inherited": false
+        },
+        {
+          "name": "format",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Output format: md, json, jsonl, human (auto-detects TTY)",
+          "inherited": true
+        },
+        {
+          "name": "max-chars",
+          "shorthand": "",
+          "type": "int",
+          "default": "0",
+          "description": "Hard truncate output to at most N characters for LLM context budgets (0 = off)",
+          "inherited": true
+        }
+      ],
+      "sampleArgs": [
+        "acme-core"
+      ],
+      "sampleFlags": {
+        "deploy": "none",
+        "format": "md",
+        "non-interactive": "true",
+        "org": "acme-core"
+      },
+      "sampleOutput": "Scaffolded ./acme-core/.osdi (9 files):\n  .gitignore\n  mise.toml\n  osdi.yaml\n  sources.yaml\n  members.yaml\n  groups.yaml\n  labels.yaml\n  repos/core.yaml\n  .github/workflows/osdi-plan.yml"
+    },
+    {
+      "slug": "issues",
+      "name": "issues",
+      "path": "osdi issues",
+      "use": "issues",
+      "category": "query",
+      "short": "List GitHub issues",
+      "long": "List GitHub issues",
+      "safety": "read-only",
+      "mode": "live-api",
+      "api": {
+        "method": "GET",
+        "path": "/api/v1/threads",
+        "queryArg": "",
+        "pathArg": "",
+        "fixedParams": {
+          "kind": "issue"
+        }
+      },
+      "args": [],
+      "flags": [
+        {
+          "name": "author",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Filter by author handle/login",
+          "inherited": false
+        },
+        {
+          "name": "label",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Filter by label",
+          "inherited": false
+        },
+        {
+          "name": "limit",
+          "shorthand": "",
+          "type": "int",
+          "default": "50",
+          "description": "Maximum number of threads to return",
+          "inherited": false
+        },
+        {
+          "name": "offset",
+          "shorthand": "",
+          "type": "int",
+          "default": "0",
+          "description": "Result offset for pagination",
+          "inherited": false
+        },
+        {
+          "name": "org",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Filter by GitHub org (or $OSDI_ORG)",
+          "inherited": false
+        },
+        {
+          "name": "repo",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Filter by repository",
+          "inherited": false
+        },
+        {
+          "name": "since",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Only results updated since (e.g. 14d, 48h, YYYY-MM-DD)",
+          "inherited": false
+        },
+        {
+          "name": "state",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Filter by state (open, closed, merged, ...)",
+          "inherited": false
+        },
+        {
+          "name": "endpoint",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "OSDI endpoint URL (default: $OSDI_ENDPOINT or osdi_endpoint in osdi.yaml)",
+          "inherited": true
+        },
+        {
+          "name": "format",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Output format: md, json, jsonl, human (auto-detects TTY)",
+          "inherited": true
+        },
+        {
+          "name": "max-chars",
+          "shorthand": "",
+          "type": "int",
+          "default": "0",
+          "description": "Hard truncate output to at most N characters for LLM context budgets (0 = off)",
+          "inherited": true
+        }
+      ],
+      "sampleArgs": [],
+      "sampleFlags": {
+        "format": "md",
+        "org": "acme-core",
+        "state": "open"
+      },
+      "sampleOutput": "# Issues\n\nTotal: 1 thread(s) · showing 1\n\n- [issue] **Scheduler timeout under burst load** — gh:acme-core/engine#42\n  - state=open · comments=7 · author=@alice-gh · repo=acme-core/engine\n  - labels=bug, scheduler"
+    },
+    {
+      "slug": "llm-guide",
+      "name": "llm-guide",
+      "path": "osdi llm-guide",
+      "use": "llm-guide",
+      "category": "query",
+      "short": "Print the minimal AI Agent operating manual and URI conventions",
+      "long": "Print the minimal AI Agent operating manual and URI conventions",
+      "safety": "read-only",
+      "mode": "sandbox",
+      "args": [],
+      "flags": [
+        {
+          "name": "endpoint",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "OSDI endpoint URL (default: $OSDI_ENDPOINT or osdi_endpoint in osdi.yaml)",
+          "inherited": true
+        },
+        {
+          "name": "format",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Output format: md, json, jsonl, human (auto-detects TTY)",
+          "inherited": true
+        },
+        {
+          "name": "max-chars",
+          "shorthand": "",
+          "type": "int",
+          "default": "0",
+          "description": "Hard truncate output to at most N characters for LLM context budgets (0 = off)",
+          "inherited": true
+        }
+      ],
+      "sampleArgs": [],
+      "sampleFlags": {
+        "format": "md"
+      },
+      "sampleOutput": "# OSDI AI Agent Guide\n\nURI formats: gh:<org>/<repo>#<number>, disc:<org>/<repo>#<number>, discord:<thread_id>\n\n1. Search with: osdi search \"<query>\" --format md\n2. Pack context with: osdi context \"<uri>\"\n3. Cite thread URIs and responsible SIGs in answers.\n4. Set OSDI_ENDPOINT to target a specific instance."
+    },
+    {
+      "slug": "org",
+      "name": "org",
+      "path": "osdi org",
+      "use": "org",
+      "category": "query",
+      "short": "Inspect an organization's governance snapshot (info|members|groups|owns|whois)",
+      "long": "Inspect an organization's governance snapshot (info|members|groups|owns|whois)",
+      "safety": "read-only",
+      "mode": "sandbox",
+      "args": [],
+      "flags": [
+        {
+          "name": "org",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "GitHub organization (or $OSDI_ORG)",
+          "inherited": false
+        },
+        {
+          "name": "endpoint",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "OSDI endpoint URL (default: $OSDI_ENDPOINT or osdi_endpoint in osdi.yaml)",
+          "inherited": true
+        },
+        {
+          "name": "format",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Output format: md, json, jsonl, human (auto-detects TTY)",
+          "inherited": true
+        },
+        {
+          "name": "max-chars",
+          "shorthand": "",
+          "type": "int",
+          "default": "0",
+          "description": "Hard truncate output to at most N characters for LLM context budgets (0 = off)",
+          "inherited": true
+        }
+      ],
+      "sampleArgs": [],
+      "sampleFlags": {
+        "format": "md",
+        "org": "acme-core"
+      },
+      "sampleOutput": "# Organization: acme-core\n\n- display_name: Acme Core\n- endpoint: https://open.acme-core.dev\n- members: 12\n- groups: 4\n- repos: 3\n- labels: 8"
+    },
+    {
+      "slug": "plan",
+      "name": "plan",
+      "path": "osdi plan",
+      "use": "plan",
+      "category": "governance",
+      "short": "Read-only live diff between OSDI YAML and GitHub (never modifies GitHub)",
+      "long": "Read-only live diff between OSDI YAML and GitHub (never modifies GitHub)",
+      "safety": "read-only",
+      "mode": "sandbox",
+      "args": [],
+      "flags": [
+        {
+          "name": "detailed-exitcode",
+          "shorthand": "",
+          "type": "bool",
+          "default": "false",
+          "description": "Exit 2 when drift/changes are detected (0 = no changes, 1 = error)",
+          "inherited": false
+        },
+        {
+          "name": "dir",
+          "shorthand": "",
+          "type": "string",
+          "default": ".",
+          "description": "Path to the <org>/.osdi directory",
+          "inherited": false
+        },
+        {
+          "name": "token",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "GitHub token override (default: GH_TOKEN/GITHUB_TOKEN, then gh auth token)",
+          "inherited": false
+        },
+        {
+          "name": "endpoint",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "OSDI endpoint URL (default: $OSDI_ENDPOINT or osdi_endpoint in osdi.yaml)",
+          "inherited": true
+        },
+        {
+          "name": "format",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Output format: md, json, jsonl, human (auto-detects TTY)",
+          "inherited": true
+        },
+        {
+          "name": "max-chars",
+          "shorthand": "",
+          "type": "int",
+          "default": "0",
+          "description": "Hard truncate output to at most N characters for LLM context budgets (0 = off)",
+          "inherited": true
+        }
+      ],
+      "sampleArgs": [],
+      "sampleFlags": {
+        "dir": "acme-core/.osdi",
+        "format": "md"
+      },
+      "sampleOutput": "Plan: acme-core\n\n+ create team sig-scheduler\n~ update repo acme-core/engine settings [SAFE]\n~ add member alice-gh -> sig-scheduler [SAFE]\n- remove label legacy-triage [MODERATE]\n\n2 safe, 1 moderate, 0 destructive · 4 change(s)"
+    },
+    {
+      "slug": "prs",
+      "name": "prs",
+      "path": "osdi prs",
+      "use": "prs",
+      "category": "query",
+      "short": "List GitHub pull requests",
+      "long": "List GitHub pull requests",
+      "safety": "read-only",
+      "mode": "live-api",
+      "api": {
+        "method": "GET",
+        "path": "/api/v1/threads",
+        "queryArg": "",
+        "pathArg": "",
+        "fixedParams": {
+          "kind": "pr"
+        }
+      },
+      "args": [],
+      "flags": [
+        {
+          "name": "author",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Filter by author handle/login",
+          "inherited": false
+        },
+        {
+          "name": "label",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Filter by label",
+          "inherited": false
+        },
+        {
+          "name": "limit",
+          "shorthand": "",
+          "type": "int",
+          "default": "50",
+          "description": "Maximum number of threads to return",
+          "inherited": false
+        },
+        {
+          "name": "offset",
+          "shorthand": "",
+          "type": "int",
+          "default": "0",
+          "description": "Result offset for pagination",
+          "inherited": false
+        },
+        {
+          "name": "org",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Filter by GitHub org (or $OSDI_ORG)",
+          "inherited": false
+        },
+        {
+          "name": "repo",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Filter by repository",
+          "inherited": false
+        },
+        {
+          "name": "since",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Only results updated since (e.g. 14d, 48h, YYYY-MM-DD)",
+          "inherited": false
+        },
+        {
+          "name": "state",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Filter by state (open, closed, merged, ...)",
+          "inherited": false
+        },
+        {
+          "name": "endpoint",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "OSDI endpoint URL (default: $OSDI_ENDPOINT or osdi_endpoint in osdi.yaml)",
+          "inherited": true
+        },
+        {
+          "name": "format",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Output format: md, json, jsonl, human (auto-detects TTY)",
+          "inherited": true
+        },
+        {
+          "name": "max-chars",
+          "shorthand": "",
+          "type": "int",
+          "default": "0",
+          "description": "Hard truncate output to at most N characters for LLM context budgets (0 = off)",
+          "inherited": true
+        }
+      ],
+      "sampleArgs": [],
+      "sampleFlags": {
+        "format": "md",
+        "org": "acme-core",
+        "state": "open"
+      },
+      "sampleOutput": "# PRs\n\nTotal: 1 thread(s) · showing 1\n\n- [pr] **Fix scheduler timeout when queue drains** — gh:acme-core/engine#57\n  - state=merged · comments=3 · author=@bob-gh · repo=acme-core/engine\n  - updated=2026-03-11T09:30:00Z"
+    },
+    {
+      "slug": "search",
+      "name": "search",
+      "path": "osdi search",
+      "use": "search <query>",
+      "category": "query",
+      "short": "Full-text search across issues, PRs, discussions and Discord posts",
+      "long": "Full-text search across issues, PRs, discussions and Discord posts",
+      "safety": "read-only",
+      "mode": "live-api",
+      "api": {
+        "method": "GET",
+        "path": "/api/v1/threads",
+        "queryArg": "q",
+        "pathArg": "",
+        "fixedParams": {}
+      },
+      "args": [
+        {
+          "name": "query",
+          "required": true,
+          "placeholder": "scheduler timeout"
+        }
+      ],
+      "flags": [
+        {
+          "name": "author",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Filter by author handle/login",
+          "inherited": false
+        },
+        {
+          "name": "label",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Filter by label",
+          "inherited": false
+        },
+        {
+          "name": "limit",
+          "shorthand": "",
+          "type": "int",
+          "default": "50",
+          "description": "Maximum number of threads to return",
+          "inherited": false
+        },
+        {
+          "name": "offset",
+          "shorthand": "",
+          "type": "int",
+          "default": "0",
+          "description": "Result offset for pagination",
+          "inherited": false
+        },
+        {
+          "name": "org",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Filter by GitHub org (or $OSDI_ORG)",
+          "inherited": false
+        },
+        {
+          "name": "repo",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Filter by repository",
+          "inherited": false
+        },
+        {
+          "name": "since",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Only results updated since (e.g. 14d, 48h, YYYY-MM-DD)",
+          "inherited": false
+        },
+        {
+          "name": "source",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Comma-separated sources: issue,pr,discussion,discord",
+          "inherited": false
+        },
+        {
+          "name": "state",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Filter by state (open, closed, merged, ...)",
+          "inherited": false
+        },
+        {
+          "name": "endpoint",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "OSDI endpoint URL (default: $OSDI_ENDPOINT or osdi_endpoint in osdi.yaml)",
+          "inherited": true
+        },
+        {
+          "name": "format",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Output format: md, json, jsonl, human (auto-detects TTY)",
+          "inherited": true
+        },
+        {
+          "name": "max-chars",
+          "shorthand": "",
+          "type": "int",
+          "default": "0",
+          "description": "Hard truncate output to at most N characters for LLM context budgets (0 = off)",
+          "inherited": true
+        }
+      ],
+      "sampleArgs": [
+        "scheduler timeout"
+      ],
+      "sampleFlags": {
+        "format": "md",
+        "org": "acme-core"
+      },
+      "sampleOutput": "# Search: scheduler timeout\n\nTotal: 2 thread(s) · showing 2\n\n- [issue] **Scheduler timeout under burst load** — gh:acme-core/engine#42\n  - state=open · comments=7 · author=@alice-gh · repo=acme-core/engine\n- [pr] **Fix scheduler timeout when queue drains** — gh:acme-core/engine#57\n  - state=merged · comments=3 · author=@bob-gh · repo=acme-core/engine"
+    },
+    {
+      "slug": "setup",
+      "name": "setup",
+      "path": "osdi setup",
+      "use": "setup",
+      "category": "ops",
+      "short": "Configure GitHub App and Discord credentials through a local loopback flow",
+      "long": "Interactively configure an OSDI instance without any cloud-provider coupling.\n\nThe command verifies the instance via GET /api/internal/bootstrap, runs a\nlocal 127.0.0.1 GitHub App Manifest flow (or accepts manual credentials), asks\nfor an optional Discord Bot Token, and persists everything through\nPOST /api/internal/bootstrap using the admin token.",
+      "safety": "network-write",
+      "mode": "sandbox",
+      "args": [],
+      "flags": [
+        {
+          "name": "dir",
+          "shorthand": "",
+          "type": "string",
+          "default": ".",
+          "description": "Project directory used to discover osdi.yaml defaults",
+          "inherited": false
+        },
+        {
+          "name": "discord-token",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Optional Discord Bot Token to configure",
+          "inherited": false
+        },
+        {
+          "name": "endpoint",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "OSDI endpoint URL (default: osdi_endpoint from osdi.yaml, then prompt)",
+          "inherited": false
+        },
+        {
+          "name": "github-app-id",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Manually provide an existing GitHub App ID (skips Manifest flow)",
+          "inherited": false
+        },
+        {
+          "name": "github-app-key-file",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Path to an existing GitHub App PEM private key file",
+          "inherited": false
+        },
+        {
+          "name": "github-webhook-secret",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Manually provide an existing GitHub App webhook secret",
+          "inherited": false
+        },
+        {
+          "name": "no-browser",
+          "shorthand": "",
+          "type": "bool",
+          "default": "false",
+          "description": "Do not auto-open a browser; print the local loopback URL only",
+          "inherited": false
+        },
+        {
+          "name": "non-interactive",
+          "shorthand": "",
+          "type": "bool",
+          "default": "false",
+          "description": "Disable interactive prompts and fail if required inputs are missing",
+          "inherited": false
+        },
+        {
+          "name": "org",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "GitHub organization for the App Manifest (default: github_org from osdi.yaml, else personal account)",
+          "inherited": false
+        },
+        {
+          "name": "skip-github",
+          "shorthand": "",
+          "type": "bool",
+          "default": "false",
+          "description": "Skip the GitHub App Manifest flow",
+          "inherited": false
+        },
+        {
+          "name": "token",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Admin token (default: $OSDI_ADMIN_TOKEN, then hidden prompt)",
+          "inherited": false
+        },
+        {
+          "name": "format",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Output format: md, json, jsonl, human (auto-detects TTY)",
+          "inherited": true
+        },
+        {
+          "name": "max-chars",
+          "shorthand": "",
+          "type": "int",
+          "default": "0",
+          "description": "Hard truncate output to at most N characters for LLM context budgets (0 = off)",
+          "inherited": true
+        }
+      ],
+      "sampleArgs": [],
+      "sampleFlags": {
+        "endpoint": "https://open.acme-core.dev",
+        "format": "md",
+        "non-interactive": "true",
+        "org": "acme-core"
+      },
+      "sampleOutput": "OSDI setup · https://open.acme-core.dev\nVerified endpoint via GET /api/internal/bootstrap\nGitHub App manifest flow complete (app_id=142857)\nDiscord bot token saved to encrypted configuration\nBootstrap POST /api/internal/bootstrap -> 200 OK\nSetup complete: acme-core is ready."
+    },
+    {
+      "slug": "triage",
+      "name": "triage",
+      "path": "osdi triage",
+      "use": "triage",
+      "category": "query",
+      "short": "Loop Engineering inspection: unanswered posts, unlabeled issues, pending PRs",
+      "long": "Loop Engineering inspection: unanswered posts, unlabeled issues, pending PRs",
+      "safety": "read-only",
+      "mode": "live-api",
+      "api": {
+        "method": "GET",
+        "path": "/api/v1/triage",
+        "queryArg": "",
+        "pathArg": "",
+        "fixedParams": {}
+      },
+      "args": [],
+      "flags": [
+        {
+          "name": "limit",
+          "shorthand": "",
+          "type": "int",
+          "default": "0",
+          "description": "Maximum items per section",
+          "inherited": false
+        },
+        {
+          "name": "org",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Filter by GitHub org (or $OSDI_ORG)",
+          "inherited": false
+        },
+        {
+          "name": "repo",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Filter by repository",
+          "inherited": false
+        },
+        {
+          "name": "since",
+          "shorthand": "",
+          "type": "string",
+          "default": "48h",
+          "description": "Only items updated since (e.g. 48h, 14d, YYYY-MM-DD)",
+          "inherited": false
+        },
+        {
+          "name": "unanswered",
+          "shorthand": "",
+          "type": "bool",
+          "default": "false",
+          "description": "Focus on unanswered community threads",
+          "inherited": false
+        },
+        {
+          "name": "endpoint",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "OSDI endpoint URL (default: $OSDI_ENDPOINT or osdi_endpoint in osdi.yaml)",
+          "inherited": true
+        },
+        {
+          "name": "format",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Output format: md, json, jsonl, human (auto-detects TTY)",
+          "inherited": true
+        },
+        {
+          "name": "max-chars",
+          "shorthand": "",
+          "type": "int",
+          "default": "0",
+          "description": "Hard truncate output to at most N characters for LLM context budgets (0 = off)",
+          "inherited": true
+        }
+      ],
+      "sampleArgs": [],
+      "sampleFlags": {
+        "format": "md",
+        "org": "acme-core",
+        "since": "48h"
+      },
+      "sampleOutput": "# Triage (acme-core, since 48h)\n\n## Unanswered (1)\n- gh:acme-core/engine#61 How do I configure federation? (updated 3d ago)\n\n## Unlabeled issues (1)\n- gh:acme-core/engine#64 Panic in worker pool\n\n## Pending PRs (1)\n- gh:acme-core/engine#57 Fix scheduler timeout (awaiting review)"
+    },
+    {
+      "slug": "tui",
+      "name": "tui",
+      "path": "osdi tui",
+      "use": "tui",
+      "category": "ops",
+      "short": "Interactive terminal explorer for OSDI orgs and threads",
+      "long": "Interactive terminal explorer for OSDI orgs and threads",
+      "safety": "read-only",
+      "mode": "sandbox",
+      "args": [],
+      "flags": [
+        {
+          "name": "endpoint",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "OSDI endpoint URL (default: $OSDI_ENDPOINT or osdi_endpoint in osdi.yaml)",
+          "inherited": true
+        },
+        {
+          "name": "format",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Output format: md, json, jsonl, human (auto-detects TTY)",
+          "inherited": true
+        },
+        {
+          "name": "max-chars",
+          "shorthand": "",
+          "type": "int",
+          "default": "0",
+          "description": "Hard truncate output to at most N characters for LLM context budgets (0 = off)",
+          "inherited": true
+        }
+      ],
+      "sampleArgs": [],
+      "sampleFlags": {
+        "endpoint": "https://open.acme-core.dev",
+        "format": "md"
+      },
+      "sampleOutput": "OSDI Explorer · acme-core · https://open.acme-core.dev\n\nThreads (1284)        Filters: all\n> [issue] Scheduler timeout under burst load        @alice-gh\n  [pr] Fix scheduler timeout when queue drains      @bob-gh\n  [discussion] RFC: federation URI conventions      @carol-gh\n\n? help  / search  q quit"
+    },
+    {
+      "slug": "validate",
+      "name": "validate",
+      "path": "osdi validate",
+      "use": "validate [dir]",
+      "category": "governance",
+      "short": "Validate OSDI YAML syntax, schema and cross-file references",
+      "long": "Validate OSDI YAML syntax, schema and cross-file references",
+      "safety": "read-only",
+      "mode": "sandbox",
+      "args": [
+        {
+          "name": "dir",
+          "required": false,
+          "placeholder": "acme-core/.osdi"
+        }
+      ],
+      "flags": [
+        {
+          "name": "dir",
+          "shorthand": "",
+          "type": "string",
+          "default": ".",
+          "description": "Path to the <org>/.osdi directory",
+          "inherited": false
+        },
+        {
+          "name": "endpoint",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "OSDI endpoint URL (default: $OSDI_ENDPOINT or osdi_endpoint in osdi.yaml)",
+          "inherited": true
+        },
+        {
+          "name": "format",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Output format: md, json, jsonl, human (auto-detects TTY)",
+          "inherited": true
+        },
+        {
+          "name": "max-chars",
+          "shorthand": "",
+          "type": "int",
+          "default": "0",
+          "description": "Hard truncate output to at most N characters for LLM context budgets (0 = off)",
+          "inherited": true
+        }
+      ],
+      "sampleArgs": [
+        "acme-core/.osdi"
+      ],
+      "sampleFlags": {
+        "dir": "acme-core/.osdi",
+        "format": "md"
+      },
+      "sampleOutput": "Validating acme-core/.osdi ...\n  osdi.yaml: ok\n  sources.yaml: ok\n  members.yaml: ok\nConfig is valid: acme-core/.osdi"
+    }
+  ]
+}

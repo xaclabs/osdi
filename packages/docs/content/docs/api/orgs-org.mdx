@@ -1,0 +1,178 @@
+---
+title: "GET /api/v1/orgs/{org}"
+description: "Organization governance structure synced from <org>/.osdi"
+_openapi:
+  method: "GET"
+  path: "/api/v1/orgs/{org}"
+  slug: "orgs-org"
+---
+
+## Parameters
+
+| Name | In | Type | Required | Description |
+| --- | --- | --- | --- | --- |
+| `org` | path | string | yes | GitHub organization slug (case-insensitive) |
+
+## Responses
+
+### `200` — Org governance snapshot
+
+Schema: `OrgSnapshotResponse`
+
+Example response:
+
+```json
+{
+  "github_org": "string",
+  "commit_sha": "string",
+  "pushed_at": 0,
+  "organization": {},
+  "sources": [
+    {
+      "provider": "string",
+      "name": "string",
+      "space_id": "string",
+      "channel_id": "string",
+      "kind": "string",
+      "group_key": "string"
+    }
+  ],
+  "members": [
+    {
+      "key": "string",
+      "name": "string",
+      "github_login": "string",
+      "identities": {},
+      "org_role": "string",
+      "bio": "string"
+    }
+  ],
+  "groups": [
+    {
+      "key": "string",
+      "kind": "string",
+      "description": "string",
+      "leads": [
+        "string"
+      ],
+      "members": [
+        "string"
+      ],
+      "github_team": {}
+    }
+  ],
+  "repos": [
+    {
+      "name": "string",
+      "full_name": "string",
+      "description": "string",
+      "homepage": "string",
+      "topics": [
+        "string"
+      ],
+      "archived": true,
+      "owner_groups": [
+        "string"
+      ],
+      "settings": {},
+      "labels": [
+        {
+          "name": "string",
+          "color": "string",
+          "description": "string"
+        }
+      ],
+      "team_permissions": {}
+    }
+  ],
+  "labels": [
+    {
+      "name": "string",
+      "color": "string",
+      "description": "string"
+    }
+  ]
+}
+```
+
+Response fields:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `github_org` | string | yes | GitHub organization slug |
+| `commit_sha` | string | yes | Manifest commit SHA this snapshot was built from |
+| `pushed_at` | integer | yes | Manifest push timestamp in epoch milliseconds |
+| `organization` | object | yes | Organization-level manifest metadata |
+| `sources` | array of `OrgSource` | yes | Configured external sources |
+| `sources[].provider` | string | yes | Source provider name such as github or discord |
+| `sources[].name` | string | no | Human-readable source name |
+| `sources[].space_id` | string | no | Provider space or server identifier |
+| `sources[].channel_id` | string | no | Provider channel identifier |
+| `sources[].kind` | string | no | Source kind such as forum or text channel |
+| `sources[].group_key` | string \| null | no | Owning group key for this source |
+| `members` | array of `OrgMember` | yes | Organization members |
+| `members[].key` | string | yes | Stable member key from the org manifest |
+| `members[].name` | string \| null | no | Display name of the member |
+| `members[].github_login` | string \| null | no | GitHub login of the member |
+| `members[].identities` | object | no | Linked identities across providers |
+| `members[].org_role` | string | no | Role within the GitHub organization |
+| `members[].bio` | string \| null | no | Short member biography |
+| `groups` | array of `OrgGroup` | yes | Organization groups and teams |
+| `groups[].key` | string | yes | Stable group key from the org manifest |
+| `groups[].kind` | string | no | Group kind such as sig, team, or working-group |
+| `groups[].description` | string | no | Group description |
+| `groups[].leads` | array of string | no | Member keys of group leads |
+| `groups[].members` | array of string | no | Member keys belonging to the group |
+| `groups[].github_team` | any | no | Linked GitHub team configuration, if any |
+| `repos` | array of `OrgRepo` | yes | Managed repositories |
+| `repos[].name` | string | no | Repository short name |
+| `repos[].full_name` | string | no | Repository full name (org/repo) |
+| `repos[].description` | string \| null | no | Repository description |
+| `repos[].homepage` | string \| null | no | Repository homepage URL |
+| `repos[].topics` | array of string | no | Repository topic tags |
+| `repos[].archived` | boolean | no | Whether the repository is archived |
+| `repos[].owner_groups` | array of string | no | Group keys responsible for the repository |
+| `repos[].settings` | any | no | Repository governance settings |
+| `repos[].labels` | array of `OrgLabel` | no | Label definitions for the repository |
+| `repos[].labels[].name` | string | yes | Label name |
+| `repos[].labels[].color` | string | no | Hex color code without the leading hash |
+| `repos[].labels[].description` | string | no | Label description |
+| `repos[].team_permissions` | object | no | GitHub team permission mappings |
+| `labels` | array of `OrgLabel` | yes | Deduplicated label definitions across repositories |
+| `labels[].name` | string | yes | Label name |
+| `labels[].color` | string | no | Hex color code without the leading hash |
+| `labels[].description` | string | no | Label description |
+
+### `400` — Bad request
+
+Schema: `ErrorResponse`
+
+Response fields:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `ok` | boolean | no | Always false for error responses |
+| `error` | string | yes | Machine-readable error code |
+| `issues` | array of object | no | Validation issues for 400 responses |
+| `issues[].path` | string | yes | Request field path that failed validation |
+| `issues[].message` | string | yes | Human-readable validation failure message |
+
+### `404` — Not found
+
+Schema: `ErrorResponse`
+
+Response fields:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `ok` | boolean | no | Always false for error responses |
+| `error` | string | yes | Machine-readable error code |
+| `issues` | array of object | no | Validation issues for 400 responses |
+| `issues[].path` | string | yes | Request field path that failed validation |
+| `issues[].message` | string | yes | Human-readable validation failure message |
+
+## Example request
+
+```bash
+curl -sS -X GET "https://open.xaclabs.dev/api/v1/orgs/acme-core"
+```

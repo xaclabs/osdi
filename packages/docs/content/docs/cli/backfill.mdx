@@ -1,0 +1,23 @@
+---
+title: "osdi backfill"
+description: "Local historical backfill from GitHub GraphQL and Discord REST with checkpoint resume"
+---
+
+## Usage
+
+```bash
+osdi backfill [flags]
+```
+
+## Flags
+
+| Flag | Shorthand | Default | Description |
+| --- | --- | --- | --- |
+| `--checkpoint` |  | `""` | Checkpoint JSON path (default: .osdi-backfill-&lt;org&gt;.json) |
+| `--dir` |  | `.` | Path to &lt;org&gt;/.osdi (used to discover Discord sources with --discord) |
+| `--discord` |  | `false` | Also backfill Discord sources from sources.yaml / DISCORD_BOT_TOKEN |
+| `--org` |  | `""` | GitHub organization (or $OSDI_ORG) |
+| `--repo` |  | `""` | Limit GitHub history backfill to one repository |
+| `--resume` |  | `false` | Resume from the local JSON checkpoint |
+| `--since` |  | `""` | Only fetch history since YYYY-MM-DD |
+| `--token` |  | `""` | Admin token (default: OSDI_ADMIN_TOKEN, then GitHub Actions OIDC) |

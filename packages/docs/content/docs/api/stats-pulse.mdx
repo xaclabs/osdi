@@ -1,0 +1,131 @@
+---
+title: "GET /api/v1/stats/pulse"
+description: "Org Pulse dashboard statistics from pre-aggregated rollups"
+_openapi:
+  method: "GET"
+  path: "/api/v1/stats/pulse"
+  slug: "stats-pulse"
+---
+
+## Parameters
+
+| Name | In | Type | Required | Description |
+| --- | --- | --- | --- | --- |
+| `org` | query | string | no | Filter by GitHub organization slug (case-insensitive) |
+| `days` | query | string | no | Number of trailing days to aggregate (1-365, default 365) |
+
+## Responses
+
+### `200` — Pulse statistics
+
+Schema: `PulseResponse`
+
+Example response:
+
+```json
+{
+  "generated_at": 0,
+  "org": "string",
+  "totals": {
+    "prs_opened": 0,
+    "prs_merged": 0,
+    "pr_reviews": 0,
+    "issues_opened": 0,
+    "issues_closed": 0,
+    "discussions": 0,
+    "community_posts": 0
+  },
+  "series": [
+    {
+      "prs_opened": 0,
+      "prs_merged": 0,
+      "pr_reviews": 0,
+      "issues_opened": 0,
+      "issues_closed": 0,
+      "discussions": 0,
+      "community_posts": 0,
+      "day": "string"
+    }
+  ],
+  "active_contributors": {
+    "days_30": 0,
+    "days_90": 0
+  },
+  "merge_rate": 0,
+  "ttfr_median_ms": 0,
+  "releases": [
+    {
+      "id": "string",
+      "github_org": "string",
+      "repo_full_name": "string",
+      "tag_name": "string",
+      "name": "string",
+      "body": "string",
+      "author_login": "string",
+      "is_prerelease": true,
+      "url": "string",
+      "published_at": 0
+    }
+  ]
+}
+```
+
+Response fields:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `generated_at` | integer | yes | Response generation timestamp in epoch milliseconds |
+| `org` | string \| null | yes | Applied organization filter, or null for all orgs |
+| `totals` | `PulseTotals` (object) | yes | Reference to `PulseTotals`. |
+| `totals.prs_opened` | integer | yes | Pull requests opened in the period |
+| `totals.prs_merged` | integer | yes | Pull requests merged in the period |
+| `totals.pr_reviews` | integer | yes | Pull request reviews submitted in the period |
+| `totals.issues_opened` | integer | yes | Issues opened in the period |
+| `totals.issues_closed` | integer | yes | Issues closed in the period |
+| `totals.discussions` | integer | yes | Discussions started in the period |
+| `totals.community_posts` | integer | yes | Community chat posts in the period |
+| `series` | array of any | yes | Daily activity rollup series ordered by ascending day |
+| `series[].prs_opened` | integer | yes | Pull requests opened in the period |
+| `series[].prs_merged` | integer | yes | Pull requests merged in the period |
+| `series[].pr_reviews` | integer | yes | Pull request reviews submitted in the period |
+| `series[].issues_opened` | integer | yes | Issues opened in the period |
+| `series[].issues_closed` | integer | yes | Issues closed in the period |
+| `series[].discussions` | integer | yes | Discussions started in the period |
+| `series[].community_posts` | integer | yes | Community chat posts in the period |
+| `series[].day` | string | yes | Calendar day in YYYY-MM-DD format |
+| `active_contributors` | object | yes | Active contributor counts over rolling windows |
+| `active_contributors.days_30` | integer | yes | Distinct active human contributors in the last 30 days |
+| `active_contributors.days_90` | integer | yes | Distinct active human contributors in the last 90 days |
+| `merge_rate` | number | yes | Ratio of merged pull requests to opened pull requests |
+| `ttfr_median_ms` | integer \| null | yes | Median time to first review in milliseconds, if available |
+| `releases` | array of `Release` | yes | Most recent releases ordered by publication date |
+| `releases[].id` | string | yes | Unique release identifier |
+| `releases[].github_org` | string | yes | GitHub organization slug that owns the repository |
+| `releases[].repo_full_name` | string | yes | Repository full name (org/repo) |
+| `releases[].tag_name` | string | yes | Release tag name |
+| `releases[].name` | string \| null | yes | Release display name |
+| `releases[].body` | string \| null | yes | Release notes body |
+| `releases[].author_login` | string \| null | yes | GitHub login of the release author |
+| `releases[].is_prerelease` | boolean | yes | Whether the release is marked as a prerelease |
+| `releases[].url` | string | yes | Canonical web URL for the release |
+| `releases[].published_at` | integer | yes | Publication timestamp in epoch milliseconds |
+
+### `400` — Bad request
+
+Schema: `ErrorResponse`
+
+Response fields:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `ok` | boolean | no | Always false for error responses |
+| `error` | string | yes | Machine-readable error code |
+| `issues` | array of object | no | Validation issues for 400 responses |
+| `issues[].path` | string | yes | Request field path that failed validation |
+| `issues[].message` | string | yes | Human-readable validation failure message |
+
+## Example request
+
+```bash
+curl -sS -X GET "https://open.xaclabs.dev/api/v1/stats/pulse?org=acme-core&days=30"
+```

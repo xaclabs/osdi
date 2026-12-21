@@ -1,0 +1,61 @@
+name: OSDI Plan
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "**/*.yaml"
+      - "**/*.yml"
+
+# Default to read-only; no organization secrets are exposed to fork PRs.
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate YAML (fork PRs only, no secrets)
+    # Same-repository PRs run validate inside the trusted plan job so validation
+    # only runs once. Fork PRs get this standalone, token-free validate job.
+    if: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate OSDI configuration
+        uses: osdi-dev/osdi/actions/osdi-plan@v1
+        with:
+          version: v1.0.0
+          # Optional: point at a prebuilt binary instead of downloading a release.
+          # osdi_bin: ./bin/osdi
+          run_plan: "false"
+          # No token is passed to this job on purpose. It runs `osdi validate`
+          # only, which is safe for untrusted fork PRs with zero secrets.
+
+  plan:
+    name: Plan (trusted same-repository PRs)
+    # Never switch this to pull_request_target: that would expose a token while
+    # checking out untrusted fork code. Fork PRs get validate only; reviewers
+    # can use an approved Environment or ask a maintainer to run locally.
+    if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Plan OSDI changes and update sticky PR comment
+        uses: osdi-dev/osdi/actions/osdi-plan@v1
+        with:
+          version: v1.0.0
+          run_plan: "true"
+          post_comment: "true"
+          # Only evaluated in this trusted, same-repository PR job. The action
+          # runs only when run_plan == 'true' and plan_token is non-empty.
+          # Use a read-only GitHub organization token; github.token lacks org
+          # team read access and would fail with 403 during `osdi plan`.
+          plan_token: ${{ secrets.OSDI_PLAN_TOKEN }}
+          # The workflow token can write pull-request comments for the report.
+          comment_token: ${{ github.token }}

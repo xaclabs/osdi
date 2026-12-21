@@ -1,0 +1,82 @@
+name: Bug Report
+description: Report a reproducible bug in OSDI.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. For security vulnerabilities, do not open a
+        public issue — use the private advisory link shown on the new issue page.
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      description: Which part of OSDI is affected?
+      options:
+        - Server
+        - Web UI
+        - Go CLI
+        - Docs Site
+        - Terraform Module
+        - GitHub Actions
+    validations:
+      required: true
+  - type: textarea
+    id: steps_to_reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Provide the exact steps needed to reproduce the issue.
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: textarea
+    id: expected_behavior
+    attributes:
+      label: Expected behavior
+      description: What did you expect to happen?
+    validations:
+      required: true
+  - type: textarea
+    id: actual_behavior
+    attributes:
+      label: Actual behavior
+      description: What happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, browser, deployment target, and relevant tool versions.
+      placeholder: "e.g. Ubuntu 24.04, Node 24, Go 1.27.5, Cloudflare Workers"
+    validations:
+      required: true
+  - type: input
+    id: osdi_version
+    attributes:
+      label: OSDI version
+      description: Output of `osdi --version`, or the release tag / commit SHA.
+      placeholder: "e.g. v0.1.0"
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs or screenshots
+      description: Redact tokens, secrets, and private repository data.
+      render: shell
+    validations:
+      required: false
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched existing issues and this has not been reported.
+          required: true
+        - label: I removed secrets, tokens, and private data from this report.
+          required: true

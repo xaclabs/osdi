@@ -1,0 +1,238 @@
+---
+title: "GET /c/{login}/proof.json"
+description: "Ed25519 signed verifiable contribution proof JSON"
+_openapi:
+  method: "GET"
+  path: "/c/{login}/proof.json"
+  slug: "c-login-proof-json"
+---
+
+## Parameters
+
+| Name | In | Type | Required | Description |
+| --- | --- | --- | --- | --- |
+| `login` | path | string | yes | GitHub login of the contributor to sign a proof for (case-insensitive) |
+
+## Responses
+
+### `200` — Signed contributor proof
+
+Schema: `ContributorProofResponse`
+
+Example response:
+
+```json
+{
+  "version": 0,
+  "type": "string",
+  "subject": {
+    "github_login": "string",
+    "avatar_url": "string"
+  },
+  "site": {
+    "name": "string",
+    "public_url": "string"
+  },
+  "generated_at": 0,
+  "stats": {
+    "prs_opened": 0,
+    "prs_merged": 0,
+    "prs_reviewed": 0,
+    "issues_opened": 0,
+    "discussions_opened": 0,
+    "discussions_answered": 0,
+    "total_additions": 0,
+    "total_deletions": 0,
+    "first_seen_at": 0,
+    "last_active_at": 0
+  },
+  "orgs": [
+    {
+      "github_login": "string",
+      "github_org": "string",
+      "is_bot": true,
+      "avatar_url": "string",
+      "prs_opened": 0,
+      "prs_merged": 0,
+      "prs_reviewed": 0,
+      "issues_opened": 0,
+      "discussions_opened": 0,
+      "discussions_answered": 0,
+      "total_additions": 0,
+      "total_deletions": 0,
+      "first_seen_at": 0,
+      "last_active_at": 0,
+      "updated_at": 0,
+      "role": "string"
+    }
+  ],
+  "roles": [
+    {
+      "github_org": "string",
+      "key": "string",
+      "name": "string",
+      "org_role": "string",
+      "bio": "string",
+      "identities": {}
+    }
+  ],
+  "recent": {
+    "threads": [
+      {
+        "uri": "string",
+        "kind": "string",
+        "title": "string",
+        "url": "string",
+        "created_at": 0
+      }
+    ],
+    "comments": [
+      {
+        "id": "string",
+        "thread_uri": "string",
+        "kind": "string",
+        "url": "string",
+        "created_at": 0
+      }
+    ],
+    "merged_prs": [
+      {
+        "thread_uri": "string",
+        "github_org": "string",
+        "repo_full_name": "string",
+        "title": "string",
+        "url": "string",
+        "merged_at": 0,
+        "additions": 0,
+        "deletions": 0,
+        "changed_files": 0,
+        "review_count": 0,
+        "first_response_ms": 0
+      }
+    ]
+  },
+  "verification": {
+    "algorithm": "string",
+    "curve": "string",
+    "encoding": "string",
+    "canonicalization": "string",
+    "public_key_url": "string"
+  },
+  "signature": "string"
+}
+```
+
+Response fields:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `version` | integer | yes | Proof schema version |
+| `type` | string | yes | Proof document type identifier |
+| `subject` | object | yes | Contributor the proof is about |
+| `subject.github_login` | string | yes | GitHub login of the proof subject |
+| `subject.avatar_url` | string \| null | yes | Avatar image URL of the proof subject, if available |
+| `site` | object | yes | Issuing site metadata |
+| `site.name` | string | yes | Configured site name |
+| `site.public_url` | string | yes | Public base URL of the issuing OSDI instance |
+| `generated_at` | integer | yes | Proof generation timestamp in epoch milliseconds |
+| `stats` | any | yes | Contribution statistics included in the proof |
+| `stats.prs_opened` | integer | yes | Pull requests opened |
+| `stats.prs_merged` | integer | yes | Pull requests merged |
+| `stats.prs_reviewed` | integer | yes | Pull requests reviewed |
+| `stats.issues_opened` | integer | yes | Issues opened |
+| `stats.discussions_opened` | integer | yes | Discussions opened |
+| `stats.discussions_answered` | integer | yes | Discussions answered |
+| `stats.total_additions` | integer | yes | Total lines added across merged pull requests |
+| `stats.total_deletions` | integer | yes | Total lines deleted across merged pull requests |
+| `stats.first_seen_at` | integer | yes | First activity timestamp in epoch milliseconds |
+| `stats.last_active_at` | integer | yes | Most recent activity timestamp in epoch milliseconds |
+| `orgs` | array of `ContributorOrg` | yes | Per-organization contribution breakdown |
+| `orgs[].github_login` | string | yes | GitHub login of the contributor |
+| `orgs[].github_org` | string | yes | GitHub organization slug |
+| `orgs[].is_bot` | boolean | yes | Whether the contributor is a bot account |
+| `orgs[].avatar_url` | string \| null | yes | Avatar image URL, if available |
+| `orgs[].prs_opened` | integer | yes | Pull requests opened in this org |
+| `orgs[].prs_merged` | integer | yes | Pull requests merged in this org |
+| `orgs[].prs_reviewed` | integer | yes | Pull requests reviewed in this org |
+| `orgs[].issues_opened` | integer | yes | Issues opened in this org |
+| `orgs[].discussions_opened` | integer | yes | Discussions opened in this org |
+| `orgs[].discussions_answered` | integer | yes | Discussions answered in this org |
+| `orgs[].total_additions` | integer | yes | Total lines added in this org |
+| `orgs[].total_deletions` | integer | yes | Total lines deleted in this org |
+| `orgs[].first_seen_at` | integer | yes | First activity timestamp in this org, in epoch milliseconds |
+| `orgs[].last_active_at` | integer | yes | Most recent activity timestamp in this org, in epoch milliseconds |
+| `orgs[].updated_at` | integer | yes | Last stats update timestamp in epoch milliseconds |
+| `orgs[].role` | string \| null | yes | Manifest role in this org, if any |
+| `roles` | array of `ContributorRole` | yes | Manifest roles held by the contributor |
+| `roles[].github_org` | string | yes | GitHub organization slug for the role |
+| `roles[].key` | string | yes | Stable member or group key from the org manifest |
+| `roles[].name` | string \| null | yes | Display name associated with the role |
+| `roles[].org_role` | string | yes | Role within the organization |
+| `roles[].bio` | string \| null | yes | Short member biography |
+| `roles[].identities` | object | yes | Linked identities across providers |
+| `recent` | object | yes | Recent contribution activity included in the proof |
+| `recent.threads` | array of `ProofThreadFact` | yes | Recent threads authored by the contributor |
+| `recent.threads[].uri` | string | yes | Canonical URI of the thread |
+| `recent.threads[].kind` | string | yes | Thread kind: issue, pr, discussion, or discord_post |
+| `recent.threads[].title` | string | yes | Thread title |
+| `recent.threads[].url` | string | yes | Canonical web URL for the thread |
+| `recent.threads[].created_at` | integer | yes | Creation timestamp in epoch milliseconds |
+| `recent.comments` | array of `ProofCommentFact` | yes | Recent comments authored by the contributor |
+| `recent.comments[].id` | string | yes | Unique comment identifier |
+| `recent.comments[].thread_uri` | string | yes | Canonical URI of the parent thread |
+| `recent.comments[].kind` | string | yes | Comment kind such as comment, review, or discord_reply |
+| `recent.comments[].url` | string \| null | yes | Canonical web URL for the comment, if available |
+| `recent.comments[].created_at` | integer | yes | Creation timestamp in epoch milliseconds |
+| `recent.merged_prs` | array of `MergedPrFact` | yes | Recent merged pull requests authored by the contributor |
+| `recent.merged_prs[].thread_uri` | string | yes | Canonical URI of the pull request thread |
+| `recent.merged_prs[].github_org` | string | yes | GitHub organization slug |
+| `recent.merged_prs[].repo_full_name` | string | yes | Repository full name (org/repo) |
+| `recent.merged_prs[].title` | string | yes | Pull request title |
+| `recent.merged_prs[].url` | string | yes | Canonical web URL for the pull request |
+| `recent.merged_prs[].merged_at` | integer \| null | yes | Merge timestamp in epoch milliseconds, if merged |
+| `recent.merged_prs[].additions` | integer | yes | Lines added by the pull request |
+| `recent.merged_prs[].deletions` | integer | yes | Lines deleted by the pull request |
+| `recent.merged_prs[].changed_files` | integer | yes | Number of files changed by the pull request |
+| `recent.merged_prs[].review_count` | integer | yes | Number of reviews submitted on the pull request |
+| `recent.merged_prs[].first_response_ms` | integer \| null | yes | Time to first review response in milliseconds, if available |
+| `verification` | object | yes | Instructions for verifying the proof signature |
+| `verification.algorithm` | string | yes | Signature algorithm, for example EdDSA |
+| `verification.curve` | string | yes | Elliptic curve used for the signature, for example Ed25519 |
+| `verification.encoding` | string | yes | Signature encoding, for example base64url |
+| `verification.canonicalization` | string | yes | Canonical JSON serialization scheme used before signing |
+| `verification.public_key_url` | string | yes | URL of the JWK public key used to verify the signature |
+| `signature` | string | yes | Base64url-encoded Ed25519 signature over the canonicalized proof payload |
+
+### `400` — Bad request
+
+Schema: `ErrorResponse`
+
+Response fields:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `ok` | boolean | no | Always false for error responses |
+| `error` | string | yes | Machine-readable error code |
+| `issues` | array of object | no | Validation issues for 400 responses |
+| `issues[].path` | string | yes | Request field path that failed validation |
+| `issues[].message` | string | yes | Human-readable validation failure message |
+
+### `404` — Not found
+
+Schema: `ErrorResponse`
+
+Response fields:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `ok` | boolean | no | Always false for error responses |
+| `error` | string | yes | Machine-readable error code |
+| `issues` | array of object | no | Validation issues for 400 responses |
+| `issues[].path` | string | yes | Request field path that failed validation |
+| `issues[].message` | string | yes | Human-readable validation failure message |
+
+## Example request
+
+```bash
+curl -sS -X GET "https://open.xaclabs.dev/c/alice/proof.json"
+```

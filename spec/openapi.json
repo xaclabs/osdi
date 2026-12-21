@@ -1,0 +1,2833 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "OSDI API",
+    "version": "1.0.0",
+    "description": "Open-Source Developer Infrastructure — public read-only API, contributor proofs, and ingestion endpoints."
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "components": {
+    "schemas": {
+      "MetaResponse": {
+        "type": "object",
+        "properties": {
+          "site_name": {
+            "type": "string",
+            "description": "Configured site name"
+          },
+          "public_url": {
+            "type": "string",
+            "description": "Public base URL of this OSDI instance"
+          },
+          "events_mode": {
+            "type": "string",
+            "description": "Configured audit events mode: governance or off"
+          },
+          "orgs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "github_org": {
+                  "type": "string",
+                  "description": "GitHub organization slug"
+                },
+                "commit_sha": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Last ingested manifest commit SHA, if any"
+                },
+                "pushed_at": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Last manifest push timestamp in epoch milliseconds, if any"
+                }
+              },
+              "required": [
+                "github_org",
+                "commit_sha",
+                "pushed_at"
+              ]
+            },
+            "description": "Hosted GitHub organizations and their latest manifest sync state"
+          },
+          "generated_at": {
+            "type": "integer",
+            "description": "Response generation timestamp in epoch milliseconds"
+          }
+        },
+        "required": [
+          "site_name",
+          "public_url",
+          "events_mode",
+          "orgs",
+          "generated_at"
+        ]
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "description": "Always false for error responses"
+          },
+          "error": {
+            "type": "string",
+            "description": "Machine-readable error code"
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "description": "Request field path that failed validation"
+                },
+                "message": {
+                  "type": "string",
+                  "description": "Human-readable validation failure message"
+                }
+              },
+              "required": [
+                "path",
+                "message"
+              ]
+            },
+            "description": "Validation issues for 400 responses"
+          }
+        },
+        "required": [
+          "error"
+        ]
+      },
+      "OrgSnapshotResponse": {
+        "type": "object",
+        "properties": {
+          "github_org": {
+            "type": "string",
+            "description": "GitHub organization slug"
+          },
+          "commit_sha": {
+            "type": "string",
+            "description": "Manifest commit SHA this snapshot was built from"
+          },
+          "pushed_at": {
+            "type": "integer",
+            "description": "Manifest push timestamp in epoch milliseconds"
+          },
+          "organization": {
+            "type": "object",
+            "additionalProperties": {},
+            "description": "Organization-level manifest metadata"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrgSource"
+            },
+            "description": "Configured external sources"
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrgMember"
+            },
+            "description": "Organization members"
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrgGroup"
+            },
+            "description": "Organization groups and teams"
+          },
+          "repos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrgRepo"
+            },
+            "description": "Managed repositories"
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrgLabel"
+            },
+            "description": "Deduplicated label definitions across repositories"
+          }
+        },
+        "required": [
+          "github_org",
+          "commit_sha",
+          "pushed_at",
+          "organization",
+          "sources",
+          "members",
+          "groups",
+          "repos",
+          "labels"
+        ]
+      },
+      "OrgSource": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string",
+            "description": "Source provider name such as github or discord"
+          },
+          "name": {
+            "type": "string",
+            "description": "Human-readable source name"
+          },
+          "space_id": {
+            "type": "string",
+            "description": "Provider space or server identifier"
+          },
+          "channel_id": {
+            "type": "string",
+            "description": "Provider channel identifier"
+          },
+          "kind": {
+            "type": "string",
+            "description": "Source kind such as forum or text channel"
+          },
+          "group_key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Owning group key for this source"
+          }
+        },
+        "required": [
+          "provider"
+        ],
+        "additionalProperties": {}
+      },
+      "OrgMember": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "Stable member key from the org manifest"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Display name of the member"
+          },
+          "github_login": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "GitHub login of the member"
+          },
+          "identities": {
+            "type": "object",
+            "additionalProperties": {},
+            "description": "Linked identities across providers"
+          },
+          "org_role": {
+            "type": "string",
+            "description": "Role within the GitHub organization"
+          },
+          "bio": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Short member biography"
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "additionalProperties": {}
+      },
+      "OrgGroup": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "Stable group key from the org manifest"
+          },
+          "kind": {
+            "type": "string",
+            "description": "Group kind such as sig, team, or working-group"
+          },
+          "description": {
+            "type": "string",
+            "description": "Group description"
+          },
+          "leads": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Member keys of group leads"
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Member keys belonging to the group"
+          },
+          "github_team": {
+            "description": "Linked GitHub team configuration, if any"
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "additionalProperties": {}
+      },
+      "OrgRepo": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Repository short name"
+          },
+          "full_name": {
+            "type": "string",
+            "description": "Repository full name (org/repo)"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Repository description"
+          },
+          "homepage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Repository homepage URL"
+          },
+          "topics": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Repository topic tags"
+          },
+          "archived": {
+            "type": "boolean",
+            "description": "Whether the repository is archived"
+          },
+          "owner_groups": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Group keys responsible for the repository"
+          },
+          "settings": {
+            "description": "Repository governance settings"
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrgLabel"
+            },
+            "description": "Label definitions for the repository"
+          },
+          "team_permissions": {
+            "type": "object",
+            "additionalProperties": {},
+            "description": "GitHub team permission mappings"
+          }
+        },
+        "additionalProperties": {}
+      },
+      "OrgLabel": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Label name"
+          },
+          "color": {
+            "type": "string",
+            "description": "Hex color code without the leading hash"
+          },
+          "description": {
+            "type": "string",
+            "description": "Label description"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "ThreadsResponse": {
+        "type": "object",
+        "properties": {
+          "threads": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Thread"
+            },
+            "description": "Matching threads ordered by most recently updated"
+          },
+          "total": {
+            "type": "integer",
+            "description": "Total number of threads matching the filters"
+          },
+          "query": {
+            "type": "object",
+            "properties": {
+              "q": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Search query that was applied, or null"
+              },
+              "org": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Applied organization filter, or null"
+              },
+              "repo": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Applied repository filter, or null"
+              },
+              "kind": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "Applied thread kind filters, or null"
+              },
+              "state": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Applied state filter, or null"
+              },
+              "label": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Applied label filter, or null"
+              },
+              "author": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Applied author filter, or null"
+              },
+              "since": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "Applied lower bound timestamp in epoch milliseconds, or null"
+              }
+            },
+            "required": [
+              "q",
+              "org",
+              "repo",
+              "kind",
+              "state",
+              "label",
+              "author",
+              "since"
+            ]
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Maximum number of threads returned"
+          },
+          "offset": {
+            "type": "integer",
+            "description": "Number of matching threads skipped"
+          }
+        },
+        "required": [
+          "threads",
+          "total",
+          "query",
+          "limit",
+          "offset"
+        ]
+      },
+      "Thread": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string",
+            "description": "Canonical OSDI thread URI, for example gh:org/repo#123 or discord:1000"
+          },
+          "kind": {
+            "type": "string",
+            "description": "Thread kind: issue, pr, discussion, or discord_post"
+          },
+          "github_org": {
+            "type": "string",
+            "description": "GitHub organization slug that owns the thread"
+          },
+          "repo_full_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Repository full name (org/repo), or null for non-repo threads"
+          },
+          "channel_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Source channel identifier for chat threads, if applicable"
+          },
+          "external_id": {
+            "type": "string",
+            "description": "Identifier of the thread in its source system"
+          },
+          "number": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Issue or pull request number, if applicable"
+          },
+          "title": {
+            "type": "string",
+            "description": "Thread title"
+          },
+          "body": {
+            "type": "string",
+            "description": "Thread body text"
+          },
+          "state": {
+            "type": "string",
+            "description": "Thread state such as open, closed, or merged"
+          },
+          "author_handle": {
+            "type": "string",
+            "description": "Display handle of the thread author"
+          },
+          "author_github_login": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "GitHub login of the author, if linked"
+          },
+          "is_bot": {
+            "type": "boolean",
+            "description": "Whether the author is a bot account"
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "GitHub label names applied to the thread"
+          },
+          "comment_count": {
+            "type": "integer",
+            "description": "Number of comments on the thread"
+          },
+          "url": {
+            "type": "string",
+            "description": "Canonical web URL for the thread"
+          },
+          "meta": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {},
+            "description": "Source-specific metadata, if any"
+          },
+          "created_at": {
+            "type": "integer",
+            "description": "Creation timestamp in epoch milliseconds"
+          },
+          "updated_at": {
+            "type": "integer",
+            "description": "Last update timestamp in epoch milliseconds"
+          },
+          "closed_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Closed timestamp in epoch milliseconds, if closed"
+          }
+        },
+        "required": [
+          "uri",
+          "kind",
+          "github_org",
+          "repo_full_name",
+          "channel_id",
+          "external_id",
+          "number",
+          "title",
+          "body",
+          "state",
+          "author_handle",
+          "author_github_login",
+          "is_bot",
+          "labels",
+          "comment_count",
+          "url",
+          "meta",
+          "created_at",
+          "updated_at",
+          "closed_at"
+        ]
+      },
+      "ContextResponse": {
+        "type": "object",
+        "properties": {
+          "thread": {
+            "$ref": "#/components/schemas/Thread"
+          },
+          "comments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ThreadComment"
+            },
+            "description": "Comments on the thread in chronological order"
+          },
+          "links": {
+            "type": "object",
+            "properties": {
+              "outbound": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ThreadLink"
+                },
+                "description": "Links from this thread to other threads"
+              },
+              "inbound": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ThreadLink"
+                },
+                "description": "Links from other threads to this thread"
+              }
+            },
+            "required": [
+              "outbound",
+              "inbound"
+            ],
+            "description": "Cross-thread links in both directions"
+          },
+          "responsible_groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrgGroup"
+            },
+            "description": "Groups responsible for the thread based on repo or source ownership"
+          }
+        },
+        "required": [
+          "thread",
+          "comments",
+          "links",
+          "responsible_groups"
+        ]
+      },
+      "ThreadComment": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Unique comment identifier"
+          },
+          "thread_uri": {
+            "type": "string",
+            "description": "Canonical URI of the parent thread"
+          },
+          "kind": {
+            "type": "string",
+            "description": "Comment kind such as comment, review, or discord_reply"
+          },
+          "author_handle": {
+            "type": "string",
+            "description": "Display handle of the comment author"
+          },
+          "author_github_login": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "GitHub login of the comment author, if linked"
+          },
+          "is_bot": {
+            "type": "boolean",
+            "description": "Whether the comment author is a bot account"
+          },
+          "body": {
+            "type": "string",
+            "description": "Comment body text"
+          },
+          "review_state": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pull request review state, if applicable"
+          },
+          "is_answer": {
+            "type": "boolean",
+            "description": "Whether the comment is marked as an accepted answer"
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Canonical web URL for the comment, if available"
+          },
+          "created_at": {
+            "type": "integer",
+            "description": "Creation timestamp in epoch milliseconds"
+          },
+          "updated_at": {
+            "type": "integer",
+            "description": "Last update timestamp in epoch milliseconds"
+          }
+        },
+        "required": [
+          "id",
+          "thread_uri",
+          "kind",
+          "author_handle",
+          "author_github_login",
+          "is_bot",
+          "body",
+          "review_state",
+          "is_answer",
+          "url",
+          "created_at",
+          "updated_at"
+        ]
+      },
+      "ThreadLink": {
+        "type": "object",
+        "properties": {
+          "from_uri": {
+            "type": "string",
+            "description": "Canonical URI of the source thread"
+          },
+          "to_uri": {
+            "type": "string",
+            "description": "Canonical URI of the target thread"
+          },
+          "relation": {
+            "type": "string",
+            "description": "Relationship type such as mentions or references"
+          },
+          "detected_at": {
+            "type": "integer",
+            "description": "When the link was detected, in epoch milliseconds"
+          }
+        },
+        "required": [
+          "from_uri",
+          "to_uri",
+          "relation",
+          "detected_at"
+        ]
+      },
+      "TriageResponse": {
+        "type": "object",
+        "properties": {
+          "generated_at": {
+            "type": "integer",
+            "description": "Response generation timestamp in epoch milliseconds"
+          },
+          "unanswered_community": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Thread"
+            },
+            "description": "Unanswered community posts needing a response"
+          },
+          "unlabeled_issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Thread"
+            },
+            "description": "Open issues without any labels"
+          },
+          "pending_reviews": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Thread"
+            },
+            "description": "Open pull requests awaiting a first review"
+          }
+        },
+        "required": [
+          "generated_at",
+          "unanswered_community",
+          "unlabeled_issues",
+          "pending_reviews"
+        ]
+      },
+      "EventsResponse": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether the audit events stream is enabled"
+          },
+          "mode": {
+            "type": "string",
+            "description": "Configured events mode: governance or off"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Event"
+            },
+            "description": "Events ordered by most recent first"
+          },
+          "total": {
+            "type": "integer",
+            "description": "Total number of matching events"
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Maximum number of events returned"
+          },
+          "offset": {
+            "type": "integer",
+            "description": "Number of matching events skipped"
+          }
+        },
+        "required": [
+          "enabled",
+          "events"
+        ]
+      },
+      "Event": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Unique event identifier"
+          },
+          "source": {
+            "type": "string",
+            "description": "Event source such as github or discord"
+          },
+          "github_org": {
+            "type": "string",
+            "description": "GitHub organization slug the event belongs to"
+          },
+          "event_type": {
+            "type": "string",
+            "description": "Dot-namespaced event type, for example team.edited"
+          },
+          "repo_full_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Repository full name, if the event is repo-scoped"
+          },
+          "actor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Actor login or handle that triggered the event"
+          },
+          "target_uri": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Canonical thread URI the event targets, if any"
+          },
+          "summary": {
+            "type": "string",
+            "description": "Short human-readable event summary"
+          },
+          "payload": {
+            "description": "Raw provider event payload"
+          },
+          "occurred_at": {
+            "type": "integer",
+            "description": "When the event occurred, in epoch milliseconds"
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "github_org",
+          "event_type",
+          "repo_full_name",
+          "actor",
+          "target_uri",
+          "summary",
+          "occurred_at"
+        ]
+      },
+      "PulseResponse": {
+        "type": "object",
+        "properties": {
+          "generated_at": {
+            "type": "integer",
+            "description": "Response generation timestamp in epoch milliseconds"
+          },
+          "org": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Applied organization filter, or null for all orgs"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/PulseTotals"
+          },
+          "series": {
+            "type": "array",
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/PulseTotals"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "day": {
+                      "type": "string",
+                      "description": "Calendar day in YYYY-MM-DD format"
+                    }
+                  },
+                  "required": [
+                    "day"
+                  ]
+                }
+              ]
+            },
+            "description": "Daily activity rollup series ordered by ascending day"
+          },
+          "active_contributors": {
+            "type": "object",
+            "properties": {
+              "days_30": {
+                "type": "integer",
+                "description": "Distinct active human contributors in the last 30 days"
+              },
+              "days_90": {
+                "type": "integer",
+                "description": "Distinct active human contributors in the last 90 days"
+              }
+            },
+            "required": [
+              "days_30",
+              "days_90"
+            ],
+            "description": "Active contributor counts over rolling windows"
+          },
+          "merge_rate": {
+            "type": "number",
+            "description": "Ratio of merged pull requests to opened pull requests"
+          },
+          "ttfr_median_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Median time to first review in milliseconds, if available"
+          },
+          "releases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Release"
+            },
+            "description": "Most recent releases ordered by publication date"
+          }
+        },
+        "required": [
+          "generated_at",
+          "org",
+          "totals",
+          "series",
+          "active_contributors",
+          "merge_rate",
+          "ttfr_median_ms",
+          "releases"
+        ]
+      },
+      "PulseTotals": {
+        "type": "object",
+        "properties": {
+          "prs_opened": {
+            "type": "integer",
+            "description": "Pull requests opened in the period"
+          },
+          "prs_merged": {
+            "type": "integer",
+            "description": "Pull requests merged in the period"
+          },
+          "pr_reviews": {
+            "type": "integer",
+            "description": "Pull request reviews submitted in the period"
+          },
+          "issues_opened": {
+            "type": "integer",
+            "description": "Issues opened in the period"
+          },
+          "issues_closed": {
+            "type": "integer",
+            "description": "Issues closed in the period"
+          },
+          "discussions": {
+            "type": "integer",
+            "description": "Discussions started in the period"
+          },
+          "community_posts": {
+            "type": "integer",
+            "description": "Community chat posts in the period"
+          }
+        },
+        "required": [
+          "prs_opened",
+          "prs_merged",
+          "pr_reviews",
+          "issues_opened",
+          "issues_closed",
+          "discussions",
+          "community_posts"
+        ]
+      },
+      "Release": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Unique release identifier"
+          },
+          "github_org": {
+            "type": "string",
+            "description": "GitHub organization slug that owns the repository"
+          },
+          "repo_full_name": {
+            "type": "string",
+            "description": "Repository full name (org/repo)"
+          },
+          "tag_name": {
+            "type": "string",
+            "description": "Release tag name"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Release display name"
+          },
+          "body": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Release notes body"
+          },
+          "author_login": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "GitHub login of the release author"
+          },
+          "is_prerelease": {
+            "type": "boolean",
+            "description": "Whether the release is marked as a prerelease"
+          },
+          "url": {
+            "type": "string",
+            "description": "Canonical web URL for the release"
+          },
+          "published_at": {
+            "type": "integer",
+            "description": "Publication timestamp in epoch milliseconds"
+          }
+        },
+        "required": [
+          "id",
+          "github_org",
+          "repo_full_name",
+          "tag_name",
+          "name",
+          "body",
+          "author_login",
+          "is_prerelease",
+          "url",
+          "published_at"
+        ]
+      },
+      "ContributorsResponse": {
+        "type": "object",
+        "properties": {
+          "contributors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContributorSummary"
+            },
+            "description": "Contributor leaderboard entries ordered by merged PRs"
+          },
+          "total": {
+            "type": "integer",
+            "description": "Total number of contributors matching the filters"
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Maximum number of contributors returned"
+          },
+          "offset": {
+            "type": "integer",
+            "description": "Number of matching contributors skipped"
+          },
+          "org": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Applied organization filter, or null for all orgs"
+          },
+          "include_bots": {
+            "type": "boolean",
+            "description": "Whether bot accounts were included"
+          }
+        },
+        "required": [
+          "contributors",
+          "total",
+          "limit",
+          "offset",
+          "org",
+          "include_bots"
+        ]
+      },
+      "ContributorSummary": {
+        "type": "object",
+        "properties": {
+          "github_login": {
+            "type": "string",
+            "description": "GitHub login of the contributor"
+          },
+          "is_bot": {
+            "type": "boolean",
+            "description": "Whether the contributor is a bot account"
+          },
+          "avatar_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Avatar image URL, if available"
+          },
+          "prs_opened": {
+            "type": "integer",
+            "description": "Pull requests opened"
+          },
+          "prs_merged": {
+            "type": "integer",
+            "description": "Pull requests merged"
+          },
+          "prs_reviewed": {
+            "type": "integer",
+            "description": "Pull requests reviewed"
+          },
+          "issues_opened": {
+            "type": "integer",
+            "description": "Issues opened"
+          },
+          "discussions_opened": {
+            "type": "integer",
+            "description": "Discussions opened"
+          },
+          "discussions_answered": {
+            "type": "integer",
+            "description": "Discussions answered"
+          },
+          "total_additions": {
+            "type": "integer",
+            "description": "Total lines added across merged pull requests"
+          },
+          "total_deletions": {
+            "type": "integer",
+            "description": "Total lines deleted across merged pull requests"
+          },
+          "first_seen_at": {
+            "type": "integer",
+            "description": "First activity timestamp in epoch milliseconds"
+          },
+          "last_active_at": {
+            "type": "integer",
+            "description": "Most recent activity timestamp in epoch milliseconds"
+          },
+          "orgs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "GitHub organizations the contributor has been active in"
+          }
+        },
+        "required": [
+          "github_login",
+          "is_bot",
+          "avatar_url",
+          "prs_opened",
+          "prs_merged",
+          "prs_reviewed",
+          "issues_opened",
+          "discussions_opened",
+          "discussions_answered",
+          "total_additions",
+          "total_deletions",
+          "first_seen_at",
+          "last_active_at",
+          "orgs"
+        ]
+      },
+      "ContributorDetailResponse": {
+        "type": "object",
+        "properties": {
+          "login": {
+            "type": "string",
+            "description": "GitHub login of the contributor"
+          },
+          "found": {
+            "type": "boolean",
+            "description": "Whether matching contributor records were found"
+          },
+          "avatar_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Avatar image URL, if available"
+          },
+          "is_bot": {
+            "type": "boolean",
+            "description": "Whether the contributor is a bot account"
+          },
+          "first_seen_at": {
+            "type": "integer",
+            "description": "First activity timestamp in epoch milliseconds"
+          },
+          "last_active_at": {
+            "type": "integer",
+            "description": "Most recent activity timestamp in epoch milliseconds"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/ContributorTotals"
+          },
+          "orgs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContributorOrg"
+            },
+            "description": "Per-organization contribution breakdown"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContributorRole"
+            },
+            "description": "Manifest roles held by the contributor"
+          },
+          "recent": {
+            "type": "object",
+            "properties": {
+              "threads": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Thread"
+                },
+                "description": "Most recent threads authored by the contributor"
+              },
+              "comments": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ThreadComment"
+                },
+                "description": "Most recent comments authored by the contributor"
+              },
+              "merged_prs": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/MergedPrFact"
+                },
+                "description": "Most recent merged pull requests authored by the contributor"
+              }
+            },
+            "required": [
+              "threads",
+              "comments",
+              "merged_prs"
+            ],
+            "description": "Recent contribution activity"
+          }
+        },
+        "required": [
+          "login",
+          "avatar_url",
+          "is_bot",
+          "first_seen_at",
+          "last_active_at",
+          "totals",
+          "orgs",
+          "roles",
+          "recent"
+        ]
+      },
+      "ContributorTotals": {
+        "type": "object",
+        "properties": {
+          "prs_opened": {
+            "type": "integer",
+            "description": "Pull requests opened"
+          },
+          "prs_merged": {
+            "type": "integer",
+            "description": "Pull requests merged"
+          },
+          "prs_reviewed": {
+            "type": "integer",
+            "description": "Pull requests reviewed"
+          },
+          "issues_opened": {
+            "type": "integer",
+            "description": "Issues opened"
+          },
+          "discussions_opened": {
+            "type": "integer",
+            "description": "Discussions opened"
+          },
+          "discussions_answered": {
+            "type": "integer",
+            "description": "Discussions answered"
+          },
+          "total_additions": {
+            "type": "integer",
+            "description": "Total lines added across merged pull requests"
+          },
+          "total_deletions": {
+            "type": "integer",
+            "description": "Total lines deleted across merged pull requests"
+          }
+        },
+        "required": [
+          "prs_opened",
+          "prs_merged",
+          "prs_reviewed",
+          "issues_opened",
+          "discussions_opened",
+          "discussions_answered",
+          "total_additions",
+          "total_deletions"
+        ]
+      },
+      "ContributorOrg": {
+        "type": "object",
+        "properties": {
+          "github_login": {
+            "type": "string",
+            "description": "GitHub login of the contributor"
+          },
+          "github_org": {
+            "type": "string",
+            "description": "GitHub organization slug"
+          },
+          "is_bot": {
+            "type": "boolean",
+            "description": "Whether the contributor is a bot account"
+          },
+          "avatar_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Avatar image URL, if available"
+          },
+          "prs_opened": {
+            "type": "integer",
+            "description": "Pull requests opened in this org"
+          },
+          "prs_merged": {
+            "type": "integer",
+            "description": "Pull requests merged in this org"
+          },
+          "prs_reviewed": {
+            "type": "integer",
+            "description": "Pull requests reviewed in this org"
+          },
+          "issues_opened": {
+            "type": "integer",
+            "description": "Issues opened in this org"
+          },
+          "discussions_opened": {
+            "type": "integer",
+            "description": "Discussions opened in this org"
+          },
+          "discussions_answered": {
+            "type": "integer",
+            "description": "Discussions answered in this org"
+          },
+          "total_additions": {
+            "type": "integer",
+            "description": "Total lines added in this org"
+          },
+          "total_deletions": {
+            "type": "integer",
+            "description": "Total lines deleted in this org"
+          },
+          "first_seen_at": {
+            "type": "integer",
+            "description": "First activity timestamp in this org, in epoch milliseconds"
+          },
+          "last_active_at": {
+            "type": "integer",
+            "description": "Most recent activity timestamp in this org, in epoch milliseconds"
+          },
+          "updated_at": {
+            "type": "integer",
+            "description": "Last stats update timestamp in epoch milliseconds"
+          },
+          "role": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Manifest role in this org, if any"
+          }
+        },
+        "required": [
+          "github_login",
+          "github_org",
+          "is_bot",
+          "avatar_url",
+          "prs_opened",
+          "prs_merged",
+          "prs_reviewed",
+          "issues_opened",
+          "discussions_opened",
+          "discussions_answered",
+          "total_additions",
+          "total_deletions",
+          "first_seen_at",
+          "last_active_at",
+          "updated_at",
+          "role"
+        ]
+      },
+      "ContributorRole": {
+        "type": "object",
+        "properties": {
+          "github_org": {
+            "type": "string",
+            "description": "GitHub organization slug for the role"
+          },
+          "key": {
+            "type": "string",
+            "description": "Stable member or group key from the org manifest"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Display name associated with the role"
+          },
+          "org_role": {
+            "type": "string",
+            "description": "Role within the organization"
+          },
+          "bio": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Short member biography"
+          },
+          "identities": {
+            "type": "object",
+            "additionalProperties": {},
+            "description": "Linked identities across providers"
+          }
+        },
+        "required": [
+          "github_org",
+          "key",
+          "name",
+          "org_role",
+          "bio",
+          "identities"
+        ]
+      },
+      "MergedPrFact": {
+        "type": "object",
+        "properties": {
+          "thread_uri": {
+            "type": "string",
+            "description": "Canonical URI of the pull request thread"
+          },
+          "github_org": {
+            "type": "string",
+            "description": "GitHub organization slug"
+          },
+          "repo_full_name": {
+            "type": "string",
+            "description": "Repository full name (org/repo)"
+          },
+          "title": {
+            "type": "string",
+            "description": "Pull request title"
+          },
+          "url": {
+            "type": "string",
+            "description": "Canonical web URL for the pull request"
+          },
+          "merged_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Merge timestamp in epoch milliseconds, if merged"
+          },
+          "additions": {
+            "type": "integer",
+            "description": "Lines added by the pull request"
+          },
+          "deletions": {
+            "type": "integer",
+            "description": "Lines deleted by the pull request"
+          },
+          "changed_files": {
+            "type": "integer",
+            "description": "Number of files changed by the pull request"
+          },
+          "review_count": {
+            "type": "integer",
+            "description": "Number of reviews submitted on the pull request"
+          },
+          "first_response_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Time to first review response in milliseconds, if available"
+          }
+        },
+        "required": [
+          "thread_uri",
+          "github_org",
+          "repo_full_name",
+          "title",
+          "url",
+          "merged_at",
+          "additions",
+          "deletions",
+          "changed_files",
+          "review_count",
+          "first_response_ms"
+        ]
+      },
+      "ContributorProofResponse": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "description": "Proof schema version"
+          },
+          "type": {
+            "type": "string",
+            "description": "Proof document type identifier"
+          },
+          "subject": {
+            "type": "object",
+            "properties": {
+              "github_login": {
+                "type": "string",
+                "description": "GitHub login of the proof subject"
+              },
+              "avatar_url": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Avatar image URL of the proof subject, if available"
+              }
+            },
+            "required": [
+              "github_login",
+              "avatar_url"
+            ],
+            "description": "Contributor the proof is about"
+          },
+          "site": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "Configured site name"
+              },
+              "public_url": {
+                "type": "string",
+                "description": "Public base URL of the issuing OSDI instance"
+              }
+            },
+            "required": [
+              "name",
+              "public_url"
+            ],
+            "description": "Issuing site metadata"
+          },
+          "generated_at": {
+            "type": "integer",
+            "description": "Proof generation timestamp in epoch milliseconds"
+          },
+          "stats": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ContributorTotals"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "first_seen_at": {
+                    "type": "integer",
+                    "description": "First activity timestamp in epoch milliseconds"
+                  },
+                  "last_active_at": {
+                    "type": "integer",
+                    "description": "Most recent activity timestamp in epoch milliseconds"
+                  }
+                },
+                "required": [
+                  "first_seen_at",
+                  "last_active_at"
+                ]
+              }
+            ],
+            "description": "Contribution statistics included in the proof"
+          },
+          "orgs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContributorOrg"
+            },
+            "description": "Per-organization contribution breakdown"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContributorRole"
+            },
+            "description": "Manifest roles held by the contributor"
+          },
+          "recent": {
+            "type": "object",
+            "properties": {
+              "threads": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ProofThreadFact"
+                },
+                "description": "Recent threads authored by the contributor"
+              },
+              "comments": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ProofCommentFact"
+                },
+                "description": "Recent comments authored by the contributor"
+              },
+              "merged_prs": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/MergedPrFact"
+                },
+                "description": "Recent merged pull requests authored by the contributor"
+              }
+            },
+            "required": [
+              "threads",
+              "comments",
+              "merged_prs"
+            ],
+            "description": "Recent contribution activity included in the proof"
+          },
+          "verification": {
+            "type": "object",
+            "properties": {
+              "algorithm": {
+                "type": "string",
+                "description": "Signature algorithm, for example EdDSA"
+              },
+              "curve": {
+                "type": "string",
+                "description": "Elliptic curve used for the signature, for example Ed25519"
+              },
+              "encoding": {
+                "type": "string",
+                "description": "Signature encoding, for example base64url"
+              },
+              "canonicalization": {
+                "type": "string",
+                "description": "Canonical JSON serialization scheme used before signing"
+              },
+              "public_key_url": {
+                "type": "string",
+                "description": "URL of the JWK public key used to verify the signature"
+              }
+            },
+            "required": [
+              "algorithm",
+              "curve",
+              "encoding",
+              "canonicalization",
+              "public_key_url"
+            ],
+            "description": "Instructions for verifying the proof signature"
+          },
+          "signature": {
+            "type": "string",
+            "description": "Base64url-encoded Ed25519 signature over the canonicalized proof payload"
+          }
+        },
+        "required": [
+          "version",
+          "type",
+          "subject",
+          "site",
+          "generated_at",
+          "stats",
+          "orgs",
+          "roles",
+          "recent",
+          "verification",
+          "signature"
+        ]
+      },
+      "ProofThreadFact": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string",
+            "description": "Canonical URI of the thread"
+          },
+          "kind": {
+            "type": "string",
+            "description": "Thread kind: issue, pr, discussion, or discord_post"
+          },
+          "title": {
+            "type": "string",
+            "description": "Thread title"
+          },
+          "url": {
+            "type": "string",
+            "description": "Canonical web URL for the thread"
+          },
+          "created_at": {
+            "type": "integer",
+            "description": "Creation timestamp in epoch milliseconds"
+          }
+        },
+        "required": [
+          "uri",
+          "kind",
+          "title",
+          "url",
+          "created_at"
+        ]
+      },
+      "ProofCommentFact": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Unique comment identifier"
+          },
+          "thread_uri": {
+            "type": "string",
+            "description": "Canonical URI of the parent thread"
+          },
+          "kind": {
+            "type": "string",
+            "description": "Comment kind such as comment, review, or discord_reply"
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Canonical web URL for the comment, if available"
+          },
+          "created_at": {
+            "type": "integer",
+            "description": "Creation timestamp in epoch milliseconds"
+          }
+        },
+        "required": [
+          "id",
+          "thread_uri",
+          "kind",
+          "url",
+          "created_at"
+        ]
+      },
+      "PublicKeyJwkResponse": {
+        "type": "object",
+        "properties": {
+          "kty": {
+            "type": "string",
+            "description": "JWK key type, always OKP for Ed25519"
+          },
+          "crv": {
+            "type": "string",
+            "description": "JWK curve name, always Ed25519"
+          },
+          "x": {
+            "type": "string",
+            "description": "Base64url-encoded Ed25519 public key coordinate"
+          },
+          "ext": {
+            "type": "boolean",
+            "description": "Whether the key is extractable"
+          },
+          "key_ops": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Permitted key operations"
+          },
+          "alg": {
+            "type": "string",
+            "description": "Algorithm identifier, for example EdDSA"
+          },
+          "use": {
+            "type": "string",
+            "description": "Intended key use, for example sig"
+          }
+        },
+        "required": [
+          "kty",
+          "crv",
+          "x"
+        ],
+        "additionalProperties": {}
+      },
+      "HealthResponse": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "description": "Whether the API and database are healthy"
+          },
+          "generated_at": {
+            "type": "integer",
+            "description": "Response generation timestamp in epoch milliseconds"
+          },
+          "site_name": {
+            "type": "string",
+            "description": "Configured site name"
+          },
+          "events_mode": {
+            "type": "string",
+            "description": "Configured audit events mode: governance or off"
+          },
+          "d1": {
+            "type": "string",
+            "description": "D1 database connectivity status"
+          },
+          "webhook_last_received_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Last webhook receipt timestamp in epoch milliseconds, if any"
+          },
+          "org_configs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "github_org": {
+                  "type": "string",
+                  "description": "GitHub organization slug"
+                },
+                "commit_sha": {
+                  "type": "string",
+                  "description": "Last ingested manifest commit SHA"
+                },
+                "pushed_at": {
+                  "type": "integer",
+                  "description": "Last manifest push timestamp in epoch milliseconds"
+                }
+              },
+              "required": [
+                "github_org",
+                "commit_sha",
+                "pushed_at"
+              ]
+            },
+            "description": "Ingested organization manifests"
+          },
+          "sync_tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SyncTask"
+            },
+            "description": "Current sync task queue state"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SyncTask"
+            },
+            "description": "Sync tasks that currently report errors"
+          }
+        },
+        "required": [
+          "ok",
+          "generated_at",
+          "site_name",
+          "events_mode",
+          "d1",
+          "webhook_last_received_at",
+          "org_configs",
+          "sync_tasks",
+          "errors"
+        ]
+      },
+      "SyncTask": {
+        "type": "object",
+        "properties": {
+          "task_key": {
+            "type": "string",
+            "description": "Stable sync task identifier"
+          },
+          "priority": {
+            "type": "integer",
+            "description": "Scheduling priority, lower runs first"
+          },
+          "github_org": {
+            "type": "string",
+            "description": "GitHub organization slug the task syncs"
+          },
+          "cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Opaque pagination cursor for the task"
+          },
+          "etag": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Last seen provider ETag for conditional requests"
+          },
+          "status": {
+            "type": "string",
+            "description": "Current task status such as idle or leased"
+          },
+          "lease_until": {
+            "type": "integer",
+            "description": "Lease expiry timestamp in epoch milliseconds"
+          },
+          "next_run_at": {
+            "type": "integer",
+            "description": "Next scheduled run timestamp in epoch milliseconds"
+          },
+          "last_run_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Last run timestamp in epoch milliseconds, if ever run"
+          },
+          "error_count": {
+            "type": "integer",
+            "description": "Consecutive error count for the task"
+          },
+          "last_error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Most recent error message, if any"
+          }
+        },
+        "required": [
+          "task_key",
+          "priority",
+          "github_org",
+          "cursor",
+          "etag",
+          "status",
+          "lease_until",
+          "next_run_at",
+          "last_run_at",
+          "error_count",
+          "last_error"
+        ]
+      }
+    },
+    "parameters": {}
+  },
+  "paths": {
+    "/api/v1/meta": {
+      "get": {
+        "tags": [
+          "public"
+        ],
+        "summary": "Site metadata and hosted GitHub Orgs",
+        "responses": {
+          "200": {
+            "description": "Site metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetaResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orgs/{org}": {
+      "get": {
+        "tags": [
+          "public"
+        ],
+        "summary": "Organization governance structure synced from <org>/.osdi",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "GitHub organization slug (case-insensitive)"
+            },
+            "required": true,
+            "description": "GitHub organization slug (case-insensitive)",
+            "name": "org",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Org governance snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrgSnapshotResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/threads": {
+      "get": {
+        "tags": [
+          "public"
+        ],
+        "summary": "Unified thread list and full-text search (FTS5 trigram + short-query LIKE fallback)",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "Full-text search query across thread titles, bodies, and comments"
+            },
+            "required": false,
+            "description": "Full-text search query across thread titles, bodies, and comments",
+            "name": "q",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Filter by GitHub organization slug (case-insensitive)"
+            },
+            "required": false,
+            "description": "Filter by GitHub organization slug (case-insensitive)",
+            "name": "org",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Filter by repository full name (org/repo) or short name within the org"
+            },
+            "required": false,
+            "description": "Filter by repository full name (org/repo) or short name within the org",
+            "name": "repo",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Comma-separated thread kinds to include (issue, pr, discussion, discord_post)"
+            },
+            "required": false,
+            "description": "Comma-separated thread kinds to include (issue, pr, discussion, discord_post)",
+            "name": "kind",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Alias for kind, accepting legacy source names such as discord"
+            },
+            "required": false,
+            "description": "Alias for kind, accepting legacy source names such as discord",
+            "name": "source",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Filter by thread state (open, closed, merged)"
+            },
+            "required": false,
+            "description": "Filter by thread state (open, closed, merged)",
+            "name": "state",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Filter by an exact GitHub label name"
+            },
+            "required": false,
+            "description": "Filter by an exact GitHub label name",
+            "name": "label",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Filter by author handle or GitHub login"
+            },
+            "required": false,
+            "description": "Filter by author handle or GitHub login",
+            "name": "author",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Only include threads updated at or after this ISO-8601 date or epoch-ms timestamp"
+            },
+            "required": false,
+            "description": "Only include threads updated at or after this ISO-8601 date or epoch-ms timestamp",
+            "name": "since",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Maximum number of threads to return (1-100, default 20)"
+            },
+            "required": false,
+            "description": "Maximum number of threads to return (1-100, default 20)",
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Number of matching threads to skip for pagination (default 0)"
+            },
+            "required": false,
+            "description": "Number of matching threads to skip for pagination (default 0)",
+            "name": "offset",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Threads",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreadsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/context": {
+      "get": {
+        "tags": [
+          "public"
+        ],
+        "summary": "AI context bundle for one thread URI",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Canonical thread URI (for example gh:org/repo#123 or discord:1000)"
+            },
+            "required": true,
+            "description": "Canonical thread URI (for example gh:org/repo#123 or discord:1000)",
+            "name": "uri",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Context bundle",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContextResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/triage": {
+      "get": {
+        "tags": [
+          "public"
+        ],
+        "summary": "Loop Engineering triage: unanswered community posts, unlabeled issues, pending PR reviews",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "Filter by GitHub organization slug (case-insensitive)"
+            },
+            "required": false,
+            "description": "Filter by GitHub organization slug (case-insensitive)",
+            "name": "org",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Filter by repository full name (org/repo) or short name within the org"
+            },
+            "required": false,
+            "description": "Filter by repository full name (org/repo) or short name within the org",
+            "name": "repo",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Only include threads updated at or after this ISO-8601 date or epoch-ms timestamp"
+            },
+            "required": false,
+            "description": "Only include threads updated at or after this ISO-8601 date or epoch-ms timestamp",
+            "name": "since",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Maximum number of items per triage list (1-200, default 50)"
+            },
+            "required": false,
+            "description": "Maximum number of items per triage list (1-200, default 50)",
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "When true, return only unanswered community posts (1/true/yes)"
+            },
+            "required": false,
+            "description": "When true, return only unanswered community posts (1/true/yes)",
+            "name": "unanswered",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Triage lists",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TriageResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/events": {
+      "get": {
+        "tags": [
+          "public"
+        ],
+        "summary": "Optional audit events stream (governance default, off returns enabled:false)",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "Filter by GitHub organization slug (case-insensitive)"
+            },
+            "required": false,
+            "description": "Filter by GitHub organization slug (case-insensitive)",
+            "name": "org",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Event type or dot-prefixed namespace prefix (for example team or team.edited)"
+            },
+            "required": false,
+            "description": "Event type or dot-prefixed namespace prefix (for example team or team.edited)",
+            "name": "type",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Only include events that occurred at or after this ISO-8601 date or epoch-ms timestamp"
+            },
+            "required": false,
+            "description": "Only include events that occurred at or after this ISO-8601 date or epoch-ms timestamp",
+            "name": "since",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Maximum number of events to return (1-200, default 50)"
+            },
+            "required": false,
+            "description": "Maximum number of events to return (1-200, default 50)",
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Number of matching events to skip for pagination (default 0)"
+            },
+            "required": false,
+            "description": "Number of matching events to skip for pagination (default 0)",
+            "name": "offset",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Events",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stats/pulse": {
+      "get": {
+        "tags": [
+          "public"
+        ],
+        "summary": "Org Pulse dashboard statistics from pre-aggregated rollups",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "Filter by GitHub organization slug (case-insensitive)"
+            },
+            "required": false,
+            "description": "Filter by GitHub organization slug (case-insensitive)",
+            "name": "org",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Number of trailing days to aggregate (1-365, default 365)"
+            },
+            "required": false,
+            "description": "Number of trailing days to aggregate (1-365, default 365)",
+            "name": "days",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Pulse statistics",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PulseResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/contributors": {
+      "get": {
+        "tags": [
+          "public"
+        ],
+        "summary": "Public contributor leaderboard",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "Filter by GitHub organization slug (case-insensitive)"
+            },
+            "required": false,
+            "description": "Filter by GitHub organization slug (case-insensitive)",
+            "name": "org",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Case-insensitive substring filter on GitHub login"
+            },
+            "required": false,
+            "description": "Case-insensitive substring filter on GitHub login",
+            "name": "q",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Include bot accounts when set to 1, true, or yes"
+            },
+            "required": false,
+            "description": "Include bot accounts when set to 1, true, or yes",
+            "name": "include_bots",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Maximum number of contributors to return (1-100, default 20)"
+            },
+            "required": false,
+            "description": "Maximum number of contributors to return (1-100, default 20)",
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Number of matching contributors to skip for pagination (default 0)"
+            },
+            "required": false,
+            "description": "Number of matching contributors to skip for pagination (default 0)",
+            "name": "offset",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Contributor leaderboard",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContributorsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/contributors/{login}": {
+      "get": {
+        "tags": [
+          "public"
+        ],
+        "summary": "Single contributor multi-dimensional details, roles, and recent facts",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "GitHub login of the contributor (case-insensitive)"
+            },
+            "required": true,
+            "description": "GitHub login of the contributor (case-insensitive)",
+            "name": "login",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Optional GitHub organization slug to scope totals, roles, and recent facts"
+            },
+            "required": false,
+            "description": "Optional GitHub organization slug to scope totals, roles, and recent facts",
+            "name": "org",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Contributor detail",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContributorDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/c/{login}/proof.json": {
+      "get": {
+        "tags": [
+          "public"
+        ],
+        "summary": "Ed25519 signed verifiable contribution proof JSON",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "GitHub login of the contributor to sign a proof for (case-insensitive)"
+            },
+            "required": true,
+            "description": "GitHub login of the contributor to sign a proof for (case-insensitive)",
+            "name": "login",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Signed contributor proof",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContributorProofResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/c/{login}/card.svg": {
+      "get": {
+        "tags": [
+          "public"
+        ],
+        "summary": "Dynamic SVG contributor proof card",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "GitHub login of the contributor to render a card for (case-insensitive)"
+            },
+            "required": true,
+            "description": "GitHub login of the contributor to render a card for (case-insensitive)",
+            "name": "login",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "light",
+                "dark"
+              ],
+              "description": "Card visual theme: light (default) or dark"
+            },
+            "required": false,
+            "description": "Card visual theme: light (default) or dark",
+            "name": "theme",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SVG card",
+            "content": {
+              "image/svg+xml": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/.well-known/osdi-pubkey.json": {
+      "get": {
+        "tags": [
+          "public"
+        ],
+        "summary": "Instance Ed25519 public key (JWK) for offline proof verification",
+        "responses": {
+          "200": {
+            "description": "Public JWK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicKeyJwkResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/health": {
+      "get": {
+        "tags": [
+          "public"
+        ],
+        "summary": "Sync watermarks, webhook heartbeat, and task error status (no-store)",
+        "responses": {
+          "200": {
+            "description": "Health status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "webhooks": {}
+}

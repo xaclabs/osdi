@@ -1,0 +1,26 @@
+# yaml-language-server: $schema=https://osdi.xaclabs.dev/schemas/osdi-config.schema.json
+# Reusable label sets applied via organization.repo_defaults.label_sets or repo.label_sets.
+
+label_sets:
+  standard:
+    bug:
+      color: "d73a4a"
+      description: Something isn't working
+    enhancement:
+      color: "a2eeef"
+      description: New feature or request
+    good-first-issue:
+      color: "7057ff"
+      description: Good for newcomers
+
+  # SIG triage labels applied by repositories that opt into the sig label set.
+  sig:
+    sig/runtime:
+      color: "1d76db"
+      description: Core runtime and scheduler
+    sig/dx:
+      color: "0e8a16"
+      description: Developer experience and community support
+    sig/security:
+      color: "b60205"
+      description: Security and disclosure

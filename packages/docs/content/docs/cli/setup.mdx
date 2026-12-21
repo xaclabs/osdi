@@ -1,0 +1,33 @@
+---
+title: "osdi setup"
+description: "Configure GitHub App and Discord credentials through a local loopback flow"
+---
+
+Interactively configure an OSDI instance without any cloud-provider coupling.
+
+The command verifies the instance via GET /api/internal/bootstrap, runs a
+local 127.0.0.1 GitHub App Manifest flow (or accepts manual credentials), asks
+for an optional Discord Bot Token, and persists everything through
+POST /api/internal/bootstrap using the admin token.
+
+## Usage
+
+```bash
+osdi setup [flags]
+```
+
+## Flags
+
+| Flag | Shorthand | Default | Description |
+| --- | --- | --- | --- |
+| `--dir` |  | `.` | Project directory used to discover osdi.yaml defaults |
+| `--discord-token` |  | `""` | Optional Discord Bot Token to configure |
+| `--endpoint` |  | `""` | OSDI endpoint URL (default: osdi_endpoint from osdi.yaml, then prompt) |
+| `--github-app-id` |  | `""` | Manually provide an existing GitHub App ID (skips Manifest flow) |
+| `--github-app-key-file` |  | `""` | Path to an existing GitHub App PEM private key file |
+| `--github-webhook-secret` |  | `""` | Manually provide an existing GitHub App webhook secret |
+| `--no-browser` |  | `false` | Do not auto-open a browser; print the local loopback URL only |
+| `--non-interactive` |  | `false` | Disable interactive prompts and fail if required inputs are missing |
+| `--org` |  | `""` | GitHub organization for the App Manifest (default: github_org from osdi.yaml, else personal account) |
+| `--skip-github` |  | `false` | Skip the GitHub App Manifest flow |
+| `--token` |  | `""` | Admin token (default: $OSDI_ADMIN_TOKEN, then hidden prompt) |

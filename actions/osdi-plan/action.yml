@@ -1,0 +1,365 @@
+name: "OSDI Plan"
+description: >-
+  Validate an OSDI (<org>/.osdi) YAML configuration repository unconditionally with zero secrets,
+  and optionally run a trusted, token-gated `osdi plan --format md --detailed-exitcode`
+  with a sticky PR comment. Safe for fork PR workflows when `run_plan` remains false.
+
+inputs:
+  version:
+    description: "OSDI CLI release version to install when `osdi_bin` is not provided (e.g. v1.0.0, latest, or source for go install)."
+    required: false
+    default: "latest"
+  osdi_bin:
+    description: "Path to a prebuilt local `osdi` CLI binary. When set, release download is skipped."
+    required: false
+    default: ""
+  repository:
+    description: "GitHub repository (owner/name) hosting OSDI CLI releases. Defaults to osdi-dev/osdi."
+    required: false
+    default: ""
+  go_install_fallback:
+    description: >-
+      Fall back to `go install github.com/osdi-dev/osdi/cli/cmd/osdi@<version>`
+      when the prebuilt release cannot be downloaded (or automatically when
+      `version` is `source`). Requires Go on PATH.
+    required: false
+    default: "false"
+  run_plan:
+    description: >-
+      Set to 'true' only for trusted, secret-bearing contexts (for example a
+      same-repository PR job). Never set to 'true' for untrusted fork PRs or
+      for a pull_request_target workflow that checks out fork code.
+    required: false
+    default: "false"
+  plan_token:
+    description: >-
+      Read-only GitHub organization token used for `osdi plan`. Passed as
+      --token and as both GH_TOKEN and GITHUB_TOKEN so a local `gh auth token`
+      cannot override it. Only used when `run_plan` is 'true'; never pass
+      organization secrets to untrusted fork PRs.
+    required: false
+    default: ""
+  comment_token:
+    description: >-
+      GitHub token used to post or update the sticky PR comment via `gh api`.
+      Defaults to the workflow's built-in github.token so a read-only
+      plan_token does not need pull-requests write permission.
+    required: false
+    default: "${{ github.token }}"
+  post_comment:
+    description: "Post or update a sticky PR comment when a plan runs on a pull request."
+    required: false
+    default: "true"
+  fail_on_drift:
+    description: "Fail the step with exit code 2 when `osdi plan --detailed-exitcode` reports drift."
+    required: false
+    default: "false"
+  working_directory:
+    description: "Directory containing the OSDI YAML configuration files (relative to the repository root)."
+    required: false
+    default: "."
+
+outputs:
+  bin:
+    description: "Resolved path to the osdi CLI binary."
+    value: ${{ steps.install.outputs.bin }}
+  plan_exitcode:
+    description: "Exit code from `osdi plan --detailed-exitcode` (0 = no changes, 2 = drift, 1 = error). Empty when skipped."
+    value: ${{ steps.plan.outputs.exitcode }}
+  plan_file:
+    description: "Path to the generated markdown plan output."
+    value: ${{ steps.plan.outputs.plan_file }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Locate or install osdi CLI
+      id: install
+      shell: bash
+      env:
+        OSDI_VERSION: ${{ inputs.version }}
+        OSDI_BIN_INPUT: ${{ inputs.osdi_bin }}
+        OSDI_REPOSITORY: ${{ inputs.repository }}
+        GO_INSTALL_FALLBACK: ${{ inputs.go_install_fallback }}
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        set -euo pipefail
+
+        OSDI_GO_MODULE="${OSDI_GO_MODULE:-github.com/osdi-dev/osdi/cli}"
+
+        verify_sha256() {
+          local file="$1"
+          local name="$2"
+          local checksums="$3"
+          local actual expected
+          if command -v sha256sum >/dev/null 2>&1; then
+            actual="$(sha256sum "${file}" | awk '{print $1}')"
+          else
+            actual="$(shasum -a 256 "${file}" | awk '{print $1}')"
+          fi
+          expected="$(awk -v name="${name}" '$2 == name || $2 == ("*" name) { print $1; exit }' "${checksums}")"
+          if [ -z "${expected}" ]; then
+            echo "::error::checksums.txt does not contain an entry for ${name}."
+            exit 1
+          fi
+          if [ "${actual}" != "${expected}" ]; then
+            echo "::error::SHA256 checksum mismatch for ${name} (expected ${expected}, got ${actual})."
+            exit 1
+          fi
+        }
+
+        download_release() {
+          local repo="$1"
+          local version="$2"
+          local os="$3"
+          local arch="$4"
+          local install_dir="$5"
+          local asset="osdi_${version#v}_${os}_${arch}.tar.gz"
+          local asset_path="${install_dir}/${asset}"
+          local asset_url="https://github.com/${repo}/releases/download/${version}/${asset}"
+          local checksums_file="${install_dir}/checksums.txt"
+          local has_checksums=0
+
+          mkdir -p "${install_dir}"
+          if curl -fsSL "https://github.com/${repo}/releases/download/${version}/checksums.txt" -o "${checksums_file}"; then
+            has_checksums=1
+          else
+            rm -f "${checksums_file}"
+            echo "::notice::No checksums.txt found for ${version}; skipping checksum verification."
+          fi
+
+          if curl -fsSL "${asset_url}" -o "${asset_path}"; then
+            if [ "${has_checksums}" -eq 1 ]; then
+              verify_sha256 "${asset_path}" "${asset}" "${checksums_file}"
+            fi
+            tar -xzf "${asset_path}" -C "${install_dir}"
+            local extracted
+            extracted="$(find "${install_dir}" -type f -name osdi | head -n 1 || true)"
+            if [ -z "${extracted}" ]; then
+              echo "::error::Release archive ${asset} did not contain an osdi binary."
+              return 1
+            fi
+            chmod +x "${extracted}"
+            BIN="${extracted}"
+            return 0
+          fi
+
+          local raw_name="osdi_${os}_${arch}"
+          local raw_url="https://github.com/${repo}/releases/download/${version}/${raw_name}"
+          local raw_bin="${install_dir}/osdi"
+          echo "Archive not found; trying raw binary at ${raw_url}"
+          if curl -fsSL "${raw_url}" -o "${raw_bin}"; then
+            if [ "${has_checksums}" -eq 1 ]; then
+              verify_sha256 "${raw_bin}" "${raw_name}" "${checksums_file}"
+            fi
+            chmod +x "${raw_bin}"
+            BIN="${raw_bin}"
+            return 0
+          fi
+          return 1
+        }
+
+        install_via_go() {
+          local version_arg="$1"
+          if ! command -v go >/dev/null 2>&1; then
+            echo "::error::go_install_fallback requested but Go was not found on PATH."
+            return 1
+          fi
+          local gobin="${RUNNER_TEMP:-/tmp}/osdi-cli-go-${version_arg//[^A-Za-z0-9._-]/_}"
+          mkdir -p "${gobin}"
+          echo "Installing osdi CLI via go install (${OSDI_GO_MODULE}/cmd/osdi@${version_arg})"
+          if ! GOBIN="${gobin}" go install "${OSDI_GO_MODULE}/cmd/osdi@${version_arg}"; then
+            echo "::error::go install failed for ${OSDI_GO_MODULE}/cmd/osdi@${version_arg}."
+            return 1
+          fi
+          if [ ! -x "${gobin}/osdi" ]; then
+            echo "::error::go install did not produce ${gobin}/osdi."
+            return 1
+          fi
+          BIN="${gobin}/osdi"
+        }
+
+        if [ -n "${OSDI_BIN_INPUT}" ]; then
+          if [ -x "${OSDI_BIN_INPUT}" ]; then
+            BIN="${OSDI_BIN_INPUT}"
+          elif [ -x "${GITHUB_WORKSPACE:-$PWD}/${OSDI_BIN_INPUT}" ]; then
+            BIN="${GITHUB_WORKSPACE:-$PWD}/${OSDI_BIN_INPUT}"
+          elif command -v "${OSDI_BIN_INPUT}" >/dev/null 2>&1; then
+            BIN="$(command -v "${OSDI_BIN_INPUT}")"
+          else
+            echo "::error::osdi_bin '${OSDI_BIN_INPUT}' was not found or is not executable."
+            exit 1
+          fi
+          BIN="$(cd "$(dirname "${BIN}")" && pwd)/$(basename "${BIN}")"
+        else
+          REPO="${OSDI_REPOSITORY:-${GITHUB_ACTION_REPOSITORY:-osdi-dev/osdi}}"
+          OS="$(uname -s | tr '[:upper:]' '[:lower:]')"
+          case "$(uname -m)" in
+            x86_64|amd64) ARCH="amd64" ;;
+            aarch64|arm64) ARCH="arm64" ;;
+            *)
+              echo "::error::Unsupported CPU architecture: $(uname -m)"
+              exit 1
+              ;;
+          esac
+
+          VERSION="${OSDI_VERSION:-latest}"
+          if [ "${VERSION}" = "source" ]; then
+            if ! install_via_go "latest"; then
+              exit 1
+            fi
+          else
+            GH_AUTH_TOKEN="${GH_TOKEN:-${GITHUB_TOKEN:-}}"
+            RESOLVED_VERSION=""
+            if [ "${VERSION}" = "latest" ]; then
+              if [ -n "${GH_AUTH_TOKEN}" ]; then
+                RESOLVED_VERSION="$(curl -fsSL -H "Authorization: Bearer ${GH_AUTH_TOKEN}" "https://api.github.com/repos/${REPO}/releases/latest" | jq -r '.tag_name // empty' 2>/dev/null || true)"
+              else
+                RESOLVED_VERSION="$(curl -fsSL "https://api.github.com/repos/${REPO}/releases/latest" | jq -r '.tag_name // empty' 2>/dev/null || true)"
+              fi
+            else
+              RESOLVED_VERSION="${VERSION}"
+            fi
+
+            if [ -n "${RESOLVED_VERSION}" ] && [ "${RESOLVED_VERSION}" != "null" ]; then
+              VERSION="${RESOLVED_VERSION}"
+              case "${VERSION}" in
+                v*) ;;
+                *) VERSION="v${VERSION}" ;;
+              esac
+              INSTALL_DIR="${RUNNER_TEMP:-/tmp}/osdi-cli-${VERSION}"
+              if download_release "${REPO}" "${VERSION}" "${OS}" "${ARCH}" "${INSTALL_DIR}"; then
+                :
+              elif [ "${GO_INSTALL_FALLBACK}" = "true" ]; then
+                if ! install_via_go "${VERSION}"; then
+                  exit 1
+                fi
+              else
+                echo "::error::Unable to download OSDI CLI ${VERSION} for ${REPO}. Set go_install_fallback: 'true' to install from Go source instead."
+                exit 1
+              fi
+            elif [ "${GO_INSTALL_FALLBACK}" = "true" ]; then
+              if ! install_via_go "latest"; then
+                exit 1
+              fi
+            else
+              echo "::error::Unable to resolve the latest OSDI CLI release for ${REPO}. Set go_install_fallback: 'true' to install from Go source instead."
+              exit 1
+            fi
+          fi
+        fi
+
+        if [ -n "${GITHUB_OUTPUT:-}" ]; then
+          echo "bin=${BIN}" >> "${GITHUB_OUTPUT}"
+        fi
+        echo "Using osdi binary: ${BIN}"
+        "${BIN}" --version 2>/dev/null || true
+
+    - name: Validate OSDI YAML (always, no secrets)
+      shell: bash
+      env:
+        OSDI_BIN: ${{ steps.install.outputs.bin }}
+        OSDI_WORKDIR: ${{ inputs.working_directory }}
+      run: |
+        set -euo pipefail
+        # Defense in depth: validation must never need or receive credentials.
+        unset PLAN_TOKEN COMMENT_TOKEN INPUT_TOKEN OSDI_TOKEN GH_TOKEN GITHUB_TOKEN 2>/dev/null || true
+        cd "${OSDI_WORKDIR}"
+        "${OSDI_BIN}" validate
+
+    - name: Run trusted OSDI plan (conditional)
+      id: plan
+      shell: bash
+      env:
+        OSDI_BIN: ${{ steps.install.outputs.bin }}
+        OSDI_WORKDIR: ${{ inputs.working_directory }}
+        RUN_PLAN: ${{ inputs.run_plan }}
+        PLAN_TOKEN: ${{ inputs.plan_token }}
+        COMMENT_TOKEN: ${{ inputs.comment_token || github.token }}
+        POST_COMMENT: ${{ inputs.post_comment }}
+        FAIL_ON_DRIFT: ${{ inputs.fail_on_drift }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        REPO: ${{ github.repository }}
+      run: |
+        set -euo pipefail
+
+        PLAN_FILE="$(mktemp "${RUNNER_TEMP:-/tmp}/osdi-plan-XXXXXX")"
+        PLAN_ERR="$(mktemp "${RUNNER_TEMP:-/tmp}/osdi-plan-XXXXXX")"
+        if [ -n "${GITHUB_OUTPUT:-}" ]; then
+          echo "plan_file=${PLAN_FILE}" >> "${GITHUB_OUTPUT}"
+        fi
+
+        if [ "${RUN_PLAN}" != "true" ]; then
+          echo "::notice title=OSDI plan skipped::run_plan is not 'true'; only fork-safe osdi validate ran."
+          exit 0
+        fi
+
+        if [ -z "${PLAN_TOKEN:-}" ]; then
+          echo "::notice title=OSDI plan skipped::No plan_token was provided; only fork-safe osdi validate ran."
+          exit 0
+        fi
+
+        cd "${OSDI_WORKDIR}"
+        set +e
+        GH_TOKEN="${PLAN_TOKEN}" GITHUB_TOKEN="${PLAN_TOKEN}" "${OSDI_BIN}" plan --format md --detailed-exitcode --token "${PLAN_TOKEN}" > "${PLAN_FILE}" 2> "${PLAN_ERR}"
+        rc=$?
+        set -e
+
+        if [ -n "${GITHUB_OUTPUT:-}" ]; then
+          echo "exitcode=${rc}" >> "${GITHUB_OUTPUT}"
+        fi
+
+        if [ -s "${PLAN_ERR}" ]; then
+          cat "${PLAN_ERR}" >&2
+        fi
+        if [ -s "${PLAN_FILE}" ]; then
+          cat "${PLAN_FILE}"
+        fi
+
+        if [ "${rc}" -ne 0 ] && [ "${rc}" -ne 2 ]; then
+          echo "::error::osdi plan failed with exit code ${rc}."
+          exit "${rc}"
+        fi
+
+        if [ "${POST_COMMENT}" = "true" ] && [ -n "${PR_NUMBER:-}" ] && [ -n "${REPO:-}" ]; then
+          COMMENT_FILE="$(mktemp "${RUNNER_TEMP:-/tmp}/osdi-plan-comment-XXXXXX")"
+          {
+            echo "<!-- osdi-plan -->"
+            if [ "${rc}" -eq 0 ]; then
+              echo "No changes detected."
+            else
+              echo "Changes detected (detailed exit code 2)."
+            fi
+            echo
+            python3 - "${PLAN_FILE}" <<'PY'
+        import sys
+        limit = 60000
+        with open(sys.argv[1], "r", encoding="utf-8", errors="replace") as handle:
+            text = handle.read()
+        if len(text) > limit:
+            marker = "\n… [truncated]"
+            text = text[: max(0, limit - len(marker))] + marker
+        sys.stdout.write(text)
+        PY
+          } > "${COMMENT_FILE}"
+
+          if [ -z "${COMMENT_TOKEN:-}" ]; then
+            echo "::warning::comment_token is empty; skipping sticky OSDI plan PR comment."
+          else
+            COMMENT_ID="$(GH_TOKEN="${COMMENT_TOKEN}" GITHUB_TOKEN="${COMMENT_TOKEN}" gh api --paginate "repos/${REPO}/issues/${PR_NUMBER}/comments" --jq '.[] | select(((.body // "") | contains("<!-- osdi-plan -->")) and ((.user.login == "github-actions[bot]") or (.user.type == "Bot"))) | .id' 2>/dev/null | head -n 1 || true)"
+            if [ -n "${COMMENT_ID}" ]; then
+              if ! GH_TOKEN="${COMMENT_TOKEN}" GITHUB_TOKEN="${COMMENT_TOKEN}" gh api --method PATCH "repos/${REPO}/issues/comments/${COMMENT_ID}" -F "body=@${COMMENT_FILE}" >/dev/null; then
+                echo "::warning::Could not update sticky OSDI plan PR comment."
+              fi
+            else
+              if ! GH_TOKEN="${COMMENT_TOKEN}" GITHUB_TOKEN="${COMMENT_TOKEN}" gh api --method POST "repos/${REPO}/issues/${PR_NUMBER}/comments" -F "body=@${COMMENT_FILE}" >/dev/null; then
+                echo "::warning::Could not post sticky OSDI plan PR comment."
+              fi
+            fi
+          fi
+        fi
+
+        if [ "${rc}" -eq 2 ] && [ "${FAIL_ON_DRIFT}" = "true" ]; then
+          echo "::error::OSDI drift detected (osdi plan --detailed-exitcode exited 2)."
+          exit 2
+        fi

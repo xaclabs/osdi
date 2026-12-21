@@ -1,0 +1,127 @@
+---
+title: "GET /api/v1/health"
+description: "Sync watermarks, webhook heartbeat, and task error status (no-store)"
+_openapi:
+  method: "GET"
+  path: "/api/v1/health"
+  slug: "health"
+---
+
+## Parameters
+
+This endpoint takes no parameters.
+
+## Responses
+
+### `200` — Health status
+
+Schema: `HealthResponse`
+
+Example response:
+
+```json
+{
+  "ok": true,
+  "generated_at": 0,
+  "site_name": "string",
+  "events_mode": "string",
+  "d1": "string",
+  "webhook_last_received_at": 0,
+  "org_configs": [
+    {
+      "github_org": "string",
+      "commit_sha": "string",
+      "pushed_at": 0
+    }
+  ],
+  "sync_tasks": [
+    {
+      "task_key": "string",
+      "priority": 0,
+      "github_org": "string",
+      "cursor": "string",
+      "etag": "string",
+      "status": "string",
+      "lease_until": 0,
+      "next_run_at": 0,
+      "last_run_at": 0,
+      "error_count": 0,
+      "last_error": "string"
+    }
+  ],
+  "errors": [
+    {
+      "task_key": "string",
+      "priority": 0,
+      "github_org": "string",
+      "cursor": "string",
+      "etag": "string",
+      "status": "string",
+      "lease_until": 0,
+      "next_run_at": 0,
+      "last_run_at": 0,
+      "error_count": 0,
+      "last_error": "string"
+    }
+  ]
+}
+```
+
+Response fields:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `ok` | boolean | yes | Whether the API and database are healthy |
+| `generated_at` | integer | yes | Response generation timestamp in epoch milliseconds |
+| `site_name` | string | yes | Configured site name |
+| `events_mode` | string | yes | Configured audit events mode: governance or off |
+| `d1` | string | yes | D1 database connectivity status |
+| `webhook_last_received_at` | integer \| null | yes | Last webhook receipt timestamp in epoch milliseconds, if any |
+| `org_configs` | array of object | yes | Ingested organization manifests |
+| `org_configs[].github_org` | string | yes | GitHub organization slug |
+| `org_configs[].commit_sha` | string | yes | Last ingested manifest commit SHA |
+| `org_configs[].pushed_at` | integer | yes | Last manifest push timestamp in epoch milliseconds |
+| `sync_tasks` | array of `SyncTask` | yes | Current sync task queue state |
+| `sync_tasks[].task_key` | string | yes | Stable sync task identifier |
+| `sync_tasks[].priority` | integer | yes | Scheduling priority, lower runs first |
+| `sync_tasks[].github_org` | string | yes | GitHub organization slug the task syncs |
+| `sync_tasks[].cursor` | string \| null | yes | Opaque pagination cursor for the task |
+| `sync_tasks[].etag` | string \| null | yes | Last seen provider ETag for conditional requests |
+| `sync_tasks[].status` | string | yes | Current task status such as idle or leased |
+| `sync_tasks[].lease_until` | integer | yes | Lease expiry timestamp in epoch milliseconds |
+| `sync_tasks[].next_run_at` | integer | yes | Next scheduled run timestamp in epoch milliseconds |
+| `sync_tasks[].last_run_at` | integer \| null | yes | Last run timestamp in epoch milliseconds, if ever run |
+| `sync_tasks[].error_count` | integer | yes | Consecutive error count for the task |
+| `sync_tasks[].last_error` | string \| null | yes | Most recent error message, if any |
+| `errors` | array of `SyncTask` | yes | Sync tasks that currently report errors |
+| `errors[].task_key` | string | yes | Stable sync task identifier |
+| `errors[].priority` | integer | yes | Scheduling priority, lower runs first |
+| `errors[].github_org` | string | yes | GitHub organization slug the task syncs |
+| `errors[].cursor` | string \| null | yes | Opaque pagination cursor for the task |
+| `errors[].etag` | string \| null | yes | Last seen provider ETag for conditional requests |
+| `errors[].status` | string | yes | Current task status such as idle or leased |
+| `errors[].lease_until` | integer | yes | Lease expiry timestamp in epoch milliseconds |
+| `errors[].next_run_at` | integer | yes | Next scheduled run timestamp in epoch milliseconds |
+| `errors[].last_run_at` | integer \| null | yes | Last run timestamp in epoch milliseconds, if ever run |
+| `errors[].error_count` | integer | yes | Consecutive error count for the task |
+| `errors[].last_error` | string \| null | yes | Most recent error message, if any |
+
+### `400` — Bad request
+
+Schema: `ErrorResponse`
+
+Response fields:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `ok` | boolean | no | Always false for error responses |
+| `error` | string | yes | Machine-readable error code |
+| `issues` | array of object | no | Validation issues for 400 responses |
+| `issues[].path` | string | yes | Request field path that failed validation |
+| `issues[].message` | string | yes | Human-readable validation failure message |
+
+## Example request
+
+```bash
+curl -sS -X GET "https://open.xaclabs.dev/api/v1/health"
+```

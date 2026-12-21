@@ -1,0 +1,32 @@
+# yaml-language-server: $schema=https://osdi.xaclabs.dev/schemas/osdi-config.schema.json
+# Organization members. GitHub is the primary governance identity; other community
+# platforms bind through the extensible identities map.
+
+members:
+  alice:
+    name: Alice Chen
+    github: alice-gh
+    org_role: owner # owner | member | emeritus
+    bio: Runtime lead
+
+    identities:
+      discord: "987654321098765432"
+      # slack: "U01234567" # Add future platforms with zero schema changes.
+
+  bob:
+    name: Bob Martinez
+    github: bob-gh
+    org_role: member # owner | member | emeritus
+    bio: Scheduler maintainer
+
+    identities:
+      discord: "876543210987654321"
+
+  carol:
+    name: Carol Singh
+    github: carol-gh
+    org_role: member # owner | member | emeritus
+    bio: Runtime engineer
+
+    identities:
+      discord: "765432109876543210"

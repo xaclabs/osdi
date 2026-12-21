@@ -1,0 +1,26 @@
+{
+  "title": "CLI Reference",
+  "pages": [
+    "index",
+    "apply",
+    "backfill",
+    "context",
+    "contributor",
+    "contributors",
+    "discord",
+    "discussions",
+    "events",
+    "health",
+    "init",
+    "issues",
+    "llm-guide",
+    "org",
+    "plan",
+    "prs",
+    "search",
+    "setup",
+    "triage",
+    "tui",
+    "validate"
+  ]
+}

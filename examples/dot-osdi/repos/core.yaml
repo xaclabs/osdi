@@ -1,0 +1,35 @@
+# yaml-language-server: $schema=https://osdi.xaclabs.dev/schemas/osdi-config.schema.json
+# Repository declarations inherit organization.repo_defaults and declare only differences.
+
+repos:
+  engine:
+    description: Core execution engine
+    homepage: https://acme.dev/engine
+    topics:
+      - go
+      - runtime
+    archived: false
+    owners:
+      - sig-runtime
+    # Extend the standard default labels with the SIG triage label set.
+    label_sets:
+      - standard
+      - sig
+
+    # Team permissions for this repository (branch rulesets are a future extension).
+    team_permissions:
+      sig-runtime: maintain # pull | triage | push | maintain | admin
+
+  cli:
+    description: OSDI command-line interface
+    homepage: https://acme.dev/cli
+    topics:
+      - go
+      - cli
+    archived: false
+    owners:
+      - sig-dx
+
+    # Inherits organization.repo_defaults (label sets, merge policy, and feature flags).
+    team_permissions:
+      engineering: push # pull | triage | push | maintain | admin

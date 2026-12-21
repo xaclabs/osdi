@@ -1,0 +1,96 @@
+---
+title: "osdi org"
+description: "Inspect an organization's governance snapshot (info|members|groups|owns|whois)"
+---
+
+## Usage
+
+```bash
+osdi org [flags]
+```
+
+## Flags
+
+| Flag | Shorthand | Default | Description |
+| --- | --- | --- | --- |
+| `--org` |  | `""` | GitHub organization (or $OSDI_ORG) |
+
+## osdi org groups
+
+List organization groups, leads and members
+
+### Usage
+
+```bash
+osdi org groups [flags]
+```
+
+### Flags
+
+| Flag | Shorthand | Default | Description |
+| --- | --- | --- | --- |
+| `--org` |  | `""` | GitHub organization (or $OSDI_ORG) |
+
+## osdi org info
+
+Show organization metadata and governance summary
+
+### Usage
+
+```bash
+osdi org info [flags]
+```
+
+### Flags
+
+| Flag | Shorthand | Default | Description |
+| --- | --- | --- | --- |
+| `--org` |  | `""` | GitHub organization (or $OSDI_ORG) |
+
+## osdi org members
+
+List registered organization members and identities
+
+### Usage
+
+```bash
+osdi org members [flags]
+```
+
+### Flags
+
+| Flag | Shorthand | Default | Description |
+| --- | --- | --- | --- |
+| `--org` |  | `""` | GitHub organization (or $OSDI_ORG) |
+
+## osdi org owns
+
+Show which groups own a repository
+
+### Usage
+
+```bash
+osdi org owns <repo> [flags]
+```
+
+### Flags
+
+| Flag | Shorthand | Default | Description |
+| --- | --- | --- | --- |
+| `--org` |  | `""` | GitHub organization (or $OSDI_ORG) |
+
+## osdi org whois
+
+Resolve a GitHub or external platform handle to a member
+
+### Usage
+
+```bash
+osdi org whois <handle> [flags]
+```
+
+### Flags
+
+| Flag | Shorthand | Default | Description |
+| --- | --- | --- | --- |
+| `--org` |  | `""` | GitHub organization (or $OSDI_ORG) |

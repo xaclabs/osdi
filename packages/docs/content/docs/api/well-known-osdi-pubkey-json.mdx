@@ -1,0 +1,66 @@
+---
+title: "GET /.well-known/osdi-pubkey.json"
+description: "Instance Ed25519 public key (JWK) for offline proof verification"
+_openapi:
+  method: "GET"
+  path: "/.well-known/osdi-pubkey.json"
+  slug: "well-known-osdi-pubkey-json"
+---
+
+## Parameters
+
+This endpoint takes no parameters.
+
+## Responses
+
+### `200` — Public JWK
+
+Schema: `PublicKeyJwkResponse`
+
+Example response:
+
+```json
+{
+  "kty": "string",
+  "crv": "string",
+  "x": "string",
+  "ext": true,
+  "key_ops": [
+    "string"
+  ],
+  "alg": "string",
+  "use": "string"
+}
+```
+
+Response fields:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `kty` | string | yes | JWK key type, always OKP for Ed25519 |
+| `crv` | string | yes | JWK curve name, always Ed25519 |
+| `x` | string | yes | Base64url-encoded Ed25519 public key coordinate |
+| `ext` | boolean | no | Whether the key is extractable |
+| `key_ops` | array of string | no | Permitted key operations |
+| `alg` | string | no | Algorithm identifier, for example EdDSA |
+| `use` | string | no | Intended key use, for example sig |
+
+### `400` — Bad request
+
+Schema: `ErrorResponse`
+
+Response fields:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `ok` | boolean | no | Always false for error responses |
+| `error` | string | yes | Machine-readable error code |
+| `issues` | array of object | no | Validation issues for 400 responses |
+| `issues[].path` | string | yes | Request field path that failed validation |
+| `issues[].message` | string | yes | Human-readable validation failure message |
+
+## Example request
+
+```bash
+curl -sS -X GET "https://open.xaclabs.dev/.well-known/osdi-pubkey.json"
+```

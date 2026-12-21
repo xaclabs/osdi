@@ -1,0 +1,33 @@
+name: OSDI Drift Check
+
+on:
+  schedule:
+    # Weekly on Monday at 06:00 UTC.
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+  # Drift checks compare live GitHub state with the YAML configuration
+  # (`*.yaml` / `*.yml`) in this repository.
+
+permissions:
+  contents: read
+
+jobs:
+  drift:
+    name: Detect governance drift
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check for drift against live GitHub state
+        uses: osdi-dev/osdi/actions/osdi-plan@v1
+        with:
+          version: v1.0.0
+          run_plan: "true"
+          post_comment: "false"
+          fail_on_drift: "true"
+          # Under the hood: osdi plan --format md --detailed-exitcode
+          # (0 = no changes, 1 = error, 2 = drift; fail_on_drift fails the job on 2)
+          # Use a read-only GitHub organization token; github.token lacks the
+          # org team scopes needed by `osdi plan`.
+          plan_token: ${{ secrets.OSDI_DRIFT_TOKEN || secrets.OSDI_PLAN_TOKEN }}

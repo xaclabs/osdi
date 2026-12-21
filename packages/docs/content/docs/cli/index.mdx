@@ -1,0 +1,41 @@
+---
+title: "CLI Reference"
+description: "Auto-generated command reference for the osdi CLI."
+---
+
+Auto-generated reference for the `osdi` CLI, generated from the Cobra command tree in `cmd/osdi`. Regenerate it with `mise run docs:gen` and verify drift with `mise run docs:gen:check`.
+
+Unless noted otherwise, commands support dual-mode output with `--format md|json|jsonl|human` and optional `--max-chars` truncation for LLM context budgets.
+
+## Commands
+
+| Command | Description |
+| --- | --- |
+| [`osdi apply`](./apply) | Apply OSDI YAML governance to GitHub locally with human-in-the-loop confirmation |
+| [`osdi backfill`](./backfill) | Local historical backfill from GitHub GraphQL and Discord REST with checkpoint resume |
+| [`osdi context`](./context) | Pack one thread with comments, links and responsible SIG for AI reasoning |
+| [`osdi contributor`](./contributor) | Show a contributor's multi-dimensional stats, roles and facts |
+| [`osdi contributors`](./contributors) | List the public contributor leaderboard |
+| [`osdi discord`](./discord) | List Discord forum posts/threads |
+| [`osdi discussions`](./discussions) | List GitHub discussions |
+| [`osdi events`](./events) | List optional governance/collaboration audit events |
+| [`osdi health`](./health) | Show OSDI sync watermarks, webhook heartbeat and task errors |
+| [`osdi init`](./init) | Scaffold a complete &lt;org&gt;/.osdi project and (optionally) Terraform infra |
+| [`osdi issues`](./issues) | List GitHub issues |
+| [`osdi llm-guide`](./llm-guide) | Print the minimal AI Agent operating manual and URI conventions |
+| [`osdi org`](./org) | Inspect an organization's governance snapshot (info\|members\|groups\|owns\|whois) |
+| [`osdi plan`](./plan) | Read-only live diff between OSDI YAML and GitHub (never modifies GitHub) |
+| [`osdi prs`](./prs) | List GitHub pull requests |
+| [`osdi search`](./search) | Full-text search across issues, PRs, discussions and Discord posts |
+| [`osdi setup`](./setup) | Configure GitHub App and Discord credentials through a local loopback flow |
+| [`osdi triage`](./triage) | Loop Engineering inspection: unanswered posts, unlabeled issues, pending PRs |
+| [`osdi tui`](./tui) | Interactive terminal explorer for OSDI orgs and threads |
+| [`osdi validate`](./validate) | Validate OSDI YAML syntax, schema and cross-file references |
+
+## Global Flags
+
+| Flag | Shorthand | Default | Description |
+| --- | --- | --- | --- |
+| `--endpoint` |  | `""` | OSDI endpoint URL (default: $OSDI_ENDPOINT or osdi_endpoint in osdi.yaml) |
+| `--format` |  | `""` | Output format: md, json, jsonl, human (auto-detects TTY) |
+| `--max-chars` |  | `0` | Hard truncate output to at most N characters for LLM context budgets (0 = off) |

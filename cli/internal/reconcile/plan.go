@@ -1,0 +1,724 @@
+// Package reconcile implements the OSDI GitOps diff/plan engine and apply executor.
+package reconcile
+
+import (
+	"fmt"
+	"sort"
+	"strconv"
+	"strings"
+
+	osdiconfig "github.com/osdi-dev/osdi/cli/internal/config"
+	"github.com/osdi-dev/osdi/cli/internal/github"
+)
+
+// Risk classifies the blast radius of a planned action.
+type Risk string
+
+const (
+	RiskSafe        Risk = "SAFE"
+	RiskModerate    Risk = "MODERATE"
+	RiskDestructive Risk = "DESTRUCTIVE"
+	RiskUnmanaged   Risk = "unmanaged"
+)
+
+// Tag renders the bracketed risk label used by markdown/tree output.
+func (r Risk) Tag() string {
+	if r == RiskUnmanaged {
+		return "unmanaged"
+	}
+	return "[" + string(r) + "]"
+}
+
+// Action is one atomic planned change (or informational unmanaged notice).
+type Action struct {
+	Resource string         `json:"resource"`
+	Target   string         `json:"target"`
+	Op       string         `json:"op"`
+	Key      string         `json:"key,omitempty"`
+	Risk     Risk           `json:"risk"`
+	Summary  string         `json:"summary"`
+	Before   string         `json:"before,omitempty"`
+	After    string         `json:"after,omitempty"`
+	Args     map[string]any `json:"args,omitempty"`
+}
+
+// Plan is the deterministic result of comparing compiled IR to live state.
+type Plan struct {
+	Org      string   `json:"org"`
+	Actions  []Action `json:"actions"`
+	Warnings []string `json:"warnings,omitempty"`
+}
+
+// HasChanges reports whether any actionable (non-unmanaged) change exists.
+func (p *Plan) HasChanges() bool {
+	if p == nil {
+		return false
+	}
+	for _, a := range p.Actions {
+		if a.Risk != RiskUnmanaged {
+			return true
+		}
+	}
+	return false
+}
+
+// Counts returns counts by risk class.
+func (p *Plan) Counts() (safe, moderate, destructive, unmanaged int) {
+	if p == nil {
+		return
+	}
+	for _, a := range p.Actions {
+		switch a.Risk {
+		case RiskSafe:
+			safe++
+		case RiskModerate:
+			moderate++
+		case RiskDestructive:
+			destructive++
+		case RiskUnmanaged:
+			unmanaged++
+		}
+	}
+	return
+}
+
+// ChangeCount returns the number of actionable changes.
+func (p *Plan) ChangeCount() int {
+	if p == nil {
+		return 0
+	}
+	s, m, d, _ := p.Counts()
+	return s + m + d
+}
+
+// DestructiveActions returns all destructive actions in plan order.
+func (p *Plan) DestructiveActions() []Action {
+	var out []Action
+	if p == nil {
+		return out
+	}
+	for _, a := range p.Actions {
+		if a.Risk == RiskDestructive {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+// ExitCode implements Terraform-style --detailed-exitcode semantics:
+// 0 = no changes, 2 = drift/changes detected.
+func (p *Plan) DetailedExitCode() int {
+	if p != nil && p.HasChanges() {
+		return 2
+	}
+	return 0
+}
+
+var settingsOrder = []string{
+	"has_issues",
+	"has_discussions",
+	"has_wiki",
+	"has_projects",
+	"allow_squash_merge",
+	"allow_merge_commit",
+	"allow_rebase_merge",
+	"delete_branch_on_merge",
+}
+
+func settingValue(s osdiconfig.RepoSettings, name string) bool {
+	switch name {
+	case "has_issues":
+		return s.HasIssues
+	case "has_discussions":
+		return s.HasDiscussions
+	case "has_wiki":
+		return s.HasWiki
+	case "has_projects":
+		return s.HasProjects
+	case "allow_squash_merge":
+		return s.AllowSquashMerge
+	case "allow_merge_commit":
+		return s.AllowMergeCommit
+	case "allow_rebase_merge":
+		return s.AllowRebaseMerge
+	case "delete_branch_on_merge":
+		return s.DeleteBranchOnMerge
+	}
+	return false
+}
+
+var permissionRank = map[string]int{
+	"pull":     1,
+	"triage":   2,
+	"push":     3,
+	"maintain": 4,
+	"admin":    5,
+}
+
+type desiredTeam struct {
+	slug    string
+	privacy string
+	parent  string
+	roles   map[string]string
+}
+
+// Compute builds a deterministic plan from compiled IR and live state.
+func Compute(ir *osdiconfig.IR, live *github.LiveState) *Plan {
+	plan := &Plan{Org: ir.GitHubOrg}
+	if live == nil {
+		live = &github.LiveState{
+			Teams:   map[string]github.TeamState{},
+			Repos:   map[string]github.RepoState{},
+			Members: map[string]github.OrgMemberState{},
+		}
+	}
+	if live.Teams == nil {
+		live.Teams = map[string]github.TeamState{}
+	}
+	if live.Repos == nil {
+		live.Repos = map[string]github.RepoState{}
+	}
+	if live.Members == nil {
+		live.Members = map[string]github.OrgMemberState{}
+	}
+
+	add := func(a Action) { plan.Actions = append(plan.Actions, a) }
+
+	// ---- Org membership (only when manage_org_members = true) ----
+	if ir.Organization.ManageOrgMembers {
+		desiredMembers := map[string]string{}
+		for _, m := range ir.Members {
+			login := github.NormalizeLogin(m.GitHubLogin)
+			if login == "" {
+				continue
+			}
+			if m.OrgRole == "owner" || m.OrgRole == "member" {
+				desiredMembers[login] = m.OrgRole
+			}
+		}
+		desiredLogins := sortedKeys(desiredMembers)
+		for _, login := range desiredLogins {
+			desiredRole := desiredMembers[login]
+			cur, ok := live.Members[login]
+			if !ok || cur.Login == "" {
+				add(Action{
+					Resource: "org_member", Target: ir.GitHubOrg + "/" + login, Op: "add_org_member", Key: login,
+					Risk: RiskModerate, Summary: fmt.Sprintf("add %s to organization as %s", login, desiredRole),
+					Before: "", After: desiredRole,
+					Args: map[string]any{"login": login, "role": desiredRole},
+				})
+				continue
+			}
+			curRole := cur.Role
+			if curRole == "" {
+				curRole = "member"
+			}
+			if !strings.EqualFold(curRole, desiredRole) {
+				risk := RiskModerate
+				op := "promote_org_member"
+				summary := fmt.Sprintf("promote %s organization role %s -> %s", login, curRole, desiredRole)
+				if desiredRole == "member" && curRole == "owner" {
+					risk = RiskDestructive
+					op = "demote_org_member"
+					summary = fmt.Sprintf("demote %s organization role %s -> %s", login, curRole, desiredRole)
+				}
+				add(Action{
+					Resource: "org_member", Target: ir.GitHubOrg + "/" + login, Op: op, Key: login,
+					Risk: risk, Summary: summary, Before: curRole, After: desiredRole,
+					Args: map[string]any{"login": login, "role": desiredRole},
+				})
+			}
+		}
+		liveLogins := make([]string, 0, len(live.Members))
+		for login := range live.Members {
+			liveLogins = append(liveLogins, login)
+		}
+		sort.Strings(liveLogins)
+		for _, login := range liveLogins {
+			if _, ok := desiredMembers[login]; ok {
+				continue
+			}
+			cur := live.Members[login]
+			curRole := cur.Role
+			if curRole == "" {
+				curRole = "member"
+			}
+			add(Action{
+				Resource: "org_member", Target: ir.GitHubOrg + "/" + login, Op: "remove_org_member", Key: login,
+				Risk: RiskDestructive, Summary: fmt.Sprintf("remove %s from organization (current role %s)", login, curRole),
+				Before: curRole, After: "",
+				Args: map[string]any{"login": login},
+			})
+		}
+	}
+
+	// ---- Teams from groups with github_team blocks ----
+	desiredTeams := map[string]*desiredTeam{}
+	var teamSlugOrder []string
+	for _, g := range ir.Groups {
+		if g.GitHubTeam == nil {
+			continue
+		}
+		slug := github.NormalizeSlug(g.GitHubTeam.Slug)
+		if slug == "" {
+			continue
+		}
+		dt, exists := desiredTeams[slug]
+		if !exists {
+			privacy := github.NormalizeSlug(g.GitHubTeam.Privacy)
+			if privacy == "" {
+				privacy = "closed"
+			}
+			dt = &desiredTeam{
+				slug:    slug,
+				privacy: privacy,
+				parent:  github.NormalizeSlug(g.GitHubTeam.ParentTeam),
+				roles:   map[string]string{},
+			}
+			desiredTeams[slug] = dt
+			teamSlugOrder = append(teamSlugOrder, slug)
+		} else {
+			plan.Warnings = append(plan.Warnings, fmt.Sprintf("multiple groups map to github_team slug %q; merging memberships", slug))
+		}
+		for _, login := range g.Leads {
+			if l := github.NormalizeLogin(login); l != "" {
+				dt.roles[l] = "maintainer"
+			}
+		}
+		for _, login := range g.Members {
+			if l := github.NormalizeLogin(login); l != "" {
+				if _, isLead := dt.roles[l]; !isLead {
+					dt.roles[l] = "member"
+				}
+			}
+		}
+	}
+	sort.Strings(teamSlugOrder)
+	targetTeam := func(slug string) string { return ir.GitHubOrg + "/" + slug }
+	for _, slug := range teamSlugOrder {
+		dt := desiredTeams[slug]
+		liveTeam, exists := live.Teams[slug]
+		liveMembers := map[string]string{}
+		if exists {
+			for l, role := range liveTeam.Members {
+				liveMembers[github.NormalizeLogin(l)] = strings.ToLower(strings.TrimSpace(role))
+			}
+		}
+		if !exists {
+			parentLabel := dt.parent
+			if parentLabel == "" {
+				parentLabel = "(none)"
+			}
+			add(Action{
+				Resource: "team", Target: targetTeam(slug), Op: "create_team", Key: slug,
+				Risk:    RiskModerate,
+				Summary: fmt.Sprintf("create team %s (privacy=%s, parent=%s)", slug, dt.privacy, parentLabel),
+				Before:  "", After: dt.privacy,
+				Args: map[string]any{"slug": slug, "privacy": dt.privacy, "parent": dt.parent},
+			})
+		} else {
+			curPrivacy := github.NormalizeSlug(liveTeam.Privacy)
+			if curPrivacy == "" {
+				curPrivacy = "closed"
+			}
+			if curPrivacy != dt.privacy {
+				add(Action{
+					Resource: "team", Target: targetTeam(slug), Op: "update_team_privacy", Key: slug,
+					Risk:    RiskModerate,
+					Summary: fmt.Sprintf("update team %s privacy %s -> %s", slug, curPrivacy, dt.privacy),
+					Before:  curPrivacy, After: dt.privacy,
+					Args: map[string]any{"slug": slug, "privacy": dt.privacy},
+				})
+			}
+			curParent := github.NormalizeSlug(liveTeam.ParentTeam)
+			if curParent != dt.parent {
+				beforeLabel, afterLabel := curParent, dt.parent
+				if beforeLabel == "" {
+					beforeLabel = "(none)"
+				}
+				if afterLabel == "" {
+					afterLabel = "(none)"
+				}
+				add(Action{
+					Resource: "team", Target: targetTeam(slug), Op: "update_team_parent", Key: slug,
+					Risk:    RiskModerate,
+					Summary: fmt.Sprintf("update team %s parent %s -> %s", slug, beforeLabel, afterLabel),
+					Before:  curParent, After: dt.parent,
+					Args: map[string]any{
+						"slug": slug, "parent": dt.parent, "parentChanged": true, "beforeParent": curParent,
+						"privacy": dt.privacy,
+					},
+				})
+			}
+		}
+		// Team memberships.
+		desiredLogins := sortedKeys(dt.roles)
+		for _, login := range desiredLogins {
+			desiredRole := dt.roles[login]
+			curRole, memberExists := liveMembers[login]
+			if !memberExists {
+				add(Action{
+					Resource: "team_member", Target: targetTeam(slug) + "/" + login, Op: "add_team_member", Key: slug + "/" + login,
+					Risk:    RiskModerate,
+					Summary: fmt.Sprintf("add %s to team %s as %s", login, slug, desiredRole),
+					Before:  "", After: desiredRole,
+					Args: map[string]any{"slug": slug, "login": login, "role": desiredRole},
+				})
+				continue
+			}
+			if curRole == "" {
+				curRole = "member"
+			}
+			if curRole != desiredRole {
+				risk := RiskModerate
+				op := "upgrade_team_member_role"
+				summary := fmt.Sprintf("promote %s in team %s: %s -> %s", login, slug, curRole, desiredRole)
+				if desiredRole == "member" && curRole == "maintainer" {
+					risk = RiskDestructive
+					op = "demote_team_member_role"
+					summary = fmt.Sprintf("demote %s in team %s: %s -> %s", login, slug, curRole, desiredRole)
+				}
+				add(Action{
+					Resource: "team_member", Target: targetTeam(slug) + "/" + login, Op: op, Key: slug + "/" + login,
+					Risk: risk, Summary: summary, Before: curRole, After: desiredRole,
+					Args: map[string]any{"slug": slug, "login": login, "role": desiredRole},
+				})
+			}
+		}
+		liveLogins := make([]string, 0, len(liveMembers))
+		for login := range liveMembers {
+			liveLogins = append(liveLogins, login)
+		}
+		sort.Strings(liveLogins)
+		for _, login := range liveLogins {
+			if _, ok := dt.roles[login]; ok {
+				continue
+			}
+			curRole := liveMembers[login]
+			if curRole == "" {
+				curRole = "member"
+			}
+			add(Action{
+				Resource: "team_member", Target: targetTeam(slug) + "/" + login, Op: "remove_team_member", Key: slug + "/" + login,
+				Risk:    RiskDestructive,
+				Summary: fmt.Sprintf("remove %s from team %s", login, slug),
+				Before:  curRole, After: "",
+				Args: map[string]any{"slug": slug, "login": login},
+			})
+		}
+	}
+	// Unmanaged live teams (informational only; never modified or deleted).
+	liveTeamSlugs := make([]string, 0, len(live.Teams))
+	for slug := range live.Teams {
+		liveTeamSlugs = append(liveTeamSlugs, slug)
+	}
+	sort.Strings(liveTeamSlugs)
+	for _, rawSlug := range liveTeamSlugs {
+		slug := github.NormalizeSlug(rawSlug)
+		if _, managed := desiredTeams[slug]; managed {
+			continue
+		}
+		lt := live.Teams[rawSlug]
+		add(Action{
+			Resource: "team", Target: targetTeam(slug), Op: "unmanaged", Key: slug,
+			Risk:    RiskUnmanaged,
+			Summary: fmt.Sprintf("unmanaged team %s (not declared in OSDI YAML; left untouched)", slug),
+			Before:  lt.Privacy, After: lt.Privacy,
+		})
+	}
+
+	// ---- Managed repositories ----
+	managedRepoKeys := map[string]bool{}
+	configuredRepos := append([]osdiconfig.Repo{}, ir.Repos...)
+	sort.SliceStable(configuredRepos, func(i, j int) bool {
+		return strings.ToLower(configuredRepos[i].Name) < strings.ToLower(configuredRepos[j].Name)
+	})
+	for _, repo := range configuredRepos {
+		key := strings.ToLower(repo.Name)
+		managedRepoKeys[key] = true
+		fullName := repo.FullName
+		if fullName == "" {
+			fullName = strings.ToLower(ir.GitHubOrg + "/" + repo.Name)
+		}
+		liveRepo, exists := live.Repos[key]
+		created := !exists || !liveRepo.Exists
+		if created {
+			liveRepo = github.RepoState{
+				Exists: false, Name: repo.Name, FullName: fullName,
+				Topics: []string{}, Teams: map[string]string{}, Labels: []osdiconfig.Label{},
+				Settings: osdiconfig.RepoSettings{},
+			}
+			add(Action{
+				Resource: "repo", Target: fullName, Op: "create_repo", Key: repo.Name,
+				Risk: RiskModerate, Summary: fmt.Sprintf("create repository %s", fullName),
+				Before: "", After: fmt.Sprintf("description=%q homepage=%q", repo.Description, repo.Homepage),
+				Args: map[string]any{"repo": repo.Name, "description": repo.Description, "homepage": repo.Homepage},
+			})
+		} else if liveRepo.FullName == "" {
+			liveRepo.FullName = fullName
+		}
+		repoArg := repo.Name
+
+		// Description and homepage ([SAFE]). For newly created repos these are
+		// already sent in CreateRepo, so do not emit redundant update actions.
+		if !created && liveRepo.Description != repo.Description {
+			add(Action{
+				Resource: "repo_setting", Target: fullName, Op: "update_repo_field", Key: "description",
+				Risk: RiskSafe, Summary: "update repository description",
+				Before: liveRepo.Description, After: repo.Description,
+				Args: map[string]any{"repo": repoArg, "field": "description", "value": repo.Description},
+			})
+		}
+		if !created && liveRepo.Homepage != repo.Homepage {
+			add(Action{
+				Resource: "repo_setting", Target: fullName, Op: "update_repo_field", Key: "homepage",
+				Risk: RiskSafe, Summary: "update repository homepage",
+				Before: liveRepo.Homepage, After: repo.Homepage,
+				Args: map[string]any{"repo": repoArg, "field": "homepage", "value": repo.Homepage},
+			})
+		}
+
+		// Topics ([SAFE]).
+		if !equalStringSets(liveRepo.Topics, repo.Topics) {
+			lowerTopics := make([]string, 0, len(repo.Topics))
+			for _, t := range sortedCopy(repo.Topics) {
+				if t = strings.ToLower(strings.TrimSpace(t)); t != "" {
+					lowerTopics = append(lowerTopics, t)
+				}
+			}
+			add(Action{
+				Resource: "repo_topic", Target: fullName, Op: "update_repo_topics", Key: "topics",
+				Risk: RiskSafe, Summary: "update repository topics",
+				Before: strings.Join(sortedCopy(liveRepo.Topics), ", "), After: strings.Join(lowerTopics, ", "),
+				Args: map[string]any{"repo": repoArg, "topics": lowerTopics},
+			})
+		}
+
+		// Archived state (archive is destructive; unarchive is moderate).
+		if repo.Archived && !liveRepo.Archived {
+			add(Action{
+				Resource: "repo_setting", Target: fullName, Op: "archive_repo", Key: "archived",
+				Risk: RiskDestructive, Summary: "archive repository (archived = true)",
+				Before: "false", After: "true",
+				Args: map[string]any{"repo": repoArg, "archived": true},
+			})
+		} else if !repo.Archived && liveRepo.Archived {
+			add(Action{
+				Resource: "repo_setting", Target: fullName, Op: "unarchive_repo", Key: "archived",
+				Risk: RiskModerate, Summary: "unarchive repository (archived = false)",
+				Before: "true", After: "false",
+				Args: map[string]any{"repo": repoArg, "archived": false},
+			})
+		}
+
+		// Feature/merge settings ([SAFE]).
+		for _, name := range settingsOrder {
+			want := settingValue(repo.Settings, name)
+			got := settingValue(liveRepo.Settings, name)
+			if want == got {
+				continue
+			}
+			add(Action{
+				Resource: "repo_setting", Target: fullName, Op: "update_repo_setting", Key: name,
+				Risk: RiskSafe, Summary: fmt.Sprintf("set %s = %t", name, want),
+				Before: strconv.FormatBool(got), After: strconv.FormatBool(want),
+				Args: map[string]any{"repo": repoArg, "field": name, "value": want},
+			})
+		}
+
+		// Labels.
+		desiredLabels := map[string]osdiconfig.Label{}
+		for _, l := range repo.Labels {
+			desiredLabels[strings.ToLower(l.Name)] = l
+		}
+		liveLabels := map[string]osdiconfig.Label{}
+		for _, l := range liveRepo.Labels {
+			liveLabels[strings.ToLower(l.Name)] = osdiconfig.Label{
+				Name: l.Name, Color: normalizeColor(l.Color), Description: l.Description,
+			}
+		}
+		desiredLabelKeys := sortedKeys(desiredLabels)
+		for _, lk := range desiredLabelKeys {
+			want := desiredLabels[lk]
+			want.Color = normalizeColor(want.Color)
+			cur, ok := liveLabels[lk]
+			if !ok {
+				add(Action{
+					Resource: "repo_label", Target: fullName, Op: "create_repo_label", Key: want.Name,
+					Risk: RiskSafe, Summary: fmt.Sprintf("create label %s", want.Name),
+					Before: "", After: labelDisplay(want),
+					Args: map[string]any{
+						"repo": repoArg, "name": want.Name, "color": want.Color, "description": want.Description,
+					},
+				})
+				continue
+			}
+			if cur.Color != want.Color || cur.Description != want.Description {
+				add(Action{
+					Resource: "repo_label", Target: fullName, Op: "update_repo_label", Key: want.Name,
+					Risk: RiskSafe, Summary: fmt.Sprintf("update label %s", want.Name),
+					Before: labelDisplay(cur), After: labelDisplay(want),
+					Args: map[string]any{
+						"repo": repoArg, "name": want.Name, "color": want.Color, "description": want.Description,
+					},
+				})
+			}
+		}
+		liveLabelKeys := sortedKeys(liveLabels)
+		for _, lk := range liveLabelKeys {
+			if _, ok := desiredLabels[lk]; ok {
+				continue
+			}
+			cur := liveLabels[lk]
+			if ir.Organization.PruneUnmanagedLabels {
+				add(Action{
+					Resource: "repo_label", Target: fullName, Op: "delete_repo_label", Key: cur.Name,
+					Risk: RiskModerate, Summary: fmt.Sprintf("delete unmanaged label %s", cur.Name),
+					Before: labelDisplay(cur), After: "",
+					Args: map[string]any{"repo": repoArg, "name": cur.Name},
+				})
+			} else {
+				add(Action{
+					Resource: "repo_label", Target: fullName, Op: "unmanaged_label", Key: cur.Name,
+					Risk:    RiskUnmanaged,
+					Summary: fmt.Sprintf("unmanaged label %s (prune_unmanaged_labels=false; left untouched)", cur.Name),
+					Before:  labelDisplay(cur), After: labelDisplay(cur),
+				})
+			}
+		}
+
+		// Repo team permissions.
+		livePerms := map[string]string{}
+		for slug, perm := range liveRepo.Teams {
+			livePerms[github.NormalizeSlug(slug)] = strings.ToLower(strings.TrimSpace(perm))
+		}
+		desiredPerms := map[string]string{}
+		for slug, perm := range repo.TeamPermissions {
+			desiredPerms[github.NormalizeSlug(slug)] = strings.ToLower(strings.TrimSpace(perm))
+		}
+		for _, slug := range sortedKeys(desiredPerms) {
+			want := desiredPerms[slug]
+			cur, ok := livePerms[slug]
+			if !ok || cur == "" {
+				add(Action{
+					Resource: "repo_team_permission", Target: fullName, Op: "add_repo_team_permission", Key: slug,
+					Risk: RiskModerate, Summary: fmt.Sprintf("grant team %s %s permission on repository", slug, want),
+					Before: "", After: want,
+					Args: map[string]any{"repo": repoArg, "slug": slug, "permission": want},
+				})
+				continue
+			}
+			if cur == want {
+				continue
+			}
+			risk, op, verb := RiskModerate, "upgrade_repo_team_permission", "change"
+			if permissionRank[want] < permissionRank[cur] {
+				risk, op, verb = RiskDestructive, "downgrade_repo_team_permission", "downgrade"
+			}
+			add(Action{
+				Resource: "repo_team_permission", Target: fullName, Op: op, Key: slug,
+				Risk: risk, Summary: fmt.Sprintf("%s team %s permission %s -> %s", verb, slug, cur, want),
+				Before: cur, After: want,
+				Args: map[string]any{"repo": repoArg, "slug": slug, "permission": want},
+			})
+		}
+		for _, slug := range sortedKeys(livePerms) {
+			cur := livePerms[slug]
+			if _, ok := desiredPerms[slug]; ok {
+				continue
+			}
+			if _, managedTeam := desiredTeams[slug]; managedTeam {
+				add(Action{
+					Resource: "repo_team_permission", Target: fullName, Op: "remove_repo_team_permission", Key: slug,
+					Risk: RiskDestructive, Summary: fmt.Sprintf("revoke team %s permission %s on repository", slug, cur),
+					Before: cur, After: "",
+					Args: map[string]any{"repo": repoArg, "slug": slug, "permission": cur},
+				})
+			} else {
+				add(Action{
+					Resource: "repo_team_permission", Target: fullName, Op: "unmanaged_team_permission", Key: slug,
+					Risk:    RiskUnmanaged,
+					Summary: fmt.Sprintf("unmanaged team %s permission %s on repository (left untouched)", slug, cur),
+					Before:  cur, After: cur,
+				})
+			}
+		}
+	}
+	// Unmanaged live repositories (informational only; never modified/deleted).
+	liveRepoKeys := make([]string, 0, len(live.Repos))
+	for key := range live.Repos {
+		liveRepoKeys = append(liveRepoKeys, key)
+	}
+	sort.Strings(liveRepoKeys)
+	for _, key := range liveRepoKeys {
+		if managedRepoKeys[key] {
+			continue
+		}
+		lr := live.Repos[key]
+		if !lr.Exists && lr.Name == "" && lr.FullName == "" {
+			continue
+		}
+		name := lr.Name
+		if name == "" {
+			name = key
+		}
+		fullName := lr.FullName
+		if fullName == "" {
+			fullName = strings.ToLower(ir.GitHubOrg + "/" + name)
+		}
+		add(Action{
+			Resource: "repo", Target: fullName, Op: "unmanaged", Key: name,
+			Risk:    RiskUnmanaged,
+			Summary: fmt.Sprintf("unmanaged repository %s (not declared in OSDI YAML; left untouched)", name),
+			Before:  lr.Description, After: lr.Description,
+		})
+	}
+	return plan
+}
+
+func normalizeColor(c string) string {
+	return strings.ToLower(strings.TrimPrefix(strings.TrimSpace(c), "#"))
+}
+
+func labelDisplay(l osdiconfig.Label) string {
+	parts := []string{"#" + l.Color}
+	if l.Description != "" {
+		parts = append(parts, l.Description)
+	}
+	return strings.Join(parts, " ")
+}
+
+func sortedKeys[V any](m map[string]V) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+func sortedCopy(in []string) []string {
+	out := append([]string{}, in...)
+	sort.Strings(out)
+	return out
+}
+
+func equalStringSets(a, b []string) bool {
+	setA := map[string]bool{}
+	for _, v := range a {
+		setA[strings.ToLower(strings.TrimSpace(v))] = true
+	}
+	setB := map[string]bool{}
+	for _, v := range b {
+		setB[strings.ToLower(strings.TrimSpace(v))] = true
+	}
+	if len(setA) != len(setB) {
+		return false
+	}
+	for k := range setA {
+		if !setB[k] {
+			return false
+		}
+	}
+	return true
+}

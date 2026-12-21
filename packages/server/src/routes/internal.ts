@@ -1,0 +1,425 @@
+import type { Context } from 'hono';
+import { z } from 'zod';
+import { getConfig, isAllowedOrg, type OSDIEnv } from '../config';
+import { verifyAdminToken } from '../lib/auth';
+import {
+  buildCommentUpsert,
+  buildLinkStatements,
+  buildPrDetailsUpsert,
+  buildThreadUpsert,
+  type CommentInput,
+  type PrDetailsInput,
+  type ThreadInput,
+} from '../lib/ingest';
+import { extractThreadLinks } from '../lib/links';
+import {
+  collectAllBuckets,
+  createTouched,
+  recomputeContributor,
+  recomputeRollup,
+  recomputeThreadCounters,
+  recomputeTouched,
+  type TouchedState,
+  touchComment,
+  touchPrDetails,
+  touchThread,
+} from '../lib/recompute';
+import { sanitizeLabels, toMs, toMsOrNull, validationErrorBody } from '../lib/util';
+
+const optionalTimestamp = z
+  .union([z.number(), z.string()])
+  .optional()
+  .transform((value) => (value === undefined ? undefined : toMs(value)));
+const nullableTimestamp = z
+  .union([z.number(), z.string(), z.null()])
+  .optional()
+  .transform((value) => (value === null || value === undefined ? null : toMsOrNull(value)));
+const boolish = z
+  .union([z.boolean(), z.number()])
+  .optional()
+  .transform((value) => Boolean(value));
+
+const lowerNullable = z
+  .string()
+  .nullable()
+  .optional()
+  .transform((value) => (value ? value.toLowerCase() : null));
+
+const BatchPrDetailsSchema = z
+  .object({
+    author_login: lowerNullable,
+    is_draft: boolish,
+    merged: boolish,
+    merged_at: nullableTimestamp,
+    merged_by: lowerNullable,
+    additions: z.number().int().optional(),
+    deletions: z.number().int().optional(),
+    changed_files: z.number().int().optional(),
+    head_ref: z.string().nullable().optional(),
+    base_ref: z.string().nullable().optional(),
+  })
+  .passthrough();
+
+const BatchCommentSchema = z
+  .object({
+    id: z.string().min(1),
+    thread_uri: z.string().min(1).optional(),
+    kind: z.string().optional().default('comment'),
+    author_handle: z.string().optional().default(''),
+    author_github_login: lowerNullable,
+    is_bot: boolish,
+    body: z.string().optional().default(''),
+    review_state: z.string().nullable().optional(),
+    is_answer: boolish,
+    url: z.string().nullable().optional(),
+    created_at: optionalTimestamp,
+    updated_at: optionalTimestamp,
+  })
+  .passthrough();
+
+const BatchThreadSchema = z
+  .object({
+    uri: z.string().min(1),
+    kind: z.string().optional().default('issue'),
+    github_org: z
+      .string()
+      .min(1)
+      .transform((value) => value.toLowerCase()),
+    repo_full_name: lowerNullable,
+    channel_id: z.string().nullable().optional(),
+    external_id: z.string().optional(),
+    number: z.number().int().nullable().optional(),
+    title: z.string().optional().default(''),
+    body: z.string().optional().default(''),
+    state: z.string().optional().default('open'),
+    author_handle: z.string().optional().default(''),
+    author_github_login: lowerNullable,
+    is_bot: boolish,
+    labels: z.array(z.union([z.string(), z.object({ name: z.string() }).passthrough()])).optional(),
+    url: z.string().optional(),
+    meta: z.unknown().optional(),
+    created_at: optionalTimestamp,
+    updated_at: optionalTimestamp,
+    closed_at: nullableTimestamp,
+    pr_details: BatchPrDetailsSchema.optional(),
+    comments: z.array(BatchCommentSchema).optional(),
+  })
+  .passthrough();
+
+const ContributorTargetSchema = z.preprocess(
+  (value) => {
+    if (value && typeof value === 'object') {
+      const obj = value as Record<string, unknown>;
+      return {
+        ...obj,
+        github_login: obj.github_login ?? obj.login,
+        github_org: obj.github_org ?? obj.org,
+      };
+    }
+    return value;
+  },
+  z
+    .object({ github_login: z.string().min(1), github_org: z.string().min(1) })
+    .passthrough()
+    .transform((value) => ({
+      githubLogin: value.github_login.toLowerCase(),
+      githubOrg: value.github_org.toLowerCase(),
+    })),
+);
+
+const RollupTargetSchema = z.preprocess(
+  (value) => {
+    if (value && typeof value === 'object') {
+      const obj = value as Record<string, unknown>;
+      return {
+        ...obj,
+        github_org: obj.github_org ?? obj.org,
+        repo_full_name: obj.repo_full_name ?? obj.repo ?? '',
+      };
+    }
+    return value;
+  },
+  z
+    .object({
+      day: z.string().min(1),
+      github_org: z.string().min(1),
+      repo_full_name: z.string().optional().default(''),
+    })
+    .passthrough()
+    .transform((value) => ({
+      day: value.day,
+      githubOrg: value.github_org.toLowerCase(),
+      repoFullName: value.repo_full_name.toLowerCase(),
+    })),
+);
+
+const RecomputeTargetsSchema = z.object({
+  threads: z.array(z.string().min(1)).optional().default([]),
+  contributors: z.array(ContributorTargetSchema).optional().default([]),
+  days: z.array(RollupTargetSchema).optional().default([]),
+});
+
+const BatchSchema = z
+  .object({
+    mode: z.enum(['ingest', 'recompute']).optional().default('ingest'),
+    recompute: z.boolean().optional().default(true),
+    org: z
+      .string()
+      .optional()
+      .transform((value) => (value ? value.toLowerCase() : undefined)),
+    threads: z.array(BatchThreadSchema).max(25).optional().default([]),
+    comments: z.array(BatchCommentSchema).max(100).optional().default([]),
+    targets: RecomputeTargetsSchema.optional(),
+    recompute_targets: RecomputeTargetsSchema.optional(),
+  })
+  .passthrough();
+
+async function requireAdminAuth(
+  c: Context<{ Bindings: OSDIEnv }>,
+  env: OSDIEnv,
+): Promise<Response | null> {
+  const ok = await verifyAdminToken(c.req.header('authorization'), env.OSDI_ADMIN_TOKEN);
+  if (!ok) return c.json({ ok: false, error: 'unauthorized' }, 401);
+  return null;
+}
+
+export async function handleInternalIngestBatch(
+  c: Context<{ Bindings: OSDIEnv }>,
+): Promise<Response> {
+  const env = c.env;
+  const config = getConfig(env);
+  const authError = await requireAdminAuth(c, env);
+  if (authError) return authError;
+
+  let rawBody: unknown;
+  try {
+    rawBody = await c.req.json();
+  } catch {
+    return c.json({ ok: false, error: 'invalid_json' }, 400);
+  }
+  const parsed = BatchSchema.safeParse(rawBody);
+  if (!parsed.success) return c.json(validationErrorBody(parsed.error.issues), 400);
+  const batch = parsed.data;
+
+  const nestedCommentCount = batch.threads.reduce(
+    (sum, thread) => sum + (thread.comments?.length ?? 0),
+    0,
+  );
+  if (nestedCommentCount + batch.comments.length > 100) {
+    return c.json({ ok: false, error: 'too_many_comments', max: 100 }, 400);
+  }
+
+  const orgAllowed = (org: string): boolean => isAllowedOrg(config, org);
+  const now = Date.now();
+
+  if (batch.mode === 'recompute') {
+    if (batch.org && !orgAllowed(batch.org)) {
+      return c.json({ ok: false, error: 'org_not_allowed' }, 403);
+    }
+    const targets = batch.targets ?? batch.recompute_targets;
+    let threadsRecomputed = 0;
+    let contributorsRecomputed = 0;
+    let rollupsRecomputed = 0;
+    if (
+      targets &&
+      (targets.threads.length > 0 || targets.contributors.length > 0 || targets.days.length > 0)
+    ) {
+      if (targets.threads.length > 0) {
+        const normalizedThreads = Array.from(new Set(targets.threads.map((u) => u.toLowerCase())));
+        await recomputeThreadCounters(env.DB, normalizedThreads);
+        threadsRecomputed = normalizedThreads.length;
+      }
+      for (const contributor of targets.contributors) {
+        if (!orgAllowed(contributor.githubOrg)) {
+          return c.json({ ok: false, error: 'org_not_allowed' }, 403);
+        }
+        await recomputeContributor(env.DB, contributor, now);
+        contributorsRecomputed++;
+      }
+      for (const rollup of targets.days) {
+        if (!orgAllowed(rollup.githubOrg)) {
+          return c.json({ ok: false, error: 'org_not_allowed' }, 403);
+        }
+        await recomputeRollup(env.DB, rollup);
+        rollupsRecomputed++;
+      }
+    } else {
+      const orgs = batch.org ? [batch.org] : config.orgs;
+      const touched = await collectAllBuckets(env.DB, orgs);
+      await recomputeTouched(env.DB, touched, now);
+      threadsRecomputed = touched.threads.size;
+      contributorsRecomputed = touched.contributors.size;
+      rollupsRecomputed = touched.rollups.size;
+    }
+    return c.json({
+      ok: true,
+      mode: 'recompute',
+      recomputed: {
+        threads: threadsRecomputed,
+        contributors: contributorsRecomputed,
+        rollups: rollupsRecomputed,
+      },
+    });
+  }
+
+  const statements: D1PreparedStatement[] = [];
+  const touched: TouchedState = createTouched();
+  const threadInfo = new Map<string, { org: string; repo: string | null }>();
+
+  const addComment = async (
+    comment: z.infer<typeof BatchCommentSchema>,
+    threadUri: string,
+    org: string,
+    repo: string | null,
+  ) => {
+    const id = comment.id.toLowerCase();
+    const createdAt = comment.created_at ?? now;
+    const updatedAt = comment.updated_at ?? createdAt;
+    const login = comment.author_github_login ?? null;
+    const authorHandle = comment.author_handle || login || 'unknown';
+    const input: CommentInput = {
+      id,
+      threadUri,
+      kind: comment.kind || 'comment',
+      authorHandle,
+      authorGithubLogin: login,
+      isBot: comment.is_bot,
+      body: comment.body ?? '',
+      reviewState: comment.review_state ? comment.review_state.toUpperCase() : null,
+      isAnswer: comment.is_answer,
+      url: comment.url ?? null,
+      createdAt,
+      updatedAt,
+    };
+    statements.push(await buildCommentUpsert(env.DB, input));
+    touchComment(
+      touched,
+      { threadUri, kind: input.kind, authorGithubLogin: login, createdAt, updatedAt },
+      org,
+      repo,
+    );
+    const links = extractThreadLinks(threadUri, repo, input.body, now);
+    if (links.length > 0) statements.push(...buildLinkStatements(env.DB, links));
+  };
+
+  for (const thread of batch.threads) {
+    const org = thread.github_org;
+    if (!orgAllowed(org)) return c.json({ ok: false, error: 'org_not_allowed', org }, 403);
+    const uri = thread.uri.toLowerCase();
+    const repo = thread.repo_full_name ?? null;
+    const login = thread.author_github_login ?? null;
+    const authorHandle = thread.author_handle || login || 'unknown';
+    const createdAt = thread.created_at ?? now;
+    const updatedAt = thread.updated_at ?? createdAt;
+    const closedAt = thread.closed_at ?? null;
+    const labels = sanitizeLabels(thread.labels ?? []);
+    const threadInput: ThreadInput = {
+      uri,
+      kind: thread.kind,
+      githubOrg: org,
+      repoFullName: repo,
+      channelId: thread.channel_id ?? null,
+      externalId: (thread.external_id ?? uri).toLowerCase(),
+      number: thread.number ?? null,
+      title: thread.title ?? '',
+      body: thread.body ?? '',
+      state: thread.state ?? 'open',
+      authorHandle,
+      authorGithubLogin: login,
+      isBot: thread.is_bot,
+      labels,
+      url: thread.url ?? '',
+      meta: thread.meta ?? null,
+      createdAt,
+      updatedAt,
+      closedAt,
+    };
+    statements.push(await buildThreadUpsert(env.DB, threadInput));
+    threadInfo.set(uri, { org, repo });
+    touchThread(touched, {
+      uri,
+      githubOrg: org,
+      repoFullName: repo,
+      authorGithubLogin: login,
+      createdAt,
+      updatedAt,
+      closedAt: closedAt ?? null,
+    });
+    if (thread.kind === 'pr' || thread.pr_details) {
+      const pd = thread.pr_details;
+      const prInput: PrDetailsInput = {
+        threadUri: uri,
+        githubOrg: org,
+        repoFullName: repo ?? '',
+        authorLogin: pd?.author_login ?? login ?? authorHandle.toLowerCase(),
+        isDraft: pd?.is_draft ?? false,
+        merged: pd?.merged ?? false,
+        mergedAt: pd?.merged_at ?? null,
+        mergedBy: pd?.merged_by ?? null,
+        additions: pd?.additions ?? 0,
+        deletions: pd?.deletions ?? 0,
+        changedFiles: pd?.changed_files ?? 0,
+        headRef: pd?.head_ref ?? null,
+        baseRef: pd?.base_ref ?? null,
+        partial: !pd,
+      };
+      statements.push(buildPrDetailsUpsert(env.DB, prInput));
+      touchPrDetails(touched, {
+        threadUri: uri,
+        githubOrg: org,
+        repoFullName: repo ?? '',
+        authorLogin: prInput.authorLogin,
+        merged: prInput.merged,
+        mergedAt: prInput.mergedAt,
+      });
+    }
+    const links = extractThreadLinks(uri, repo, `${thread.title ?? ''}\n${thread.body ?? ''}`, now);
+    if (links.length > 0) statements.push(...buildLinkStatements(env.DB, links));
+    for (const comment of thread.comments ?? []) {
+      await addComment(comment, uri, org, repo);
+    }
+  }
+
+  for (const comment of batch.comments) {
+    if (!comment.thread_uri) {
+      return c.json({ ok: false, error: 'missing_thread_uri' }, 400);
+    }
+    const threadUri = comment.thread_uri.toLowerCase();
+    let info = threadInfo.get(threadUri);
+    if (!info) {
+      const row = await env.DB.prepare(
+        'SELECT uri, github_org, repo_full_name FROM threads WHERE uri = ?',
+      )
+        .bind(threadUri)
+        .first<{ uri: string; github_org: string; repo_full_name: string | null }>();
+      if (!row) {
+        return c.json({ ok: false, error: 'thread_not_found', thread_uri: threadUri }, 400);
+      }
+      info = {
+        org: row.github_org.toLowerCase(),
+        repo: row.repo_full_name ? row.repo_full_name.toLowerCase() : null,
+      };
+      threadInfo.set(threadUri, info);
+    }
+    if (!orgAllowed(info.org)) {
+      return c.json({ ok: false, error: 'org_not_allowed', org: info.org }, 403);
+    }
+    await addComment(comment, threadUri, info.org, info.repo);
+  }
+
+  if (statements.length > 0) await env.DB.batch(statements);
+  if (
+    batch.recompute !== false &&
+    (touched.threads.size > 0 || touched.contributors.size > 0 || touched.rollups.size > 0)
+  ) {
+    await recomputeTouched(env.DB, touched, now);
+  }
+
+  return c.json({
+    ok: true,
+    mode: 'ingest',
+    threads: batch.threads.length,
+    comments: nestedCommentCount + batch.comments.length,
+    recomputed: batch.recompute !== false,
+  });
+}

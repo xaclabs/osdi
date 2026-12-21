@@ -1,0 +1,361 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans:
+    "Instrument Sans", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono:
+    "JetBrains Mono", "Noto Sans SC", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+    "Liberation Mono", "Courier New", monospace;
+}
+
+@theme inline {
+  --color-canvas: var(--osdi-canvas);
+  --color-surface: var(--osdi-surface);
+  --color-surface-2: var(--osdi-surface-2);
+  --color-ink: var(--osdi-ink);
+  --color-muted: var(--osdi-muted);
+  --color-line: var(--osdi-line);
+  --color-line-soft: var(--osdi-line-soft);
+  --color-violet: var(--osdi-violet);
+  --color-violet-soft: var(--osdi-violet-soft);
+  --color-violet-ink: var(--osdi-violet-ink);
+  --color-coral: var(--osdi-coral);
+  --color-coral-soft: var(--osdi-coral-soft);
+  --color-coral-ink: var(--osdi-coral-ink);
+  --color-signal: var(--osdi-signal);
+  --color-signal-soft: var(--osdi-signal-soft);
+  --color-signal-ink: var(--osdi-signal-ink);
+  --color-lilac: var(--osdi-lilac);
+  --color-danger: var(--osdi-danger);
+  --color-danger-soft: var(--osdi-danger-soft);
+  --color-amber: var(--osdi-amber);
+  --color-amber-soft: var(--osdi-amber-soft);
+  --shadow-brutal: 4px 4px 0 var(--osdi-shadow);
+  --shadow-brutal-sm: 2px 2px 0 var(--osdi-shadow);
+}
+
+:root {
+  color-scheme: light;
+
+  /* XaC Labs × AAIF × Neo-Brutalism v1 tokens (light default) */
+  --osdi-canvas: #ffffff;
+  --osdi-surface: #ffffff;
+  --osdi-surface-2: #f6f5f1;
+  --osdi-ink: #000000;
+  --osdi-muted: #525252;
+  --osdi-line: #000000;
+  --osdi-line-soft: #dedad1;
+  --osdi-violet: #8b5cf6;
+  --osdi-violet-soft: #f1ecff;
+  --osdi-violet-ink: #6d28d9;
+  --osdi-coral: #ff702d;
+  --osdi-coral-soft: #fff1ea;
+  --osdi-coral-ink: #c2410c;
+  --osdi-signal: #22c55e;
+  --osdi-signal-soft: #eafbf0;
+  --osdi-signal-ink: #15803d;
+  --osdi-lilac: #b6b0d0;
+  --osdi-danger: #dc2626;
+  --osdi-danger-soft: #fef1f1;
+  --osdi-amber: #c2410c;
+  --osdi-amber-soft: #fff4ea;
+  --osdi-cell-border: #dedad1;
+  --osdi-shadow: #000000;
+  --osdi-bg: #ffffff;
+  --osdi-grid: rgba(0, 0, 0, 0.045);
+  --osdi-skeleton-a: #eeece6;
+  --osdi-skeleton-b: #f8f7f4;
+
+  /* Harmonize existing Tailwind palette utilities with the v1 palette. */
+  --color-slate-50: #000000;
+  --color-slate-100: #0a0a0a;
+  --color-slate-200: #171716;
+  --color-slate-300: #2d2c29;
+  --color-slate-400: #4b4945;
+  --color-slate-500: #6b6862;
+  --color-slate-600: #8f8b83;
+  --color-slate-700: #cbc6bc;
+  --color-slate-800: #e3dfd6;
+  --color-slate-900: #f6f5f1;
+  --color-slate-950: #ffffff;
+
+  --color-sky-200: #5b21b6;
+  --color-sky-300: #6d28d9;
+  --color-sky-400: #8b5cf6;
+  --color-sky-500: #8b5cf6;
+  --color-sky-600: #7c3aed;
+
+  --color-violet-200: #5b21b6;
+  --color-violet-300: #6d28d9;
+  --color-violet-400: #8b5cf6;
+  --color-violet-500: #8b5cf6;
+  --color-violet-600: #7c3aed;
+
+  --color-emerald-100: #14532d;
+  --color-emerald-200: #166534;
+  --color-emerald-300: #15803d;
+  --color-emerald-400: #22c55e;
+  --color-emerald-500: #22c55e;
+  --color-emerald-600: #16a34a;
+  --color-emerald-950: #effdf4;
+
+  --color-amber-100: #7c2d12;
+  --color-amber-200: #9a3412;
+  --color-amber-300: #c2410c;
+  --color-amber-400: #ff702d;
+  --color-amber-500: #ff702d;
+  --color-amber-600: #ea580c;
+  --color-amber-950: #fff5ed;
+
+  --color-rose-100: #7f1d1d;
+  --color-rose-200: #991b1b;
+  --color-rose-300: #b91c1c;
+  --color-rose-400: #dc2626;
+  --color-rose-500: #dc2626;
+  --color-rose-600: #b91c1c;
+  --color-rose-900: #f3bcbc;
+  --color-rose-950: #fff1f1;
+
+  --color-indigo-300: #6d28d9;
+  --color-indigo-400: #8b5cf6;
+  --color-indigo-500: #8b5cf6;
+
+  --color-cyan-200: #155e75;
+  --color-cyan-300: #0e7490;
+  --color-cyan-500: #0891b2;
+
+  --color-zinc-400: #6b6862;
+  --color-zinc-600: #a39e94;
+  --color-zinc-700: #e3dfd6;
+  --color-zinc-800: #f6f5f1;
+}
+
+html.dark {
+  color-scheme: dark;
+
+  --osdi-canvas: #0d0d0d;
+  --osdi-surface: #161616;
+  --osdi-surface-2: #1d1d1d;
+  --osdi-ink: #fafafa;
+  --osdi-muted: #a3a3a3;
+  --osdi-line: #fafafa;
+  --osdi-line-soft: #2e2e2e;
+  --osdi-violet: #a78bfa;
+  --osdi-violet-soft: rgba(167, 139, 250, 0.16);
+  --osdi-violet-ink: #c4b5fd;
+  --osdi-coral: #ff702d;
+  --osdi-coral-soft: rgba(255, 112, 45, 0.16);
+  --osdi-coral-ink: #fb923c;
+  --osdi-signal: #22c55e;
+  --osdi-signal-soft: rgba(34, 197, 94, 0.14);
+  --osdi-signal-ink: #4ade80;
+  --osdi-lilac: #b6b0d0;
+  --osdi-danger: #f87171;
+  --osdi-danger-soft: rgba(248, 113, 113, 0.12);
+  --osdi-amber: #fdba74;
+  --osdi-amber-soft: rgba(251, 146, 60, 0.14);
+  --osdi-cell-border: #454545;
+  --osdi-shadow: #8b5cf6;
+  --osdi-bg: #0d0d0d;
+  --osdi-grid: rgba(250, 250, 250, 0.055);
+  --osdi-skeleton-a: #1d1d1d;
+  --osdi-skeleton-b: #2a2a2a;
+
+  --color-slate-50: #fafafa;
+  --color-slate-100: #f4f4f4;
+  --color-slate-200: #e5e5e5;
+  --color-slate-300: #d4d4d4;
+  --color-slate-400: #a3a3a3;
+  --color-slate-500: #8a8a8a;
+  --color-slate-600: #6b6b6b;
+  --color-slate-700: #4a4a4a;
+  --color-slate-800: #2e2e2e;
+  --color-slate-900: #1a1a1a;
+  --color-slate-950: #111111;
+
+  --color-sky-200: #ddd6fe;
+  --color-sky-300: #c4b5fd;
+  --color-sky-400: #a78bfa;
+  --color-sky-500: #a78bfa;
+  --color-sky-600: #8b5cf6;
+
+  --color-violet-200: #ddd6fe;
+  --color-violet-300: #c4b5fd;
+  --color-violet-400: #a78bfa;
+  --color-violet-500: #a78bfa;
+  --color-violet-600: #8b5cf6;
+
+  --color-emerald-100: #dcfce7;
+  --color-emerald-200: #bbf7d0;
+  --color-emerald-300: #86efac;
+  --color-emerald-400: #4ade80;
+  --color-emerald-500: #22c55e;
+  --color-emerald-600: #22c55e;
+  --color-emerald-950: rgba(34, 197, 94, 0.08);
+
+  --color-amber-100: #ffedd5;
+  --color-amber-200: #fed7aa;
+  --color-amber-300: #fdba74;
+  --color-amber-400: #ff702d;
+  --color-amber-500: #ff702d;
+  --color-amber-600: #fb923c;
+  --color-amber-950: rgba(255, 112, 45, 0.08);
+
+  --color-rose-100: #fee2e2;
+  --color-rose-200: #fecaca;
+  --color-rose-300: #fca5a5;
+  --color-rose-400: #f87171;
+  --color-rose-500: #ef4444;
+  --color-rose-600: #f87171;
+  --color-rose-900: #7f1d1d;
+  --color-rose-950: rgba(248, 113, 113, 0.08);
+
+  --color-indigo-300: #c4b5fd;
+  --color-indigo-400: #a78bfa;
+  --color-indigo-500: #a78bfa;
+
+  --color-cyan-200: #a5f3fc;
+  --color-cyan-300: #67e8f9;
+  --color-cyan-500: #22d3ee;
+
+  --color-zinc-400: #a3a3a3;
+  --color-zinc-600: #6b6b6b;
+  --color-zinc-700: #2e2e2e;
+  --color-zinc-800: #1a1a1a;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background-color: var(--osdi-bg);
+  color: var(--osdi-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--osdi-violet) 30%, transparent);
+  color: var(--osdi-ink);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--osdi-line-soft) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--osdi-line-soft);
+  border-radius: 9999px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* Clean v1 editorial grid backdrop */
+.osdi-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -10;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      900px 480px at 8% -10%,
+      color-mix(in srgb, var(--osdi-violet) 12%, transparent),
+      transparent 60%
+    ),
+    radial-gradient(
+      760px 440px at 92% 0%,
+      color-mix(in srgb, var(--osdi-coral) 10%, transparent),
+      transparent 60%
+    ),
+    var(--osdi-bg);
+}
+
+.osdi-backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(to right, var(--osdi-grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--osdi-grid) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: radial-gradient(circle at 50% 0%, black 0%, transparent 72%);
+}
+
+@keyframes osdi-fade-up {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes osdi-pulse-ring {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--osdi-signal) 55%, transparent);
+  }
+  70% {
+    box-shadow: 0 0 0 7px transparent;
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+@keyframes osdi-shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.osdi-enter {
+  animation: osdi-fade-up 0.35s ease-out backwards;
+}
+
+.osdi-live-dot {
+  animation: osdi-pulse-ring 2.2s infinite;
+}
+
+.osdi-skeleton {
+  background: linear-gradient(
+    90deg,
+    var(--osdi-skeleton-a) 25%,
+    var(--osdi-skeleton-b) 37%,
+    var(--osdi-skeleton-a) 63%
+  );
+  background-size: 200% 100%;
+  animation: osdi-shimmer 1.4s ease-in-out infinite;
+}
+
+.osdi-scroll-thin {
+  scrollbar-width: thin;
+}
+
+.osdi-prose-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+details > summary {
+  list-style: none;
+}
+
+details > summary::-webkit-details-marker {
+  display: none;
+}

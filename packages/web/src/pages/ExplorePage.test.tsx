@@ -1,0 +1,234 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { contextFor, metaFixture, threadsFixture } from '../test/fixtures';
+import { fetchUrls, installFetchMock, jsonResponse, renderApp } from '../test/utils';
+
+function exploreHandler(url: URL) {
+  switch (url.pathname) {
+    case '/api/v1/meta':
+      return metaFixture;
+    case '/api/v1/threads':
+      return threadsFixture;
+    case '/api/v1/context': {
+      const uri = url.searchParams.get('uri') ?? '';
+      const context = contextFor(uri);
+      return context ?? jsonResponse({ error: 'thread_not_found' }, 404);
+    }
+    default:
+      return undefined;
+  }
+}
+
+describe('Explore page', () => {
+  it('lists threads and applies full-text, kind, label, author, and org filters', async () => {
+    const fetchMock = installFetchMock({ handler: exploreHandler });
+    renderApp('/explore');
+
+    expect(await screen.findByRole('heading', { name: 'Explore Discussions' })).toBeInTheDocument();
+    expect(await screen.findByText('Unanswered community post')).toBeInTheDocument();
+    expect(screen.getByText('Unlabeled issue')).toBeInTheDocument();
+    expect(screen.getByText('Pending review PR')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Kind'), { target: { value: 'issue' } });
+    await waitFor(() => {
+      expect(
+        fetchUrls(fetchMock).some(
+          (url) => url.startsWith('/api/v1/threads') && url.includes('kind=issue'),
+        ),
+      ).toBe(true);
+    });
+
+    fireEvent.change(screen.getByLabelText('State'), { target: { value: 'open' } });
+    fireEvent.change(screen.getByLabelText('Label'), { target: { value: 'bug' } });
+    fireEvent.change(screen.getByLabelText('Author'), { target: { value: 'alice' } });
+    fireEvent.change(screen.getByLabelText('Full-text search query'), {
+      target: { value: 'queue' },
+    });
+
+    await waitFor(
+      () => {
+        const urls = fetchUrls(fetchMock);
+        expect(
+          urls.some((url) => url.includes('/api/v1/threads') && url.includes('state=open')),
+        ).toBe(true);
+        expect(
+          urls.some((url) => url.includes('/api/v1/threads') && url.includes('label=bug')),
+        ).toBe(true);
+        expect(
+          urls.some((url) => url.includes('/api/v1/threads') && url.includes('author=alice')),
+        ).toBe(true);
+        expect(urls.some((url) => url.includes('/api/v1/threads') && url.includes('q=queue'))).toBe(
+          true,
+        );
+      },
+      { timeout: 2000 },
+    );
+
+    fireEvent.change(screen.getByLabelText('Org'), { target: { value: 'acme-core' } });
+    await waitFor(() => {
+      expect(
+        fetchUrls(fetchMock).some(
+          (url) => url.startsWith('/api/v1/threads') && url.includes('org=acme-core'),
+        ),
+      ).toBe(true);
+    });
+  });
+
+  it('opens the context drawer with body, comments, owning SIG, and causal thread_links breadcrumbs', async () => {
+    const fetchMock = installFetchMock({ handler: exploreHandler });
+    renderApp('/explore?uri=discord%3A1000');
+
+    expect(await screen.findByText('Thread Context')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Need help setting up the engine on Linux.'),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText('sig-dx').length).toBeGreaterThan(0);
+    expect((await screen.findAllByText('Developer experience and docs')).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText('mentions')).length).toBeGreaterThan(0);
+
+    const dialog = screen.getByRole('dialog', { name: 'Thread context' });
+    const flowTarget = within(dialog).getByRole('button', { name: /Unlabeled issue/i });
+    fireEvent.click(flowTarget);
+
+    expect(await screen.findByText('Context comment with reproduction steps.')).toBeInTheDocument();
+    expect(
+      await screen.findByRole('navigation', { name: 'Linked discussions trail' }),
+    ).toBeInTheDocument();
+    await waitFor(() => {
+      const decoded = fetchUrls(fetchMock).map((url) => decodeURIComponent(url));
+      expect(
+        decoded.some(
+          (url) => url.startsWith('/api/v1/context') && url.includes('uri=gh:acme-core/engine#1'),
+        ),
+      ).toBe(true);
+    });
+    expect(screen.getAllByText('cross_ref').length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close thread context' }));
+    expect(screen.queryByRole('dialog', { name: 'Thread context' })).not.toBeInTheDocument();
+  });
+
+  it('portals the thread drawer to document.body above any transformed ancestor', async () => {
+    installFetchMock({ handler: exploreHandler });
+    const view = renderApp('/explore?uri=discord%3A1000');
+
+    const dialog = await screen.findByRole('dialog', { name: 'Thread context' });
+    expect(dialog.parentElement).toBe(document.body);
+    expect(view.container.contains(dialog)).toBe(false);
+  });
+
+  it('syncs filters both ways with the URL query string', async () => {
+    const fetchMock = installFetchMock({ handler: exploreHandler });
+    const view = renderApp('/explore?q=queue&kind=pr&state=open&label=bug&author=alice');
+
+    expect(await screen.findByRole('heading', { name: 'Explore Discussions' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Full-text search query')).toHaveValue('queue');
+    expect(screen.getByLabelText('Kind')).toHaveValue('pr');
+    expect(screen.getByLabelText('State')).toHaveValue('open');
+    expect(screen.getByLabelText('Label')).toHaveValue('bug');
+    expect(screen.getByLabelText('Author')).toHaveValue('alice');
+
+    await waitFor(
+      () => {
+        expect(
+          fetchUrls(fetchMock).some(
+            (url) =>
+              url.startsWith('/api/v1/threads') &&
+              url.includes('q=queue') &&
+              url.includes('kind=pr') &&
+              url.includes('state=open') &&
+              url.includes('label=bug') &&
+              url.includes('author=alice'),
+          ),
+        ).toBe(true);
+      },
+      { timeout: 2000 },
+    );
+
+    fireEvent.change(screen.getByLabelText('Kind'), { target: { value: 'issue' } });
+    fireEvent.change(screen.getByLabelText('Full-text search query'), {
+      target: { value: 'crash' },
+    });
+    await waitFor(() => {
+      const search = screen.getByTestId('location-search').textContent ?? '';
+      expect(search).toContain('q=crash');
+      expect(search).toContain('kind=issue');
+      expect(search).toContain('state=open');
+      expect(search).toContain('label=bug');
+      expect(search).toContain('author=alice');
+    });
+
+    view.unmount();
+    renderApp('/explore?q=crash&kind=pr');
+    expect(await screen.findByRole('heading', { name: 'Explore Discussions' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Full-text search query')).toHaveValue('crash');
+    expect(screen.getByLabelText('Kind')).toHaveValue('pr');
+  });
+
+  it('paginates results and resets to the first page when filters change', async () => {
+    const fetchMock = installFetchMock({
+      handler: (url) => {
+        if (url.pathname === '/api/v1/meta') return metaFixture;
+        if (url.pathname === '/api/v1/threads') return { ...threadsFixture, total: 45 };
+        return undefined;
+      },
+    });
+    renderApp('/explore');
+
+    expect(await screen.findByText('Unanswered community post')).toBeInTheDocument();
+    const nextButton = screen.getByRole('button', { name: /Next/i });
+    expect(nextButton).toBeEnabled();
+    fireEvent.click(nextButton);
+
+    await waitFor(() => {
+      expect(
+        fetchUrls(fetchMock).some(
+          (url) => url.startsWith('/api/v1/threads') && url.includes('offset=20'),
+        ),
+      ).toBe(true);
+    });
+    expect(await screen.findByText(/Page 2/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Previous/i }));
+    await waitFor(() => {
+      const lastThreadsUrl = fetchUrls(fetchMock)
+        .filter((url) => url.startsWith('/api/v1/threads'))
+        .at(-1);
+      expect(lastThreadsUrl).toContain('offset=0');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Next/i }));
+    await waitFor(() => {
+      expect(
+        fetchUrls(fetchMock).some(
+          (url) => url.startsWith('/api/v1/threads') && url.includes('offset=20'),
+        ),
+      ).toBe(true);
+    });
+
+    fireEvent.change(screen.getByLabelText('Kind'), { target: { value: 'issue' } });
+    await waitFor(() => {
+      const lastThreadsUrl = fetchUrls(fetchMock)
+        .filter((url) => url.startsWith('/api/v1/threads'))
+        .at(-1);
+      expect(lastThreadsUrl).toContain('kind=issue');
+      expect(lastThreadsUrl).toContain('offset=0');
+    });
+  });
+
+  it('opens a thread from the list and closes the drawer with Escape', async () => {
+    const fetchMock = installFetchMock({ handler: exploreHandler });
+    renderApp('/explore');
+
+    const title = await screen.findByText('Unanswered community post');
+    fireEvent.click(title);
+    expect(await screen.findByText('Thread Context')).toBeInTheDocument();
+    await screen.findByText('Need help setting up the engine on Linux.');
+    expect(fetchUrls(fetchMock).some((url) => url.startsWith('/api/v1/context'))).toBe(true);
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Thread context' })).not.toBeInTheDocument();
+    });
+  });
+});

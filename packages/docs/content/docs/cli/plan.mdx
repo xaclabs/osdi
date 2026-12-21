@@ -1,0 +1,18 @@
+---
+title: "osdi plan"
+description: "Read-only live diff between OSDI YAML and GitHub (never modifies GitHub)"
+---
+
+## Usage
+
+```bash
+osdi plan [flags]
+```
+
+## Flags
+
+| Flag | Shorthand | Default | Description |
+| --- | --- | --- | --- |
+| `--detailed-exitcode` |  | `false` | Exit 2 when drift/changes are detected (0 = no changes, 1 = error) |
+| `--dir` |  | `.` | Path to the &lt;org&gt;/.osdi directory |
+| `--token` |  | `""` | GitHub token override (default: GH_TOKEN/GITHUB_TOKEN, then gh auth token) |

@@ -1,0 +1,29 @@
+node_modules/
+dist/
+/dist/
+.wrangler/
+.dev.vars
+.env
+.env.*
+*.log
+.DS_Store
+
+# Generated dependency lockfile (workspace builds are reproducible from manifests)
+pnpm-lock.yaml
+
+# Test / tooling output
+coverage/
+.vitest/
+packages/server/.tmp/
+packages/docs/.astro/
+packages/docs/out/
+packages/docs/AGENTS.md
+cli/bin/
+.mise.local.toml
+
+# Terraform state & secrets
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example

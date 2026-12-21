@@ -1,0 +1,180 @@
+---
+import InteractiveTerminal from '../../components/InteractiveTerminal';
+import { getContent, isLang, LANGS } from '../../i18n/content';
+import SiteLayout from '../../layouts/SiteLayout.astro';
+
+export function getStaticPaths() {
+  return LANGS.map((lang) => ({ params: { lang } }));
+}
+
+const rawLang = Astro.params.lang;
+const lang = isLang(rawLang) ? rawLang : 'en';
+const t = getContent(lang);
+const home = t.home;
+
+const accentTile: Record<string, string> = {
+  violet: 'var(--violet)',
+  coral: 'var(--coral)',
+  green: 'var(--green)',
+  lilac: 'var(--lilac)',
+};
+---
+
+<SiteLayout title={home.metaTitle} description={home.metaDescription} lang={lang}>
+  <section class="relative overflow-hidden border-b-2 border-line">
+    <div class="neo-dots pointer-events-none absolute inset-0" aria-hidden="true"></div>
+    <div class="neo-container relative grid gap-10 py-12 md:py-16 lg:grid-cols-[1.02fr_0.98fr] lg:items-center lg:gap-12">
+      <div>
+        <p class="inline-flex items-center gap-2">
+          <span class="neo-chip">
+            <span class="inline-block h-2 w-2 rounded-full bg-[var(--green)]" aria-hidden="true"></span>
+            {home.kicker}
+          </span>
+        </p>
+        <h1 class="mt-5 text-[clamp(2.35rem,5.2vw,4.1rem)] font-bold leading-[1.03] tracking-[-0.045em]">
+          {home.title}
+          <span class="mt-2 inline bg-[var(--violet)] px-1.5 text-[#0d0d0d] [box-decoration-break:clone]">
+            {home.titleAccent}
+          </span>
+        </h1>
+        <p class="mt-6 max-w-xl text-base leading-relaxed text-ink-muted sm:text-lg">
+          {home.subtitle}
+        </p>
+        <div class="mt-7 flex flex-wrap gap-3">
+          <a href={`/${lang}/deploy`} class="neo-btn neo-btn-primary !px-5 !py-3 text-base">
+            {home.primaryCta}
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M5 12h14M13 6l6 6-6 6" />
+            </svg>
+          </a>
+          <a href="https://open.xaclabs.dev" target="_blank" rel="noreferrer" class="neo-btn !px-5 !py-3 text-base">
+            {home.secondaryCta}
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M7 17 17 7M9 7h8v8" />
+            </svg>
+          </a>
+        </div>
+        <div class="mt-7 flex flex-wrap gap-2">
+          {home.heroChips.map((chip) => <span class="neo-chip">{chip}</span>)}
+        </div>
+      </div>
+
+      <div class="min-w-0">
+        <InteractiveTerminal client:load lang={lang} />
+      </div>
+    </div>
+  </section>
+
+  <section class="neo-container py-16">
+    <div class="max-w-3xl">
+      <p class="neo-label">{home.outcomesKicker}</p>
+      <h2 class="mt-2 text-3xl font-bold leading-tight sm:text-4xl">{home.outcomesTitle}</h2>
+    </div>
+    <div class="mt-8 grid gap-6 md:grid-cols-3">
+      {
+        home.outcomes.map((item) => (
+          <article class="neo-card flex flex-col p-6">
+            <div
+              class="mb-5 inline-flex h-11 w-11 items-center justify-center rounded-[4px] border-2 border-line text-[#0d0d0d] shadow-[2px_2px_0_var(--shadow)]"
+              style={`background: ${accentTile[item.accent]}`}
+            >
+              {item.icon === 'git' && (
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="6" cy="5" r="2.2" />
+                  <circle cx="6" cy="19" r="2.2" />
+                  <circle cx="18" cy="9" r="2.2" />
+                  <path d="M6 7.2v9.6M18 11.2c0 3.2-4 3.4-8 3.4" />
+                </svg>
+              )}
+              {item.icon === 'search' && (
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="11" cy="11" r="6.5" />
+                  <path d="m16 16 4.5 4.5" />
+                </svg>
+              )}
+              {item.icon === 'badge' && (
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="4" y="4" width="16" height="16" rx="2" />
+                  <circle cx="12" cy="10" r="2.4" />
+                  <path d="M7.5 17.5c.8-2 2.4-3 4.5-3s3.7 1 4.5 3" />
+                </svg>
+              )}
+            </div>
+            <h3 class="text-xl font-bold leading-snug">{item.title}</h3>
+            <p class="mt-2.5 text-sm leading-relaxed text-ink-muted">{item.body}</p>
+          </article>
+        ))
+      }
+    </div>
+  </section>
+
+  <section class="border-y-2 border-line bg-surface-muted">
+    <div class="neo-container py-14">
+      <div class="max-w-3xl">
+        <p class="neo-label">{home.trustKicker}</p>
+        <h2 class="mt-2 text-3xl font-bold leading-tight sm:text-4xl">{home.trustTitle}</h2>
+      </div>
+      <div class="mt-8 grid overflow-hidden rounded-[4px] border-2 border-line bg-surface shadow-[4px_4px_0_var(--shadow)] md:grid-cols-3">
+        {
+          home.trust.map((item, index) => (
+            <article
+              class:list={[
+                'p-6',
+                index < home.trust.length - 1 ? 'border-b-2 border-line md:border-b-0 md:border-r-2' : '',
+              ]}
+            >
+              <div class="flex items-center gap-2">
+                <span class="inline-flex h-6 w-6 items-center justify-center rounded-[3px] border-2 border-line bg-[var(--green)] font-mono text-xs font-bold text-[#0d0d0d]" aria-hidden="true">
+                  ✓
+                </span>
+                <span class="font-mono text-[0.68rem] font-bold uppercase tracking-[0.1em] text-ink-muted">0{index + 1}</span>
+              </div>
+              <h3 class="mt-3 text-lg font-bold leading-snug">{item.title}</h3>
+              <p class="mt-2 text-sm leading-relaxed text-ink-muted">{item.body}</p>
+            </article>
+          ))
+        }
+      </div>
+    </div>
+  </section>
+
+  <section class="neo-container py-16">
+    <div class="neo-card overflow-hidden" style={{ boxShadow: '6px 6px 0 var(--shadow)' }}>
+      <div class="grid gap-0 lg:grid-cols-[0.9fr_1.1fr]">
+        <div class="border-b-2 border-line p-6 sm:p-8 lg:border-b-0 lg:border-r-2">
+          <p class="neo-label">{home.dogfoodKicker}</p>
+          <h2 class="mt-2 text-3xl font-bold leading-tight">{home.dogfoodTitle}</h2>
+          <p class="mt-4 text-sm leading-relaxed text-ink-muted">{home.dogfoodBody}</p>
+          <div class="mt-6 flex flex-wrap gap-3">
+            <a href={`/${lang}/deploy`} class="neo-btn neo-btn-primary">{home.dogfoodPrimary}</a>
+            <a href={`/${lang}/reference/`} class="neo-btn">{home.dogfoodSecondary}</a>
+          </div>
+        </div>
+        <div class="grid gap-4 bg-[var(--surface-muted)] p-6 sm:grid-cols-2 sm:p-8">
+          {
+            home.dogfoodCards.map((card) => (
+              <a
+                href={card.href}
+                target="_blank"
+                rel="noreferrer"
+                class="neo-card-flat group flex flex-col p-4 transition-transform hover:-translate-y-0.5"
+              >
+                <span class="neo-chip self-start bg-[var(--lilac)] !text-[#0d0d0d]">{card.badge}</span>
+                <span class="mt-3 break-all font-mono text-sm font-bold text-ink group-hover:text-[var(--violet)]">
+                  {card.title}
+                </span>
+                <span class="mt-2 flex-1 text-xs leading-relaxed text-ink-muted">{card.body}</span>
+                <span class="mt-4 inline-flex items-center gap-1 text-xs font-bold text-ink">
+                  {card.cta}
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M7 17 17 7M9 7h8v8" />
+                  </svg>
+                </span>
+              </a>
+            ))
+          }
+        </div>
+      </div>
+    </div>
+  </section>
+</SiteLayout>

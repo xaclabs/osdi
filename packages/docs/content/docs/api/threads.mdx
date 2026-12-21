@@ -1,0 +1,136 @@
+---
+title: "GET /api/v1/threads"
+description: "Unified thread list and full-text search (FTS5 trigram + short-query LIKE fallback)"
+_openapi:
+  method: "GET"
+  path: "/api/v1/threads"
+  slug: "threads"
+---
+
+## Parameters
+
+| Name | In | Type | Required | Description |
+| --- | --- | --- | --- | --- |
+| `q` | query | string | no | Full-text search query across thread titles, bodies, and comments |
+| `org` | query | string | no | Filter by GitHub organization slug (case-insensitive) |
+| `repo` | query | string | no | Filter by repository full name (org/repo) or short name within the org |
+| `kind` | query | string | no | Comma-separated thread kinds to include (issue, pr, discussion, discord_post) |
+| `source` | query | string | no | Alias for kind, accepting legacy source names such as discord |
+| `state` | query | string | no | Filter by thread state (open, closed, merged) |
+| `label` | query | string | no | Filter by an exact GitHub label name |
+| `author` | query | string | no | Filter by author handle or GitHub login |
+| `since` | query | string | no | Only include threads updated at or after this ISO-8601 date or epoch-ms timestamp |
+| `limit` | query | string | no | Maximum number of threads to return (1-100, default 20) |
+| `offset` | query | string | no | Number of matching threads to skip for pagination (default 0) |
+
+## Responses
+
+### `200` — Threads
+
+Schema: `ThreadsResponse`
+
+Example response:
+
+```json
+{
+  "threads": [
+    {
+      "uri": "string",
+      "kind": "string",
+      "github_org": "string",
+      "repo_full_name": "string",
+      "channel_id": "string",
+      "external_id": "string",
+      "number": 0,
+      "title": "string",
+      "body": "string",
+      "state": "string",
+      "author_handle": "string",
+      "author_github_login": "string",
+      "is_bot": true,
+      "labels": [
+        "string"
+      ],
+      "comment_count": 0,
+      "url": "string",
+      "meta": {},
+      "created_at": 0,
+      "updated_at": 0,
+      "closed_at": 0
+    }
+  ],
+  "total": 0,
+  "query": {
+    "q": "string",
+    "org": "string",
+    "repo": "string",
+    "kind": [
+      "string"
+    ],
+    "state": "string",
+    "label": "string",
+    "author": "string",
+    "since": 0
+  },
+  "limit": 0,
+  "offset": 0
+}
+```
+
+Response fields:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `threads` | array of `Thread` | yes | Matching threads ordered by most recently updated |
+| `threads[].uri` | string | yes | Canonical OSDI thread URI, for example gh:org/repo#123 or discord:1000 |
+| `threads[].kind` | string | yes | Thread kind: issue, pr, discussion, or discord_post |
+| `threads[].github_org` | string | yes | GitHub organization slug that owns the thread |
+| `threads[].repo_full_name` | string \| null | yes | Repository full name (org/repo), or null for non-repo threads |
+| `threads[].channel_id` | string \| null | yes | Source channel identifier for chat threads, if applicable |
+| `threads[].external_id` | string | yes | Identifier of the thread in its source system |
+| `threads[].number` | integer \| null | yes | Issue or pull request number, if applicable |
+| `threads[].title` | string | yes | Thread title |
+| `threads[].body` | string | yes | Thread body text |
+| `threads[].state` | string | yes | Thread state such as open, closed, or merged |
+| `threads[].author_handle` | string | yes | Display handle of the thread author |
+| `threads[].author_github_login` | string \| null | yes | GitHub login of the author, if linked |
+| `threads[].is_bot` | boolean | yes | Whether the author is a bot account |
+| `threads[].labels` | array of string | yes | GitHub label names applied to the thread |
+| `threads[].comment_count` | integer | yes | Number of comments on the thread |
+| `threads[].url` | string | yes | Canonical web URL for the thread |
+| `threads[].meta` | object \| null | yes | Source-specific metadata, if any |
+| `threads[].created_at` | integer | yes | Creation timestamp in epoch milliseconds |
+| `threads[].updated_at` | integer | yes | Last update timestamp in epoch milliseconds |
+| `threads[].closed_at` | integer \| null | yes | Closed timestamp in epoch milliseconds, if closed |
+| `total` | integer | yes | Total number of threads matching the filters |
+| `query` | object | yes | Query. |
+| `query.q` | string \| null | yes | Search query that was applied, or null |
+| `query.org` | string \| null | yes | Applied organization filter, or null |
+| `query.repo` | string \| null | yes | Applied repository filter, or null |
+| `query.kind` | array of string | yes | Applied thread kind filters, or null |
+| `query.state` | string \| null | yes | Applied state filter, or null |
+| `query.label` | string \| null | yes | Applied label filter, or null |
+| `query.author` | string \| null | yes | Applied author filter, or null |
+| `query.since` | integer \| null | yes | Applied lower bound timestamp in epoch milliseconds, or null |
+| `limit` | integer | yes | Maximum number of threads returned |
+| `offset` | integer | yes | Number of matching threads skipped |
+
+### `400` — Bad request
+
+Schema: `ErrorResponse`
+
+Response fields:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `ok` | boolean | no | Always false for error responses |
+| `error` | string | yes | Machine-readable error code |
+| `issues` | array of object | no | Validation issues for 400 responses |
+| `issues[].path` | string | yes | Request field path that failed validation |
+| `issues[].message` | string | yes | Human-readable validation failure message |
+
+## Example request
+
+```bash
+curl -sS -X GET "https://open.xaclabs.dev/api/v1/threads?q=scheduler&org=acme-core&since=14d&limit=10"
+```

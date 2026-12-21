@@ -1,0 +1,53 @@
+# yaml-language-server: $schema=https://osdi.xaclabs.dev/schemas/osdi-config.schema.json
+# Organizational groups and optional GitHub Team mappings.
+
+groups:
+  engineering:
+    kind: team # committee | sig | wg | team
+    description: Engineering leadership
+    leads:
+      - alice
+    members:
+      - bob
+      - carol
+
+    github_team:
+      slug: engineering
+      privacy: closed # closed | secret
+
+  sig-runtime:
+    kind: sig # committee | sig | wg | team
+    description: Core runtime and scheduler
+    leads:
+      - alice
+    members:
+      - bob
+      - carol
+
+    # Declaring github_team puts this group under GitHub Team plan/apply governance;
+    # omitting it leaves the group as organizational metadata only.
+    github_team:
+      slug: sig-runtime
+      privacy: closed # closed | secret
+      parent_team: engineering # Optional parent team slug
+
+  sig-dx:
+    kind: sig # committee | sig | wg | team
+    description: Developer experience and community support
+    leads:
+      - carol
+    members:
+      - bob
+
+    # No github_team: metadata-only group used for ownership and source attribution.
+
+  steering-committee:
+    kind: committee # committee | sig | wg | team
+    description: Cross-project technical steering
+    leads:
+      - alice
+    members:
+      - bob
+      - carol
+
+    # No github_team: committees are governance metadata, not mapped to a GitHub Team.

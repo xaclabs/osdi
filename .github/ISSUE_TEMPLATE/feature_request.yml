@@ -1,0 +1,60 @@
+name: Feature Request
+description: Propose an improvement or new capability for OSDI.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for suggesting an improvement. Please describe the problem and use
+        case clearly before proposing a solution.
+  - type: textarea
+    id: problem_statement
+    attributes:
+      label: Problem statement
+      description: What problem or limitation are you facing?
+      placeholder: "Currently, when I ... I cannot ..."
+    validations:
+      required: true
+  - type: textarea
+    id: proposed_solution
+    attributes:
+      label: Proposed solution
+      description: Describe the behavior or API you would like to see.
+    validations:
+      required: true
+  - type: dropdown
+    id: component
+    attributes:
+      label: Affected component
+      description: Which part of OSDI would this affect?
+      options:
+        - Server
+        - Web UI
+        - Go CLI
+        - Docs Site
+        - Terraform Module
+        - GitHub Actions
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Any workarounds or alternative approaches you considered.
+    validations:
+      required: false
+  - type: textarea
+    id: additional_context
+    attributes:
+      label: Additional context
+      description: Links, mockups, or other relevant context.
+    validations:
+      required: false
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched existing issues and discussions for similar requests.
+          required: true

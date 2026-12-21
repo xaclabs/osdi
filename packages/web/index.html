@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#FFFFFF" />
+    <meta
+      name="description"
+      content="OSDI — Open-Source Developer Infrastructure. Org pulse, public governance facts, and cryptographically verifiable contributor proofs."
+    />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect x='2' y='2' width='36' height='36' rx='4' fill='%23fff' stroke='%230d0d0d' stroke-width='2.5'/%3E%3Crect x='9' y='9' width='10' height='10' fill='%238b5cf6' stroke='%230d0d0d' stroke-width='1.5'/%3E%3Crect x='21' y='9' width='10' height='10' fill='%23ff702d' stroke='%230d0d0d' stroke-width='1.5'/%3E%3Crect x='9' y='21' width='10' height='10' fill='%2322c55e' stroke='%230d0d0d' stroke-width='1.5'/%3E%3Crect x='21' y='21' width='10' height='10' fill='%230d0d0d' stroke='%230d0d0d' stroke-width='1.5'/%3E%3C/svg%3E"
+    />
+    <title>OSDI — Open-Source Developer Infrastructure</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Instrument+Sans:ital,wght@0,400..700;1,400..700&family=JetBrains+Mono:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      try {
+        if (window.localStorage.getItem('osdi-theme') === 'dark') {
+          document.documentElement.classList.add('dark');
+        }
+      } catch (error) {
+        // Ignore unavailable storage.
+      }
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
