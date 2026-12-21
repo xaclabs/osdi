@@ -45,4 +45,5 @@ jobs:
       - name: Run GoReleaser (CLI archives + Cloudflare Worker bundle + checksums)
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GORELEASER_CURRENT_TAG: ${{ inputs.version || github.ref_name }}
         run: goreleaser release --clean
