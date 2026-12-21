@@ -41,7 +41,7 @@ Editors using the YAML Language Server (VS Code with the Red Hat YAML extension,
 
 ## GitHub Actions Workflows
 
-The workflows call the reusable composite actions from `osdi-dev/osdi/actions/*` (replace with your OSDI repository/tag if you mirror or fork it):
+The workflows call the reusable composite actions from `xaclabs/osdi/actions/*` (replace with your OSDI repository/tag if you mirror or fork it):
 
 - **`osdi-plan.yml`** runs on `pull_request` affecting `*.yaml` / `*.yml` files:
   - The `validate` job runs only for fork PRs (`github.event.pull_request.head.repo.full_name != github.repository`) and runs `osdi validate` with **no secrets**, making it safe for fork PRs.

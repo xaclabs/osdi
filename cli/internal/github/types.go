@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	osdiconfig "github.com/osdi-dev/osdi/cli/internal/config"
+	osdiconfig "github.com/xaclabs/osdi/cli/internal/config"
 )
 
 // ManagedTargets tells the live-state reader which resources are declared in

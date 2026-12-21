@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	osdiconfig "github.com/osdi-dev/osdi/cli/internal/config"
+	osdiconfig "github.com/xaclabs/osdi/cli/internal/config"
 )
 
 const DefaultBaseURL = "https://api.github.com"

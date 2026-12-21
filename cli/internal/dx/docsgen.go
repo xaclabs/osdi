@@ -16,7 +16,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
-	osdicmd "github.com/osdi-dev/osdi/cli/internal/cmd"
+	osdicmd "github.com/xaclabs/osdi/cli/internal/cmd"
 )
 
 // DocsGenOptions controls RunDocsGen.

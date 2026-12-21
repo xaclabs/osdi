@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/osdi-dev/osdi/cli/internal/client"
-	"github.com/osdi-dev/osdi/cli/internal/output"
+	"github.com/xaclabs/osdi/cli/internal/client"
+	"github.com/xaclabs/osdi/cli/internal/output"
 )
 
 func derefString(p *string) string {

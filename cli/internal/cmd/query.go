@@ -9,7 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/osdi-dev/osdi/cli/internal/client"
+	"github.com/xaclabs/osdi/cli/internal/client"
 )
 
 func newPublicClient(endpoint string) (*client.Client, error) {

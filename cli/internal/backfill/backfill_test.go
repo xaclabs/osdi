@@ -13,7 +13,7 @@ import (
 	"sync"
 	"testing"
 
-	osdiconfig "github.com/osdi-dev/osdi/cli/internal/config"
+	osdiconfig "github.com/xaclabs/osdi/cli/internal/config"
 )
 
 func TestBuildBatchesThreadAndCommentLimits(t *testing.T) {

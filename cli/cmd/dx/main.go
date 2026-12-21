@@ -7,7 +7,7 @@ import (
 	"github.com/charmbracelet/fang"
 	"github.com/spf13/cobra"
 
-	"github.com/osdi-dev/osdi/cli/internal/dx"
+	"github.com/xaclabs/osdi/cli/internal/dx"
 )
 
 var (

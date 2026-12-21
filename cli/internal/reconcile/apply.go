@@ -10,8 +10,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/osdi-dev/osdi/cli/internal/github"
-	"github.com/osdi-dev/osdi/cli/internal/output"
+	"github.com/xaclabs/osdi/cli/internal/github"
+	"github.com/xaclabs/osdi/cli/internal/output"
 )
 
 // Applier is the mutating GitHub API surface used by apply.

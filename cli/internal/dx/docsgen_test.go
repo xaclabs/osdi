@@ -11,7 +11,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	osdicmd "github.com/osdi-dev/osdi/cli/internal/cmd"
+	osdicmd "github.com/xaclabs/osdi/cli/internal/cmd"
 )
 
 func TestRunDocsGenGeneratesPrunesAndChecks(t *testing.T) {

@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	osdiconfig "github.com/osdi-dev/osdi/cli/internal/config"
-	"github.com/osdi-dev/osdi/cli/internal/github"
+	osdiconfig "github.com/xaclabs/osdi/cli/internal/config"
+	"github.com/xaclabs/osdi/cli/internal/github"
 )
 
 func baseIR() *osdiconfig.IR {

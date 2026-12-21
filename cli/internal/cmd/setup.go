@@ -3,7 +3,7 @@ package cmd
 import (
 	"github.com/spf13/cobra"
 
-	"github.com/osdi-dev/osdi/cli/internal/ops"
+	"github.com/xaclabs/osdi/cli/internal/ops"
 )
 
 func newSetupCmd() *cobra.Command {

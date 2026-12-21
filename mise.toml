@@ -5,6 +5,7 @@ go = "1.27.5"
 terraform = "1.17.3"
 biome = "2.6.11"
 golangci-lint = "2.15.0"
+goreleaser = "2.20.3"
 git-lfs = "3.8.1"
 actionlint = "1.7.12"
 shellcheck = "0.12.0"
@@ -169,6 +170,14 @@ run = "terraform fmt -check -recursive terraform/"
 [tasks."release:bundle"]
 description = "Build self-contained Cloudflare Terraform release zip into dist/"
 run = "go -C cli run ./cmd/dx release-bundle"
+
+[tasks."release:check"]
+description = "Validate GoReleaser configuration"
+run = "goreleaser check"
+
+[tasks."release:snapshot"]
+description = "Build a local snapshot release (CLI archives + Cloudflare bundle + checksums) without publishing"
+run = "goreleaser release --snapshot --clean"
 
 [tasks."deploy:docs"]
 description = "Build and manually deploy static Astro + Fumadocs site via Wrangler (optional; Cloudflare Git Integration recommended)"

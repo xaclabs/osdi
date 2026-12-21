@@ -1,4 +1,4 @@
-module github.com/osdi-dev/osdi/cli
+module github.com/xaclabs/osdi/cli
 
 go 1.26.0
 

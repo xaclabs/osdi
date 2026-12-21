@@ -14,12 +14,12 @@ inputs:
     required: false
     default: ""
   repository:
-    description: "GitHub repository (owner/name) hosting OSDI CLI releases. Defaults to osdi-dev/osdi."
+    description: "GitHub repository (owner/name) hosting OSDI CLI releases. Defaults to xaclabs/osdi."
     required: false
     default: ""
   go_install_fallback:
     description: >-
-      Fall back to `go install github.com/osdi-dev/osdi/cli/cmd/osdi@<version>`
+      Fall back to `go install github.com/xaclabs/osdi/cli/cmd/osdi@<version>`
       when the prebuilt release cannot be downloaded (or automatically when
       `version` is `source`). Requires Go on PATH.
     required: false
@@ -85,7 +85,7 @@ runs:
       run: |
         set -euo pipefail
 
-        OSDI_GO_MODULE="${OSDI_GO_MODULE:-github.com/osdi-dev/osdi/cli}"
+        OSDI_GO_MODULE="${OSDI_GO_MODULE:-github.com/xaclabs/osdi/cli}"
 
         verify_sha256() {
           local file="$1"
@@ -192,7 +192,7 @@ runs:
           fi
           BIN="$(cd "$(dirname "${BIN}")" && pwd)/$(basename "${BIN}")"
         else
-          REPO="${OSDI_REPOSITORY:-${GITHUB_ACTION_REPOSITORY:-osdi-dev/osdi}}"
+          REPO="${OSDI_REPOSITORY:-${GITHUB_ACTION_REPOSITORY:-xaclabs/osdi}}"
           OS="$(uname -s | tr '[:upper:]' '[:lower:]')"
           case "$(uname -m)" in
             x86_64|amd64) ARCH="amd64" ;;

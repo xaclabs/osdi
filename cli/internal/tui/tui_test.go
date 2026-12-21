@@ -10,7 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/osdi-dev/osdi/cli/internal/client"
+	"github.com/xaclabs/osdi/cli/internal/client"
 )
 
 func newTestTUIServer(t *testing.T) *httptest.Server {

@@ -9,10 +9,10 @@ import (
 
 	"github.com/spf13/cobra"
 
-	osdiconfig "github.com/osdi-dev/osdi/cli/internal/config"
-	"github.com/osdi-dev/osdi/cli/internal/github"
-	"github.com/osdi-dev/osdi/cli/internal/output"
-	"github.com/osdi-dev/osdi/cli/internal/reconcile"
+	osdiconfig "github.com/xaclabs/osdi/cli/internal/config"
+	"github.com/xaclabs/osdi/cli/internal/github"
+	"github.com/xaclabs/osdi/cli/internal/output"
+	"github.com/xaclabs/osdi/cli/internal/reconcile"
 )
 
 func compileForGovernance(dir string) (*osdiconfig.IR, error) {

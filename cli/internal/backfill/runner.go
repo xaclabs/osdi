@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	osdiconfig "github.com/osdi-dev/osdi/cli/internal/config"
-	"github.com/osdi-dev/osdi/cli/internal/github"
+	osdiconfig "github.com/xaclabs/osdi/cli/internal/config"
+	"github.com/xaclabs/osdi/cli/internal/github"
 )
 
 // Config configures a local backfill run.

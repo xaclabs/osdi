@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"strings"
 
-	osdiconfig "github.com/osdi-dev/osdi/cli/internal/config"
-	"github.com/osdi-dev/osdi/cli/internal/github"
+	osdiconfig "github.com/xaclabs/osdi/cli/internal/config"
+	"github.com/xaclabs/osdi/cli/internal/github"
 )
 
 // Risk classifies the blast radius of a planned action.

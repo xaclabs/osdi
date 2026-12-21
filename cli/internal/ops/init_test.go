@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	osdiconfig "github.com/osdi-dev/osdi/cli/internal/config"
+	osdiconfig "github.com/xaclabs/osdi/cli/internal/config"
 )
 
 func TestScaffoldWithOptionsCloudflareBackends(t *testing.T) {

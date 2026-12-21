@@ -8,9 +8,9 @@ import (
 	"charm.land/bubbles/v2/progress"
 	"github.com/spf13/cobra"
 
-	"github.com/osdi-dev/osdi/cli/internal/backfill"
-	"github.com/osdi-dev/osdi/cli/internal/ops"
-	"github.com/osdi-dev/osdi/cli/internal/output"
+	"github.com/xaclabs/osdi/cli/internal/backfill"
+	"github.com/xaclabs/osdi/cli/internal/ops"
+	"github.com/xaclabs/osdi/cli/internal/output"
 )
 
 func newBackfillCmd() *cobra.Command {

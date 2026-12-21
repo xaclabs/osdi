@@ -75,7 +75,7 @@ provider "cloudflare" {}
 ```hcl
 # main.tf
 module "osdi" {
-  source = "git::https://github.com/osdi-dev/osdi.git//terraform/cloudflare?ref=v0.1.0"
+  source = "git::https://github.com/xaclabs/osdi.git//terraform/cloudflare?ref=v0.1.0"
 
   cloudflare_account_id = var.cloudflare_account_id
   zone_id               = var.zone_id

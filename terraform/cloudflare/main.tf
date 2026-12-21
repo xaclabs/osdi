@@ -102,7 +102,6 @@ resource "cloudflare_workers_script" "osdi" {
         "/c/*/card.svg",
         "/.well-known/*",
         "/openapi.json",
-        "/docs",
       ]
     }
   }

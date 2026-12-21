@@ -189,6 +189,10 @@ backend.hcl
 }
 
 func miseTemplate(opts InitOptions) string {
+	cliVer := strings.TrimPrefix(strings.TrimSpace(opts.OSDIVersion), "v")
+	if cliVer == "" {
+		cliVer = "latest"
+	}
 	if opts.Deploy == "cloudflare" {
 		backendHint := "Remote state backend is configured in infra/versions.tf (S3-compatible, HCP Terraform, or local)."
 		switch opts.Backend {
@@ -200,11 +204,9 @@ func miseTemplate(opts InitOptions) string {
 			backendHint = "Local Terraform state for development/testing only; never commit terraform.tfstate."
 		}
 		return fmt.Sprintf(`[tools]
+"github:xaclabs/osdi" = %q
 terraform = "1.17.3"
-# Wrangler is installed in the JavaScript workspace or globally via npm.
 "npm:wrangler" = "latest"
-# Install the osdi CLI separately (go install github.com/xaclabs/osdi/cli/cmd/osdi@latest)
-# osdi = "latest"
 
 [tasks.validate]
 description = "Validate OSDI YAML configuration"
@@ -220,10 +222,10 @@ run = "terraform -chdir=infra apply"
 
 # Backend note: %s
 # Deployment is owned by official Terraform + Wrangler, never by osdi/dx.
-`, backendHint)
+`, cliVer, backendHint)
 	}
-	return `[tools]
-osdi = "latest"
+	return fmt.Sprintf(`[tools]
+"github:xaclabs/osdi" = %q
 
 [tasks.validate]
 description = "Validate OSDI YAML configuration"
@@ -236,7 +238,7 @@ run = "osdi plan"
 [tasks.apply]
 description = "Apply OSDI governance changes to GitHub"
 run = "osdi apply"
-`
+`, cliVer)
 }
 
 func scaffoldYAMLFiles(opts InitOptions) map[string]string {

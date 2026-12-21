@@ -11,7 +11,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/osdi-dev/osdi/cli/internal/client"
+	"github.com/xaclabs/osdi/cli/internal/client"
 )
 
 type orgsLoadedMsg struct {

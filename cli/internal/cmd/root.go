@@ -17,10 +17,10 @@ import (
 	"github.com/charmbracelet/x/term"
 	"github.com/spf13/cobra"
 
-	osdiconfig "github.com/osdi-dev/osdi/cli/internal/config"
-	"github.com/osdi-dev/osdi/cli/internal/ops"
-	"github.com/osdi-dev/osdi/cli/internal/output"
-	"github.com/osdi-dev/osdi/cli/internal/tui"
+	osdiconfig "github.com/xaclabs/osdi/cli/internal/config"
+	"github.com/xaclabs/osdi/cli/internal/ops"
+	"github.com/xaclabs/osdi/cli/internal/output"
+	"github.com/xaclabs/osdi/cli/internal/tui"
 )
 
 var lastExitCode int

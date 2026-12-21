@@ -25,7 +25,7 @@ import (
 	"github.com/charmbracelet/x/term"
 	"gopkg.in/yaml.v3"
 
-	"github.com/osdi-dev/osdi/cli/internal/httpx"
+	"github.com/xaclabs/osdi/cli/internal/httpx"
 )
 
 // BootstrapStatus is the non-secret state returned by

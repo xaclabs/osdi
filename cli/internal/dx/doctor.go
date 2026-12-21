@@ -66,6 +66,7 @@ func RunDoctor(opts DoctorOptions) error {
 		{Name: "actionlint", Args: []string{"--version"}, Hint: "`mise install actionlint` (or https://github.com/rhysd/actionlint)"},
 		{Name: "biome", Args: []string{"--version"}, Hint: "`mise install biome` (or https://biomejs.dev/)"},
 		{Name: "golangci-lint", Args: []string{"--version"}, Hint: "`mise install golangci-lint` (or https://golangci-lint.run/)"},
+		{Name: "goreleaser", Args: []string{"--version"}, Hint: "`mise install goreleaser` (or https://goreleaser.com/)"},
 		{Name: "git-lfs", Args: []string{"version"}, Hint: "`mise install git-lfs` (or https://git-lfs.com/)"},
 		{Name: "shellcheck", Args: []string{"--version"}, Hint: "`mise install shellcheck` (or https://www.shellcheck.net/)"},
 	}

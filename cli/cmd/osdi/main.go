@@ -6,7 +6,7 @@ import (
 
 	"github.com/charmbracelet/fang"
 
-	"github.com/osdi-dev/osdi/cli/internal/cmd"
+	"github.com/xaclabs/osdi/cli/internal/cmd"
 )
 
 var (
