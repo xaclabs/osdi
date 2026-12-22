@@ -203,9 +203,13 @@ func miseTemplate(opts InitOptions) string {
 		case "local":
 			backendHint = "Local Terraform state for development/testing only; never commit terraform.tfstate."
 		}
-		return fmt.Sprintf(`[tools]
+		return fmt.Sprintf(`[settings]
+use_versions_host = false
+
+[tools]
 "github:xaclabs/osdi" = %q
 terraform = "1.17.3"
+node = "24"
 "npm:wrangler" = "latest"
 
 [tasks.validate]
@@ -224,7 +228,10 @@ run = "terraform -chdir=infra apply"
 # Deployment is owned by official Terraform + Wrangler, never by osdi/dx.
 `, cliVer, backendHint)
 	}
-	return fmt.Sprintf(`[tools]
+	return fmt.Sprintf(`[settings]
+use_versions_host = false
+
+[tools]
 "github:xaclabs/osdi" = %q
 
 [tasks.validate]
