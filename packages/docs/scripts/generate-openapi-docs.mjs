@@ -338,7 +338,7 @@ function renderCurl(method, urlPath, operation) {
       (param.schema?.default != null ? String(param.schema.default) : 'example');
     queryParts.push(`${encodeURIComponent(param.name)}=${encodeURIComponent(value)}`);
   }
-  const base = 'https://open.xaclabs.dev';
+  const base = 'https://foss.xaclabs.dev';
   const query = queryParts.length ? `?${queryParts.join('&')}` : '';
   return `curl -sS -X ${method.toUpperCase()} "${base}${resolvedPath}${query}"`;
 }
@@ -476,7 +476,7 @@ function generateIndexPage(endpoints) {
   lines.push(`- **OpenAPI version:** ${inlineCode(spec.openapi ?? '3.1.0')}`);
   lines.push(`- **API version:** ${inlineCode(info.version ?? '1.0.0')}`);
   lines.push(
-    '- **Base URL:** `https://open.xaclabs.dev` (or your self-hosted instance, e.g. `http://localhost:8787`)',
+    '- **Base URL:** `https://foss.xaclabs.dev` (or your self-hosted instance, e.g. `http://localhost:8787`)',
   );
   lines.push(
     '- **Auth:** Public read-only `GET` endpoints require no authentication. Internal ingestion and bootstrap endpoints require `Authorization: Bearer <OSDI_ADMIN_TOKEN>` and are intentionally excluded from this public reference.',

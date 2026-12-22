@@ -205,7 +205,7 @@ Recent PRs:
   #58  fix: bound scheduler retry window
   #51  feat: expose queue depth in pulse
 
-Profile: https://open.xaclabs.dev/c/alice-gh`,
+Profile: https://foss.xaclabs.dev/c/alice-gh`,
   plan: `+ team   sig-runtime  create (parent: engineering)
 ~ team   engineering  add carol as maintainer
 ~ repo   engine       grant sig-runtime: maintain
@@ -221,7 +221,7 @@ Plan: 2 create, 2 update, 1 protected. Run \`osdi apply\`.`,
 ✓ repos/core.yaml
 
 Config is valid (6 files, 0 errors).`,
-  health: `OSDI · open.xaclabs.dev  [ok]
+  health: `OSDI · foss.xaclabs.dev  [ok]
   sync:    github 2m ago · discord 5m ago
   webhook: healthy (last event 3m ago)
   tasks:   0 failed · 2 succeeded`,

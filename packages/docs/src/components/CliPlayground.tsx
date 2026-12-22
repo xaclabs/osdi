@@ -18,7 +18,7 @@ interface LiveResult {
   durationMs?: number;
 }
 
-const OPEN_BASE = 'https://open.xaclabs.dev';
+const OPEN_BASE = 'https://foss.xaclabs.dev';
 const LOCAL_BASE = 'http://localhost:8787';
 
 const API_QUERY_PARAMS = new Set([

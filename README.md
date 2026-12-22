@@ -8,7 +8,7 @@
 
 Git-governed org config, unified community search, and verifiable contributor credentials.
 
-[Website (osdi.xaclabs.dev)](https://osdi.xaclabs.dev) · [Live Platform (open.xaclabs.dev)](https://open.xaclabs.dev) · [Live Config (xaclabs/.osdi)](https://github.com/xaclabs/.osdi) · [API & CLI Reference](https://osdi.xaclabs.dev/en/reference)
+[Website (osdi.xaclabs.dev)](https://osdi.xaclabs.dev) · [Live Platform (foss.xaclabs.dev)](https://foss.xaclabs.dev) · [Live Config (xaclabs/.osdi)](https://github.com/xaclabs/.osdi) · [API & CLI Reference](https://osdi.xaclabs.dev/en/reference)
 
 ## Pillars
 
