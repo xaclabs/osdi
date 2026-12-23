@@ -210,11 +210,28 @@ backend.hcl
 `
 }
 
+func miseOsdiToolBlock(cliVer string) string {
+	if cliVer == "" || cliVer == "latest" {
+		return `"github:xaclabs/osdi" = "latest"`
+	}
+	tag := "v" + cliVer
+	base := "https://github.com/xaclabs/osdi/releases/download/" + tag
+	return fmt.Sprintf(`[tools."http:osdi"]
+version = %q
+[tools."http:osdi".platforms]
+linux-x64   = { url = "%s/osdi_%s_linux_amd64.tar.gz" }
+linux-arm64 = { url = "%s/osdi_%s_linux_arm64.tar.gz" }
+macos-x64   = { url = "%s/osdi_%s_darwin_amd64.tar.gz" }
+macos-arm64 = { url = "%s/osdi_%s_darwin_arm64.tar.gz" }
+windows-x64 = { url = "%s/osdi_%s_windows_amd64.zip" }`, cliVer, base, cliVer, base, cliVer, base, cliVer, base, cliVer, base, cliVer)
+}
+
 func miseTemplate(opts InitOptions) string {
 	cliVer := strings.TrimPrefix(strings.TrimSpace(opts.OSDIVersion), "v")
 	if cliVer == "" {
-		cliVer = "latest"
+		cliVer = strings.TrimPrefix(DefaultOSDIVersion(), "v")
 	}
+	osdiBlock := miseOsdiToolBlock(cliVer)
 	if opts.Deploy == "cloudflare" {
 		backendHint := "Remote state backend is configured in infra/versions.tf (S3-compatible, HCP Terraform, or local)."
 		switch opts.Backend {
@@ -225,14 +242,12 @@ func miseTemplate(opts InitOptions) string {
 		case "local":
 			backendHint = "Local Terraform state for development/testing only; never commit terraform.tfstate."
 		}
-		return fmt.Sprintf(`[settings]
-use_versions_host = false
-
-[tools]
-"github:xaclabs/osdi" = %q
+		return fmt.Sprintf(`[tools]
 terraform = "1.17.3"
 node = "24"
 "npm:cf" = "latest"
+
+%s
 
 [tasks.validate]
 description = "Validate OSDI YAML configuration"
@@ -252,13 +267,9 @@ run = 'cf d1 migrations apply "$(terraform -chdir=infra output -raw d1_database_
 
 # Backend note: %s
 # Deployment is owned by official Terraform + Cloudflare CLI (cf), never by osdi/dx.
-`, cliVer, backendHint)
+`, osdiBlock, backendHint)
 	}
-	return fmt.Sprintf(`[settings]
-use_versions_host = false
-
-[tools]
-"github:xaclabs/osdi" = %q
+	return fmt.Sprintf(`%s
 
 [tasks.validate]
 description = "Validate OSDI YAML configuration"
@@ -271,7 +282,7 @@ run = "osdi plan"
 [tasks.apply]
 description = "Apply OSDI governance changes to GitHub"
 run = "osdi apply"
-`, cliVer)
+`, osdiBlock)
 }
 
 func scaffoldYAMLFiles(opts InitOptions) map[string]string {

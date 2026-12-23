@@ -60,7 +60,7 @@ func TestScaffoldWithOptionsCloudflareBackends(t *testing.T) {
 				t.Fatalf("sources.yaml missing uncommented discord entry:\n%s", sourcesYAML)
 			}
 			mise, _ := os.ReadFile(filepath.Join(dir, "mise.toml"))
-			if !strings.Contains(string(mise), "use_versions_host = false") || !strings.Contains(string(mise), `node = "24"`) || !strings.Contains(string(mise), "terraform") || !strings.Contains(string(mise), `"npm:cf"`) || !strings.Contains(string(mise), "[tasks.validate]") || !strings.Contains(string(mise), "[tasks.migrate]") {
+			if !strings.Contains(string(mise), `[tools."http:osdi"]`) || !strings.Contains(string(mise), `node = "24"`) || !strings.Contains(string(mise), "terraform") || !strings.Contains(string(mise), `"npm:cf"`) || !strings.Contains(string(mise), "[tasks.validate]") || !strings.Contains(string(mise), "[tasks.migrate]") {
 				t.Fatalf("mise.toml unexpected:\n%s", mise)
 			}
 			if _, err := os.Stat(filepath.Join(dir, ".github/workflows/osdi-push.yml")); !os.IsNotExist(err) {
@@ -148,7 +148,7 @@ func TestScaffoldWithOptionsNoDeploy(t *testing.T) {
 	}
 	mise, _ := os.ReadFile(filepath.Join(dir, "mise.toml"))
 	miseText := string(mise)
-	for _, want := range []string{"use_versions_host = false", "osdi", "[tasks.validate]", "[tasks.plan]", "[tasks.apply]"} {
+	for _, want := range []string{`[tools."http:osdi"]`, "[tasks.validate]", "[tasks.plan]", "[tasks.apply]"} {
 		if !strings.Contains(miseText, want) {
 			t.Fatalf("mise.toml missing %q:\n%s", want, miseText)
 		}
