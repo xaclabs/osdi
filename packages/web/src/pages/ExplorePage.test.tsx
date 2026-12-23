@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { contextFor, metaFixture, threadsFixture } from '../test/fixtures';
+import type { Thread, ThreadComment } from '../lib/types';
+import { contextFor, metaFixture, prThread, sigDxGroup, threadsFixture } from '../test/fixtures';
 import { fetchUrls, installFetchMock, jsonResponse, renderApp } from '../test/utils';
 
 function exploreHandler(url: URL) {
@@ -214,6 +215,92 @@ describe('Explore page', () => {
       expect(lastThreadsUrl).toContain('kind=issue');
       expect(lastThreadsUrl).toContain('offset=0');
     });
+  });
+
+  it('renders Markdown in the thread drawer and strips it from Explore card excerpts', async () => {
+    const markdownBody = [
+      '## Release Notes',
+      '',
+      '- item one',
+      '- item two',
+      '',
+      'Run `pnpm test` before shipping.',
+      '',
+      '```ts',
+      'const ready = true;',
+      '```',
+    ].join('\n');
+    const markdownThread: Thread = {
+      ...prThread,
+      uri: 'gh:acme-core/engine#9',
+      number: 9,
+      title: 'Markdown rich thread',
+      body: markdownBody,
+    };
+    const markdownComment: ThreadComment = {
+      id: 'gh-ic:9',
+      thread_uri: markdownThread.uri,
+      kind: 'comment',
+      author_handle: 'bob',
+      author_github_login: 'bob',
+      is_bot: false,
+      body: '**Reviewed** the change.',
+      review_state: null,
+      is_answer: false,
+      url: 'https://github.com/acme-core/engine/issues/9#issuecomment-1',
+      created_at: prThread.created_at,
+      updated_at: prThread.updated_at,
+    };
+
+    installFetchMock({
+      handler: (url) => {
+        switch (url.pathname) {
+          case '/api/v1/meta':
+            return metaFixture;
+          case '/api/v1/threads':
+            return {
+              ...threadsFixture,
+              threads: [markdownThread, ...threadsFixture.threads],
+              total: threadsFixture.total + 1,
+            };
+          case '/api/v1/context': {
+            const uri = url.searchParams.get('uri') ?? '';
+            if (uri === markdownThread.uri) {
+              return {
+                thread: markdownThread,
+                comments: [markdownComment],
+                links: { outbound: [], inbound: [] },
+                responsible_groups: [sigDxGroup],
+              };
+            }
+            const context = contextFor(uri);
+            return context ?? jsonResponse({ error: 'thread_not_found' }, 404);
+          }
+          default:
+            return undefined;
+        }
+      },
+    });
+
+    renderApp(`/explore?uri=${encodeURIComponent(markdownThread.uri)}`);
+
+    const dialog = await screen.findByRole('dialog', { name: 'Thread context' });
+    const heading = await within(dialog).findByRole('heading', {
+      level: 2,
+      name: 'Release Notes',
+    });
+    expect(heading).toBeInTheDocument();
+    expect(within(dialog).getByText('item one').tagName).toBe('LI');
+    expect(within(dialog).getByText('pnpm test').tagName).toBe('CODE');
+    expect(within(dialog).getByText('const ready = true;').closest('pre')).not.toBeNull();
+    expect(within(dialog).getByText('Reviewed').tagName).toBe('STRONG');
+    expect(within(dialog).queryByText(/## Release Notes/)).not.toBeInTheDocument();
+    expect(within(dialog).queryByText(/```/)).not.toBeInTheDocument();
+
+    expect(
+      screen.getByText(/Release Notes item one item two Run pnpm test before shipping\./),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/# Release Notes/)).not.toBeInTheDocument();
   });
 
   it('opens a thread from the list and closes the drawer with Escape', async () => {

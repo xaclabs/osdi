@@ -3,6 +3,7 @@ import { useLocale } from '../i18n/LocaleContext';
 import { formatDate, formatRelativeTime, truncate } from '../lib/format';
 import type { ReleaseItem } from '../lib/types';
 import { safeExternalUrl } from '../lib/url';
+import { stripMarkdown } from './MarkdownContent';
 import { EmptyState, Panel, PanelHeader } from './States';
 
 export function ReleasesTimeline({ releases }: { releases: ReleaseItem[] }) {
@@ -75,7 +76,7 @@ export function ReleasesTimeline({ releases }: { releases: ReleaseItem[] }) {
                   </div>
                   {release.body ? (
                     <p className="mt-1.5 break-words text-xs leading-relaxed text-muted [overflow-wrap:anywhere]">
-                      {truncate(release.body.replace(/\s+/g, ' ').trim(), 180)}
+                      {truncate(stripMarkdown(release.body), 180)}
                     </p>
                   ) : null}
                 </div>

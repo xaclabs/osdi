@@ -28,6 +28,7 @@ import {
   ReviewStateBadge,
   StateBadge,
 } from './Badges';
+import { MarkdownContent } from './MarkdownContent';
 import { EmptyState, ErrorState, LoadingState, SkeletonBlock } from './States';
 
 export interface ThreadDetailDrawerProps {
@@ -99,7 +100,7 @@ function CommentItem({ comment }: { comment: ThreadComment }) {
           </span>
         </div>
         {comment.body ? (
-          <p className="osdi-prose-body mt-2 text-xs leading-relaxed text-ink">{comment.body}</p>
+          <MarkdownContent content={comment.body} compact className="mt-2" />
         ) : (
           <p className="mt-2 text-xs italic text-muted">{t('thread.noCommentBody')}</p>
         )}
@@ -516,7 +517,7 @@ export function ThreadDetailDrawer({
                 </h3>
                 <div className="rounded-[4px] border border-line-soft bg-surface-2 p-4 text-[13px] leading-relaxed text-ink">
                   {thread.body ? (
-                    <div className="osdi-prose-body">{thread.body}</div>
+                    <MarkdownContent content={thread.body} />
                   ) : (
                     <p className="italic text-muted">{t('thread.noBody')}</p>
                   )}
