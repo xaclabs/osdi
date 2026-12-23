@@ -2,7 +2,6 @@
 package cmd
 
 import (
-	"bufio"
 	"context"
 	"fmt"
 	"io"
@@ -21,6 +20,7 @@ import (
 	"github.com/xaclabs/osdi/cli/internal/ops"
 	"github.com/xaclabs/osdi/cli/internal/output"
 	"github.com/xaclabs/osdi/cli/internal/tui"
+	"github.com/xaclabs/osdi/cli/internal/ui"
 )
 
 var lastExitCode int
@@ -262,7 +262,7 @@ func newInitCmd() *cobra.Command {
 			}
 
 			nonInteractive, _ := cmd.Flags().GetBool("non-interactive")
-			interactive := !nonInteractive && readerIsTerminal(cmd.InOrStdin())
+			interactive := !nonInteractive && readerIsTerminal(cmd.InOrStdin()) && output.IsTTY(cmd.OutOrStdout())
 			opts := ops.InitOptions{
 				Dir:              dir,
 				Org:              org,
@@ -279,96 +279,11 @@ func newInitCmd() *cobra.Command {
 			}
 			styled := interactive && output.IsTTY(cmd.OutOrStdout())
 			if interactive {
-				prompter := &initPrompter{
-					reader: bufio.NewReader(cmd.InOrStdin()),
-					out:    cmd.OutOrStdout(),
-					styled: styled,
-				}
-				if styled {
-					title := lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("6")).Render("OSDI project setup")
-					if _, err := fmt.Fprintf(cmd.OutOrStdout(), "%s\n\n", title); err != nil {
-						return err
-					}
-				}
-				var err error
-				if !orgSpecified {
-					opts.Org, err = prompter.askRequired("GitHub organization", opts.Org)
-					if err != nil {
-						return err
-					}
+				if err := runInitHuhForm(cmd.InOrStdin(), cmd.OutOrStdout(), &opts, orgSpecified); err != nil {
+					return err
 				}
 				if opts.Org == "" {
 					return fmt.Errorf("organization name is required: osdi init <org>")
-				}
-				opts.Org = strings.ToLower(strings.TrimSpace(opts.Org))
-				if opts.DisplayName == "" {
-					opts.DisplayName, err = prompter.ask("Display name", opts.Org)
-					if err != nil {
-						return err
-					}
-				}
-				if opts.Website == "" {
-					opts.Website, err = prompter.ask("Website", "https://github.com/"+opts.Org)
-					if err != nil {
-						return err
-					}
-				}
-				if opts.Deploy == "" {
-					opts.Deploy = "cloudflare"
-				}
-				opts.Deploy, err = prompter.askChoice("Deploy target (cloudflare/none)", opts.Deploy, []string{"cloudflare", "none"})
-				if err != nil {
-					return err
-				}
-				if opts.Deploy == "cloudflare" {
-					if opts.Domain == "" {
-						opts.Domain = "open." + opts.Org + ".dev"
-					}
-					opts.Domain, err = prompter.ask("Custom domain", opts.Domain)
-					if err != nil {
-						return err
-					}
-					if opts.Backend == "" {
-						opts.Backend = "s3"
-					}
-					opts.Backend, err = prompter.askChoice("Terraform state backend (s3/hcp/local)", opts.Backend, []string{"s3", "hcp", "local"})
-					if err != nil {
-						return err
-					}
-					defEndpoint := opts.Endpoint
-					if defEndpoint == "" {
-						defEndpoint = "https://" + strings.ToLower(strings.TrimSpace(opts.Domain))
-					}
-					opts.Endpoint, err = prompter.ask("OSDI endpoint URL", defEndpoint)
-					if err != nil {
-						return err
-					}
-				} else {
-					defEndpoint := opts.Endpoint
-					if defEndpoint == "" {
-						defEndpoint = "https://osdi.example.com"
-					}
-					opts.Endpoint, err = prompter.ask("OSDI endpoint URL", defEndpoint)
-					if err != nil {
-						return err
-					}
-					opts.Domain = ""
-					opts.Backend = ""
-				}
-				if opts.OSDIVersion == "" {
-					opts.OSDIVersion = ops.DefaultOSDIVersion()
-				}
-				opts.DiscordGuildID, err = prompter.ask("Discord Guild ID (optional)", opts.DiscordGuildID)
-				if err != nil {
-					return err
-				}
-				if opts.DiscordGuildID != "" {
-					opts.DiscordChannelID, err = prompter.ask("Discord Channel ID", opts.DiscordChannelID)
-					if err != nil {
-						return err
-					}
-				} else {
-					opts.DiscordChannelID = ""
 				}
 			} else {
 				if opts.Org == "" {
@@ -385,10 +300,10 @@ func newInitCmd() *cobra.Command {
 					return fmt.Errorf("invalid --deploy %q (expected none or cloudflare)", opts.Deploy)
 				}
 				if opts.Deploy == "cloudflare" && opts.Domain == "" {
-					opts.Domain = "open." + opts.Org + ".dev"
+					opts.Domain = "contrib." + opts.Org + ".dev"
 				}
 				if opts.Deploy == "cloudflare" && opts.Backend == "" {
-					opts.Backend = "s3"
+					opts.Backend = "local"
 				}
 				if opts.Endpoint == "" {
 					if opts.Deploy == "cloudflare" {
@@ -426,8 +341,8 @@ func newInitCmd() *cobra.Command {
 	cmd.Flags().String("website", "", "Organization website URL (default: https://github.com/<org>)")
 	cmd.Flags().String("endpoint", "", "Public OSDI endpoint URL (default: https://<domain> for cloudflare, else https://osdi.example.com)")
 	cmd.Flags().String("deploy", "", "Deployment target: cloudflare or none (default: cloudflare, or none when --endpoint is given without --deploy)")
-	cmd.Flags().String("domain", "", "Custom domain for cloudflare deployments (default: open.<org>.dev)")
-	cmd.Flags().String("backend", "", "Terraform state backend: s3, hcp, or local (default: s3 for cloudflare)")
+	cmd.Flags().String("domain", "", "Custom domain for cloudflare deployments (default: contrib.<org>.dev)")
+	cmd.Flags().String("backend", "", "Terraform state backend: s3, hcp, or local (default: local for cloudflare)")
 	cmd.Flags().String("osdi-version", ops.DefaultOSDIVersion(), "OSDI release version for the Cloudflare Terraform module source")
 	cmd.Flags().String("discord-guild-id", "", "Optional Discord Guild ID written into sources.yaml")
 	cmd.Flags().String("discord-channel-id", "", "Optional Discord Channel ID written into sources.yaml")
@@ -436,114 +351,24 @@ func newInitCmd() *cobra.Command {
 	return cmd
 }
 
-type initPrompter struct {
-	reader *bufio.Reader
-	out    io.Writer
-	styled bool
-}
-
-func (p *initPrompter) ask(label, def string) (string, error) {
-	labelText := label
-	if p.styled {
-		labelText = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("6")).Render(label)
-	}
-	if def != "" {
-		defText := "[" + def + "]"
-		if p.styled {
-			defText = lipgloss.NewStyle().Faint(true).Render(defText)
-		}
-		if _, err := fmt.Fprintf(p.out, "%s %s: ", labelText, defText); err != nil {
-			return "", err
-		}
-	} else {
-		if _, err := fmt.Fprintf(p.out, "%s: ", labelText); err != nil {
-			return "", err
-		}
-	}
-	line, err := p.reader.ReadString('\n')
-	if err != nil && err != io.EOF {
-		return "", err
-	}
-	if strings.TrimSpace(line) == "" {
-		return def, nil
-	}
-	return strings.TrimSpace(line), nil
-}
-
-func (p *initPrompter) askRequired(label, def string) (string, error) {
-	val, err := p.ask(label, def)
-	if err != nil {
-		return "", err
-	}
-	if strings.TrimSpace(val) == "" {
-		return "", fmt.Errorf("%s is required", strings.ToLower(label))
-	}
-	return val, nil
-}
-
-func (p *initPrompter) askChoice(label, def string, choices []string) (string, error) {
-	val, err := p.ask(label, def)
-	if err != nil {
-		return "", err
-	}
-	val = strings.ToLower(strings.TrimSpace(val))
-	for _, choice := range choices {
-		if val == choice {
-			return val, nil
-		}
-	}
-	return "", fmt.Errorf("invalid choice %q (expected one of %s)", val, strings.Join(choices, ", "))
-}
-
 func printInitNextSteps(out io.Writer, opts ops.InitOptions, styled bool) error {
 	heading := "Next steps:"
 	if styled {
-		heading = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("6")).Render(heading)
+		heading = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(ui.ColorViolet)).Render(heading)
 	}
 	if _, err := fmt.Fprintf(out, "\n%s\n", heading); err != nil {
 		return err
 	}
-	step := 1
-	next := func(format string, args ...any) error {
-		line := fmt.Sprintf(format, args...)
+	steps := []string{
+		"Review the generated public YAML, commit them, and push to your <org>/.osdi repository main branch (make it Public on GitHub; OSDI syncs them automatically via push webhooks).",
+		"Run `osdi setup` to configure credentials and finish deployment.",
+	}
+	for i, step := range steps {
+		line := fmt.Sprintf("%d. %s", i+1, step)
 		if styled {
-			line = lipgloss.NewStyle().Foreground(lipgloss.Color("2")).Render(strconv.Itoa(step)+".") + " " + line
-		} else {
-			line = fmt.Sprintf("%d. %s", step, line)
+			line = lipgloss.NewStyle().Foreground(lipgloss.Color(ui.ColorSignalGreen)).Bold(true).Render(strconv.Itoa(i+1)+".") + " " + step
 		}
-		_, err := fmt.Fprintf(out, "  %s\n", line)
-		step++
-		return err
-	}
-	type stepLine struct {
-		format string
-		args   []any
-	}
-	lines := []stepLine{
-		{format: "Review the generated YAML files and replace placeholder member/repo details."},
-		{format: "Validate locally with `osdi validate %s` (or `mise run validate`).", args: []any{opts.Dir}},
-		{format: "Commit .github/workflows and configure the OSDI_PLAN_TOKEN repository secret for PR plan previews."},
-		{format: "Commit and push YAML changes to your <org>/.osdi repository main branch; the OSDI platform syncs them automatically via the GitHub App push webhook (no config push needed)."},
-	}
-	if opts.Deploy == "cloudflare" {
-		tfvarsExample := filepath.Join(opts.Dir, "infra", "terraform.tfvars.example")
-		lines = append(lines, stepLine{format: "Copy %s to terraform.tfvars (gitignored) and fill in cloudflare_account_id and zone_id.", args: []any{tfvarsExample}})
-		switch opts.Backend {
-		case "hcp":
-			lines = append(lines, stepLine{format: "Uncomment and configure the HCP Terraform `cloud` block in %s, then run `terraform -chdir=%s init`.", args: []any{filepath.Join(opts.Dir, "infra", "versions.tf"), filepath.Join(opts.Dir, "infra")}})
-		case "local":
-			lines = append(lines, stepLine{format: "Initialize local Terraform state with `terraform -chdir=%s init` (development/testing only; never commit terraform.tfstate).", args: []any{filepath.Join(opts.Dir, "infra")}})
-		default:
-			lines = append(lines, stepLine{format: "Create the gitignored %s for your S3-compatible state bucket, then run `terraform -chdir=%s init -backend-config=backend.hcl`.", args: []any{filepath.Join(opts.Dir, "infra", "backend.hcl"), filepath.Join(opts.Dir, "infra")}})
-		}
-		lines = append(lines, stepLine{format: "Run `terraform -chdir=%s apply`, then run `mise run migrate` (explicit `cf d1 migrations apply`) to initialize D1.", args: []any{filepath.Join(opts.Dir, "infra")}})
-	}
-	lines = append(lines,
-		stepLine{format: "Preview governance changes with `osdi plan` (locally or in PRs) and apply them locally with `osdi apply`."},
-		stepLine{format: "Configure GitHub App and optional Discord credentials with `osdi setup --endpoint %s`.", args: []any{opts.Endpoint}},
-	)
-	for _, spec := range lines {
-		if err := next(spec.format, spec.args...); err != nil {
+		if _, err := fmt.Fprintf(out, "  %s\n", line); err != nil {
 			return err
 		}
 	}

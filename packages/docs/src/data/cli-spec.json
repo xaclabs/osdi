@@ -786,7 +786,7 @@
           "shorthand": "",
           "type": "string",
           "default": "",
-          "description": "Terraform state backend: s3, hcp, or local (default: s3 for cloudflare)",
+          "description": "Terraform state backend: s3, hcp, or local (default: local for cloudflare)",
           "inherited": false
         },
         {
@@ -834,7 +834,7 @@
           "shorthand": "",
           "type": "string",
           "default": "",
-          "description": "Custom domain for cloudflare deployments (default: open.<org>.dev)",
+          "description": "Custom domain for cloudflare deployments (default: contrib.<org>.dev)",
           "inherited": false
         },
         {
@@ -873,7 +873,7 @@
           "name": "osdi-version",
           "shorthand": "",
           "type": "string",
-          "default": "v0.1.1",
+          "default": "v0.2.0",
           "description": "OSDI release version for the Cloudflare Terraform module source",
           "inherited": false
         },
@@ -1449,18 +1449,26 @@
       "path": "osdi setup",
       "use": "setup",
       "category": "ops",
-      "short": "Configure GitHub App and Discord credentials through a local loopback flow",
-      "long": "Interactively configure an OSDI instance without any cloud-provider coupling.\n\nThe command verifies the instance via GET /api/internal/bootstrap, runs a\nlocal 127.0.0.1 GitHub App Manifest flow (or accepts manual credentials), asks\nfor an optional Discord Bot Token, and persists everything through\nPOST /api/internal/bootstrap using the admin token.",
+      "short": "Provision Cloudflare infrastructure or connect to an existing OSDI server",
+      "long": "Interactive v0.2.0 setup wizard with explicit, visible check-by-check reporting.\n\nChoose one of three modes:\n  - Self-hosted · Cloudflare: verifies the mise toolchain, collects zone_id,\n    cloudflare_account_id and a disposable 3-permission Cloudflare API Token,\n    runs Terraform apply and D1 migrations, registers a read-only GitHub App,\n    generates an Ed25519 signing key, optionally connects a Discord bot, and\n    pushes all secrets atomically to Cloudflare Worker Secrets.\n  - OSDI Cloud: managed hosting (coming soon).\n  - Custom · Connect to existing server: probes an existing OSDI server and\n    optionally exports credentials as JSON or env (0600 file).\n\nEvery probe and command prints an explicit [✓]/[✗]/[○]/[!] check line. The\nCloudflare API token and all collected secrets stay in Go process memory and are\nnever written to disk (except an explicitly requested 0600 export/backup).",
       "safety": "network-write",
       "mode": "sandbox",
       "args": [],
       "flags": [
         {
+          "name": "cloudflare-api-token",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Disposable 3-permission Cloudflare API Token (default: $CLOUDFLARE_API_TOKEN, then hidden prompt)",
+          "inherited": false
+        },
+        {
           "name": "dir",
           "shorthand": "",
           "type": "string",
           "default": ".",
-          "description": "Project directory used to discover osdi.yaml defaults",
+          "description": "Project directory containing .osdi files (and infra/ for self-hosted)",
           "inherited": false
         },
         {
@@ -1476,7 +1484,15 @@
           "shorthand": "",
           "type": "string",
           "default": "",
-          "description": "OSDI endpoint URL (default: osdi_endpoint from osdi.yaml, then prompt)",
+          "description": "Existing OSDI endpoint URL (custom mode; default: osdi_endpoint from osdi.yaml)",
+          "inherited": false
+        },
+        {
+          "name": "format",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Credential export format for custom mode: json or env",
           "inherited": false
         },
         {
@@ -1504,6 +1520,14 @@
           "inherited": false
         },
         {
+          "name": "mode",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Setup mode: self-hosted, cloud, or custom (prompts interactively when omitted)",
+          "inherited": false
+        },
+        {
           "name": "no-browser",
           "shorthand": "",
           "type": "bool",
@@ -1524,7 +1548,31 @@
           "shorthand": "",
           "type": "string",
           "default": "",
-          "description": "GitHub organization for the App Manifest (default: github_org from osdi.yaml, else personal account)",
+          "description": "GitHub organization (default: github_org from osdi.yaml)",
+          "inherited": false
+        },
+        {
+          "name": "out",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Write exported credentials to this path with 0600 permissions",
+          "inherited": false
+        },
+        {
+          "name": "reconfigure",
+          "shorthand": "",
+          "type": "bool",
+          "default": "false",
+          "description": "Force credential reconfiguration even when the instance is already healthy",
+          "inherited": false
+        },
+        {
+          "name": "rotate-signing-key",
+          "shorthand": "",
+          "type": "bool",
+          "default": "false",
+          "description": "Generate and apply a fresh Ed25519 signing key",
           "inherited": false
         },
         {
@@ -1536,20 +1584,12 @@
           "inherited": false
         },
         {
-          "name": "token",
+          "name": "with-admin-token",
           "shorthand": "",
-          "type": "string",
-          "default": "",
-          "description": "Admin token (default: $OSDI_ADMIN_TOKEN, then hidden prompt)",
+          "type": "bool",
+          "default": "false",
+          "description": "Generate a temporary 64-character OSDI_ADMIN_TOKEN for `osdi backfill`",
           "inherited": false
-        },
-        {
-          "name": "format",
-          "shorthand": "",
-          "type": "string",
-          "default": "",
-          "description": "Output format: md, json, jsonl, human (auto-detects TTY)",
-          "inherited": true
         },
         {
           "name": "max-chars",
@@ -1562,12 +1602,12 @@
       ],
       "sampleArgs": [],
       "sampleFlags": {
-        "endpoint": "https://open.acme-core.dev",
-        "format": "md",
+        "dir": "acme-core/.osdi",
+        "mode": "self-hosted",
         "non-interactive": "true",
         "org": "acme-core"
       },
-      "sampleOutput": "OSDI setup · https://open.acme-core.dev\nVerified endpoint via GET /api/internal/bootstrap\nGitHub App manifest flow complete (app_id=142857)\nDiscord bot token saved to encrypted configuration\nBootstrap POST /api/internal/bootstrap -> 200 OK\nSetup complete: acme-core is ready."
+      "sampleOutput": "OSDI setup · Self-hosted · Cloudflare\n[✓] mise on PATH · /home/dev/.local/share/mise/shims/mise\n[✓] zone_id · 0123456789abcdef0123456789abcdef\n[✓] Cloudflare API token valid · all 3 permissions verified live\n[✓] Terraform apply complete\n[✓] D1 migrations applied\n[✓] Worker Secrets pushed atomically · 5 change(s) via single secrets-bulk PATCH\n[✓] acme-core/.osdi is public\nOSDI is live: https://contrib.acme-core.dev"
     },
     {
       "slug": "triage",

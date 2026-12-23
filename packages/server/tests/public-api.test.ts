@@ -1,8 +1,9 @@
+import { generateKeyPairSync } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
 import { createEventSink } from '../src/lib/events';
 import { createTestDb } from './helpers/d1';
-import { createTestEnv } from './helpers/env';
+import { createTestEnv, TEST_ED25519_PRIVATE_JWK } from './helpers/env';
 
 const cleanups: Array<() => void> = [];
 afterEach(() => {
@@ -556,5 +557,244 @@ describe('13 public read-only API endpoints + OpenAPI docs', () => {
       env,
     );
     expect(internalPreflightRes.headers.get('access-control-allow-origin')).toBeNull();
+  });
+});
+
+function generateRsaPem(): string {
+  const { privateKey } = generateKeyPairSync('rsa', {
+    modulusLength: 2048,
+    privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+    publicKeyEncoding: { type: 'spki', format: 'pem' },
+  });
+  return privateKey;
+}
+
+describe('layered /api/v1/health readiness and removed bootstrap API', () => {
+  it('reports instance and multi-org orgs readiness fields accurately', async () => {
+    const { d1, close } = createTestDb();
+    cleanups.push(close);
+    const pem = generateRsaPem();
+    const t = Date.parse('2026-07-01T00:00:00.000Z');
+
+    await d1
+      .prepare(
+        `INSERT INTO github_installations (github_org, installation_id, account_id, suspended_at, installed_at, updated_at)
+         VALUES ('acme-core', 777, 99, NULL, ?, ?), ('acme-labs', 888, 98, ?, ?, ?)`,
+      )
+      .bind(t, t, t, t, t)
+      .run();
+    await d1
+      .prepare(
+        `INSERT INTO org_configs (github_org, commit_sha, ir_json, members_json, pushed_at)
+         VALUES ('acme-core', 'sha-1', '{"schema_version":1}', '[]', ?)`,
+      )
+      .bind(t)
+      .run();
+    await d1
+      .prepare(
+        `INSERT INTO ingest_sources
+           (provider, space_id, channel_id, github_org, name, kind, group_key, runtime_meta_json, updated_at)
+         VALUES ('discord', 'guild-1', 'chan-1', 'acme-core', 'help', 'forum', NULL, '{}', ?),
+                ('discord', 'guild-1', 'chan-2', 'acme-core', 'support', 'forum', NULL, '{}', ?),
+                ('github', 'acme-core', 'engine', 'acme-core', 'engine', 'repo', NULL, '{}', ?)`,
+      )
+      .bind(t, t, t)
+      .run();
+    await d1
+      .prepare(
+        `INSERT INTO sync_tasks
+           (task_key, priority, github_org, cursor, etag, status, lease_until, next_run_at, last_run_at, error_count, last_error)
+         VALUES ('gh:reconcile:acme-core/old', 2, 'acme-core', NULL, NULL, 'error', 0, ?, ?, 1, 'old error'),
+                ('github:config:acme-core', 2, 'acme-core', NULL, NULL, 'error', 0, ?, ?, 1, 'latest boom'),
+                ('gh:discord:acme-core', 1, 'acme-core', NULL, NULL, 'idle', 0, ?, ?, 0, NULL),
+                ('github:config:acme-labs', 2, 'acme-labs', NULL, NULL, 'idle', 0, ?, ?, 0, NULL)`,
+      )
+      .bind(t, t - 2000, t + 1000, t, t + 3000, t + 2000, t + 4000, t)
+      .run();
+    await d1
+      .prepare(
+        `INSERT INTO system_kv (key, value, is_secret, updated_at)
+         VALUES ('github_app_slug', 'cached-app', 0, ?)`,
+      )
+      .bind(t)
+      .run();
+
+    const app = createApp();
+    const env = createTestEnv(d1, {
+      GITHUB_APP_ID: '4242',
+      GITHUB_APP_PRIVATE_KEY: pem,
+      GITHUB_WEBHOOK_SECRET: 'whsec_test',
+      GITHUB_APP_SLUG: 'osdi-app',
+      DISCORD_BOT_TOKEN: 'discord-token',
+    });
+    const res = await app.request('/api/v1/health', { method: 'GET' }, env);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    const body = (await res.json()) as Record<string, any>;
+
+    // Existing top-level fields remain backwards-compatible.
+    expect(body).toMatchObject({
+      ok: true,
+      d1: 'ok',
+      site_name: 'Acme Open Source',
+      events_mode: 'governance',
+      webhook_last_received_at: null,
+    });
+    expect(Array.isArray(body.org_configs)).toBe(true);
+    expect(Array.isArray(body.sync_tasks)).toBe(true);
+    expect(Array.isArray(body.errors)).toBe(true);
+
+    expect(body.instance).toEqual({
+      github_app_configured: true,
+      github_app_valid: true,
+      github_app_slug: 'osdi-app',
+      signing_key_configured: true,
+      discord_bot_configured: true,
+    });
+    expect(body.orgs).toEqual({
+      'acme-core': {
+        github_app_installed: true,
+        config_synced: true,
+        discord_sources: 2,
+        last_error: 'latest boom',
+      },
+      'acme-labs': {
+        github_app_installed: false,
+        config_synced: false,
+        discord_sources: 0,
+        last_error: null,
+      },
+    });
+
+    // Without GITHUB_APP_SLUG env override, health falls back to the cached non-secret D1 slug.
+    const cachedEnv = createTestEnv(d1, {
+      GITHUB_APP_ID: '4242',
+      GITHUB_APP_PRIVATE_KEY: pem,
+      GITHUB_WEBHOOK_SECRET: 'whsec_test',
+      GITHUB_APP_SLUG: undefined,
+    });
+    const cachedBody = (await (
+      await app.request('/api/v1/health', { method: 'GET' }, cachedEnv)
+    ).json()) as Record<string, any>;
+    expect(cachedBody.instance.github_app_slug).toBe('cached-app');
+
+    await d1.prepare("DELETE FROM system_kv WHERE key = 'github_app_slug'").run();
+
+    // Missing Worker Secrets report disabled readiness.
+    const missingEnv = createTestEnv(d1, {
+      GITHUB_APP_ID: undefined,
+      GITHUB_APP_PRIVATE_KEY: undefined,
+      GITHUB_WEBHOOK_SECRET: undefined,
+      GITHUB_APP_SLUG: undefined,
+      DISCORD_BOT_TOKEN: undefined,
+      ED25519_PRIVATE_KEY: undefined,
+    });
+    const missing = (await (
+      await app.request('/api/v1/health', { method: 'GET' }, missingEnv)
+    ).json()) as Record<string, any>;
+    expect(missing.instance).toEqual({
+      github_app_configured: false,
+      github_app_valid: false,
+      github_app_slug: null,
+      signing_key_configured: false,
+      discord_bot_configured: false,
+    });
+
+    // Configured-but-invalid PEM is distinguished from missing config.
+    const invalidEnv = createTestEnv(d1, {
+      GITHUB_APP_ID: '4242',
+      GITHUB_APP_PRIVATE_KEY: 'not-a-valid-pem',
+      GITHUB_WEBHOOK_SECRET: 'whsec_test',
+      ED25519_PRIVATE_KEY: '{"kty":"OKP","crv":"Ed25519"}',
+      DISCORD_BOT_TOKEN: '   ',
+    });
+    const invalid = (await (
+      await app.request('/api/v1/health', { method: 'GET' }, invalidEnv)
+    ).json()) as Record<string, any>;
+    expect(invalid.instance).toEqual({
+      github_app_configured: true,
+      github_app_valid: false,
+      github_app_slug: null,
+      signing_key_configured: false,
+      discord_bot_configured: false,
+    });
+
+    // Partial GitHub App secrets are not configured even if the PEM itself is valid.
+    const partialEnv = createTestEnv(d1, {
+      GITHUB_APP_ID: '4242',
+      GITHUB_APP_PRIVATE_KEY: pem,
+      GITHUB_WEBHOOK_SECRET: undefined,
+    });
+    const partial = (await (
+      await app.request('/api/v1/health', { method: 'GET' }, partialEnv)
+    ).json()) as Record<string, any>;
+    expect(partial.instance.github_app_configured).toBe(false);
+    expect(partial.instance.github_app_valid).toBe(false);
+  });
+
+  it('serves pubkey derived from ED25519_PRIVATE_KEY alone and returns 503 when unset', async () => {
+    const { d1, close } = createTestDb();
+    cleanups.push(close);
+    const app = createApp();
+
+    const unsetEnv = createTestEnv(d1, {
+      ED25519_PRIVATE_KEY: undefined,
+      ED25519_PUBLIC_JWK: undefined,
+    });
+    const missing = await app.request('/.well-known/osdi-pubkey.json', { method: 'GET' }, unsetEnv);
+    expect(missing.status).toBe(503);
+    expect(await missing.json()).toEqual({
+      ok: false,
+      error: 'signing_key_not_configured',
+      message:
+        'Ed25519 signing key is not configured. Run `osdi setup` to configure Worker Secrets.',
+    });
+
+    const env = createTestEnv(d1);
+    expect(env.ED25519_PUBLIC_JWK).toBeUndefined();
+    const res = await app.request('/.well-known/osdi-pubkey.json', { method: 'GET' }, env);
+    expect(res.status).toBe(200);
+    const pubkey = (await res.json()) as Record<string, unknown>;
+    expect(pubkey).toMatchObject({
+      kty: 'OKP',
+      crv: 'Ed25519',
+      x: TEST_ED25519_PRIVATE_JWK.x,
+    });
+    expect(pubkey.d).toBeUndefined();
+  });
+
+  it('returns 404 for removed GET and POST /api/internal/bootstrap', async () => {
+    const { d1, close } = createTestDb();
+    cleanups.push(close);
+    const env = createTestEnv(d1);
+    const app = createApp();
+    const headers = {
+      authorization: 'Bearer test-admin-token',
+      'content-type': 'application/json',
+    };
+
+    const getRes = await app.request('/api/internal/bootstrap', { method: 'GET', headers }, env);
+    expect(getRes.status).toBe(404);
+    const postRes = await app.request(
+      '/api/internal/bootstrap',
+      { method: 'POST', headers, body: '{}' },
+      env,
+    );
+    expect(postRes.status).toBe(404);
+  });
+
+  it('returns 503 database_not_migrated on /api/v1/health for an unmigrated D1', async () => {
+    const { d1, close } = createTestDb({ migrate: false });
+    cleanups.push(close);
+    const env = createTestEnv(d1);
+    const app = createApp();
+    const res = await app.request('/api/v1/health', { method: 'GET' }, env);
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({
+      ok: false,
+      error: 'database_not_migrated',
+      message:
+        'D1 schema is not initialized. Run: mise run migrate (or cf d1 migrations apply <database_id> --dir <migrations_dir>)',
+    });
   });
 });

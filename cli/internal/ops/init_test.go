@@ -9,6 +9,12 @@ import (
 	osdiconfig "github.com/xaclabs/osdi/cli/internal/config"
 )
 
+func TestDefaultOSDIVersionV020(t *testing.T) {
+	if got := DefaultOSDIVersion(); got != "v0.2.0" {
+		t.Fatalf("DefaultOSDIVersion() = %q, want v0.2.0", got)
+	}
+}
+
 func TestScaffoldWithOptionsCloudflareBackends(t *testing.T) {
 	for _, backend := range []string{"s3", "hcp", "local"} {
 		t.Run(backend, func(t *testing.T) {
@@ -60,8 +66,25 @@ func TestScaffoldWithOptionsCloudflareBackends(t *testing.T) {
 				t.Fatalf("sources.yaml missing uncommented discord entry:\n%s", sourcesYAML)
 			}
 			mise, _ := os.ReadFile(filepath.Join(dir, "mise.toml"))
-			if !strings.Contains(string(mise), `[tools."http:osdi"]`) || !strings.Contains(string(mise), `node = "24"`) || !strings.Contains(string(mise), "terraform") || !strings.Contains(string(mise), `"npm:cf"`) || !strings.Contains(string(mise), "[tasks.validate]") || !strings.Contains(string(mise), "[tasks.migrate]") || !strings.Contains(string(mise), "CLOUDFLARE_ACCOUNT_ID") {
-				t.Fatalf("mise.toml unexpected:\n%s", mise)
+			miseText := string(mise)
+			for _, want := range []string{
+				`[tools."http:osdi"]`,
+				"terraform = \"1.17.3\"",
+				`node = "24"`,
+				`"npm:cf" = "latest"`,
+				"[tasks.validate]",
+				"[tasks.plan]",
+				"[tasks.apply]",
+				"[tasks.migrate]",
+				"[tasks.setup]",
+				"osdi setup",
+				"terraform -chdir=infra init -upgrade && terraform -chdir=infra apply",
+				"CLOUDFLARE_ACCOUNT_ID",
+				`cf d1 migrations apply "$(terraform -chdir=infra output -raw d1_database_id)" --dir "$(terraform -chdir=infra output -raw migrations_dir)"`,
+			} {
+				if !strings.Contains(miseText, want) {
+					t.Fatalf("mise.toml missing %q:\n%s", want, miseText)
+				}
 			}
 			if _, err := os.Stat(filepath.Join(dir, ".github/workflows/osdi-push.yml")); !os.IsNotExist(err) {
 				t.Fatalf("osdi-push workflow should not be scaffolded, stat err=%v", err)
@@ -71,9 +94,11 @@ func TestScaffoldWithOptionsCloudflareBackends(t *testing.T) {
 			if !strings.Contains(versionsText, `required_version = ">= 1.5.0"`) ||
 				!strings.Contains(versionsText, `source  = "cloudflare/cloudflare"`) ||
 				!strings.Contains(versionsText, `version = "~> 5.0"`) ||
-				!strings.Contains(versionsText, `source  = "hashicorp/random"`) ||
 				!strings.Contains(versionsText, `provider "cloudflare" {}`) {
 				t.Fatalf("versions.tf unexpected:\n%s", versionsText)
+			}
+			if strings.Contains(versionsText, "hashicorp/random") || strings.Contains(versionsText, "random") {
+				t.Fatalf("versions.tf must not depend on hashicorp/random:\n%s", versionsText)
 			}
 			switch backend {
 			case "s3":
@@ -85,37 +110,51 @@ func TestScaffoldWithOptionsCloudflareBackends(t *testing.T) {
 					t.Fatalf("versions.tf hcp backend unexpected:\n%s", versionsText)
 				}
 			case "local":
-				if !strings.Contains(versionsText, "terraform.tfstate") || !strings.Contains(versionsText, "development/testing only") {
-					t.Fatalf("versions.tf local backend unexpected:\n%s", versionsText)
+				if strings.Contains(versionsText, "backend \"") || strings.Contains(versionsText, "cloud {") {
+					t.Fatalf("versions.tf local backend should be clean (no backend/cloud block):\n%s", versionsText)
 				}
 			}
 			mainTF, _ := os.ReadFile(filepath.Join(dir, "infra/main.tf"))
 			mainText := string(mainTF)
 			for _, want := range []string{
-				`variable "cloudflare_account_id"`,
 				`variable "zone_id"`,
+				`variable "cloudflare_account_id"`,
 				`source = "https://github.com/xaclabs/osdi/releases/download/v0.2.0/osdi-cloudflare-v0.2.0.zip"`,
-				`cloudflare_account_id = var.cloudflare_account_id`,
 				`zone_id               = var.zone_id`,
+				`cloudflare_account_id = var.cloudflare_account_id`,
 				`domain                = "open.demo.dev"`,
 				`site_name             = "Demo Org"`,
 				`orgs                  = ["demo-org"]`,
 				`output "cloudflare_account_id"`,
+				`output "worker_name"`,
 				`output "public_url"`,
 				`output "d1_database_id"`,
 				`output "migrations_dir"`,
-				`output "admin_token"`,
 			} {
 				if !strings.Contains(mainText, want) {
 					t.Fatalf("main.tf missing %q:\n%s", want, mainText)
 				}
 			}
+			if strings.Contains(mainText, `output "admin_token"`) || strings.Contains(mainText, "admin_token") {
+				t.Fatalf("main.tf must not expose an admin_token secret output:\n%s", mainText)
+			}
+			zoneVarIdx := strings.Index(mainText, `variable "zone_id"`)
+			acctVarIdx := strings.Index(mainText, `variable "cloudflare_account_id"`)
+			if zoneVarIdx < 0 || acctVarIdx < 0 || zoneVarIdx > acctVarIdx {
+				t.Fatalf("main.tf must declare zone_id before cloudflare_account_id:\n%s", mainText)
+			}
 			tfvars, _ := os.ReadFile(filepath.Join(dir, "infra/terraform.tfvars.example"))
-			if !strings.Contains(string(tfvars), "cloudflare_account_id") || !strings.Contains(string(tfvars), "zone_id") {
+			if !strings.Contains(string(tfvars), "cloudflare_account_id") || !strings.Contains(string(tfvars), "zone_id") ||
+				!strings.Contains(string(tfvars), "Cloudflare Dashboard") {
 				t.Fatalf("tfvars example unexpected:\n%s", tfvars)
 			}
+			zoneIDIdx := strings.Index(string(tfvars), "zone_id")
+			accountIDIdx := strings.Index(string(tfvars), "cloudflare_account_id")
+			if zoneIDIdx < 0 || accountIDIdx < 0 || zoneIDIdx > accountIDIdx {
+				t.Fatalf("tfvars example should list zone_id before cloudflare_account_id:\n%s", tfvars)
+			}
 			gitignore, _ := os.ReadFile(filepath.Join(dir, ".gitignore"))
-			for _, want := range []string{"*.tfstate*", "*.tfvars", "backend.hcl", ".terraform/", ".mise.local.toml"} {
+			for _, want := range []string{"*.tfstate*", "*.tfvars", "!*.tfvars.example", "backend.hcl", ".terraform/", ".mise.local.toml"} {
 				if !strings.Contains(string(gitignore), want) {
 					t.Fatalf(".gitignore missing %q:\n%s", want, gitignore)
 				}
@@ -127,6 +166,34 @@ func TestScaffoldWithOptionsCloudflareBackends(t *testing.T) {
 				t.Fatalf("scaffold YAML does not compile: %v", err)
 			}
 		})
+	}
+}
+
+func TestScaffoldWithOptionsDefaultsLocalBackendAndContribDomain(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "demo-org", ".osdi")
+	if _, err := ScaffoldWithOptions(InitOptions{
+		Dir:    dir,
+		Org:    "demo-org",
+		Deploy: "cloudflare",
+	}); err != nil {
+		t.Fatalf("ScaffoldWithOptions: %v", err)
+	}
+	osdiYAML, _ := os.ReadFile(filepath.Join(dir, "osdi.yaml"))
+	if !strings.Contains(string(osdiYAML), "osdi_endpoint: https://contrib.demo-org.dev") {
+		t.Fatalf("default domain should be contrib.<org>.dev:\n%s", osdiYAML)
+	}
+	versions, _ := os.ReadFile(filepath.Join(dir, "infra/versions.tf"))
+	versionsText := string(versions)
+	if strings.Contains(versionsText, `backend "s3"`) || strings.Contains(versionsText, "cloud {") || strings.Contains(versionsText, "hashicorp/random") {
+		t.Fatalf("default local backend versions.tf should be clean:\n%s", versionsText)
+	}
+	mainTF, _ := os.ReadFile(filepath.Join(dir, "infra/main.tf"))
+	if !strings.Contains(string(mainTF), `domain                = "contrib.demo-org.dev"`) {
+		t.Fatalf("main.tf domain unexpected:\n%s", mainTF)
+	}
+	mise, _ := os.ReadFile(filepath.Join(dir, "mise.toml"))
+	if !strings.Contains(string(mise), "Local Terraform state") && !strings.Contains(string(mise), "local") {
+		t.Fatalf("mise.toml should document local state default:\n%s", mise)
 	}
 }
 

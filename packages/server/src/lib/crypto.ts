@@ -1,7 +1,6 @@
 /**
  * Web Crypto helpers used across the Worker:
  * - HMAC-SHA256 verification
- * - AES-256-GCM encryption for secrets at rest (`system_kv.is_secret = 1`)
  * - Ed25519 signing key generation / signing / verification
  * - JWT helpers for GitHub App (RS256) signing
  */
@@ -23,7 +22,6 @@ export {
 };
 
 const encoder = new TextEncoder();
-const decoder = new TextDecoder();
 
 function bs(bytes: Uint8Array): BufferSource {
   return bytes as unknown as BufferSource;
@@ -108,58 +106,6 @@ export async function verifyGithubSignature(
   if (!/^[0-9a-f]{64}$/.test(provided)) return false;
   const expected = await hmacSha256Hex(secret, body);
   return timingSafeEqualStrings(expected, provided);
-}
-
-// ---------------------------------------------------------------------------
-// AES-256-GCM secret encryption
-// ---------------------------------------------------------------------------
-
-async function decodeMasterKey(masterKey: string): Promise<Uint8Array> {
-  const value = masterKey.trim();
-  // Hex encoded 32-byte key
-  if (/^[0-9a-fA-F]{64}$/.test(value)) return hexToBytes(value);
-  // base64 / base64url encoded 32-byte key
-  if (/^[A-Za-z0-9+/_-]+={0,2}$/.test(value) && value.length >= 40) {
-    try {
-      const decoded = base64UrlToBytes(value);
-      if (decoded.length === 32) return decoded;
-    } catch {
-      // fall through
-    }
-  }
-  // Raw string / fallback: derive a deterministic 32-byte key with SHA-256.
-  // Callers should supply a 32-byte base64/hex key in production.
-  return sha256Bytes(value);
-}
-
-async function importMasterKey(masterKey: string): Promise<CryptoKey> {
-  const raw = await decodeMasterKey(masterKey);
-  return crypto.subtle.importKey('raw', bs(raw), { name: 'AES-GCM' }, false, [
-    'encrypt',
-    'decrypt',
-  ]);
-}
-
-export async function encryptSecret(plaintext: string, masterKey: string): Promise<string> {
-  const key = await importMasterKey(masterKey);
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const cipher = await crypto.subtle.encrypt(
-    { name: 'AES-GCM', iv: bs(iv) },
-    key,
-    bs(utf8(plaintext)),
-  );
-  return `v1.${bytesToBase64Url(iv)}.${bytesToBase64Url(new Uint8Array(cipher))}`;
-}
-
-export async function decryptSecret(ciphertext: string, masterKey: string): Promise<string> {
-  const parts = ciphertext.split('.');
-  if (parts.length !== 3 || parts[0] !== 'v1')
-    throw new Error('Unsupported secret ciphertext format');
-  const iv = base64UrlToBytes(parts[1]);
-  const data = base64UrlToBytes(parts[2]);
-  const key = await importMasterKey(masterKey);
-  const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bs(iv) }, key, bs(data));
-  return decoder.decode(plain);
 }
 
 // ---------------------------------------------------------------------------

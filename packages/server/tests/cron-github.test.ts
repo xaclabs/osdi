@@ -241,6 +241,9 @@ describe('Cron P2 GitHub installation self-heal + ETag catch-up + rate limit gua
           },
         );
       }
+      if (url === 'https://api.github.com/app') {
+        return json({ slug: 'acme-app' }, 200, { 'x-ratelimit-remaining': '120' });
+      }
       reconcileCalls++;
       throw new Error(`Unexpected P2 call after low rate limit: ${url}`);
     }) as unknown as typeof fetch;
@@ -334,6 +337,86 @@ describe('Cron P2 GitHub installation self-heal + ETag catch-up + rate limit gua
       .prepare('SELECT github_org FROM github_installations ORDER BY github_org')
       .all<{ github_org: string }>();
     expect(afterPartial.results).toEqual([{ github_org: 'acme-core' }]);
+  });
+
+  it('caches public github_app_slug best-effort during installation sync', async () => {
+    const { d1, close } = createTestDb();
+    cleanups.push(close);
+    const now = Date.parse('2026-06-09T00:00:00.000Z');
+    const config = parseConfig(baseConfigInput());
+    const env = createTestEnv(d1, { GITHUB_APP_SLUG: undefined });
+    let appCalls = 0;
+    const fetchImpl = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === 'https://api.github.com/app/installations?per_page=100') {
+        return json(
+          [
+            {
+              id: 777,
+              account: { id: 99, login: 'acme-core', type: 'Organization' },
+              created_at: '2026-01-01T00:00:00.000Z',
+            },
+          ],
+          200,
+          { etag: '"etag-slug"', 'x-ratelimit-remaining': '4999' },
+        );
+      }
+      if (url === 'https://api.github.com/app') {
+        appCalls++;
+        return json({ slug: 'acme-osdi' }, 200, { 'x-ratelimit-remaining': '4998' });
+      }
+      throw new Error(`Unexpected fetch: ${url}`);
+    }) as unknown as typeof fetch;
+
+    const result = await syncGithubInstallations({
+      env,
+      config,
+      jwt: 'test-jwt',
+      budget: new SubrequestBudget(10, fetchImpl),
+      now,
+    });
+    expect(result.status).toBe('ok');
+    expect(appCalls).toBe(1);
+    const row = await d1
+      .prepare("SELECT value, is_secret FROM system_kv WHERE key = 'github_app_slug'")
+      .first<{ value: string; is_secret: number }>();
+    expect(row).toEqual({ value: 'acme-osdi', is_secret: 0 });
+
+    // Once cached, later installation syncs skip the /app lookup.
+    const second = await syncGithubInstallations({
+      env,
+      config,
+      jwt: 'test-jwt',
+      budget: new SubrequestBudget(10, fetchImpl),
+      now: now + 60_000,
+    });
+    expect(second.status).toBe('ok');
+    expect(appCalls).toBe(1);
+
+    // Best-effort /app failures never fail installation sync.
+    await d1.prepare("DELETE FROM system_kv WHERE key = 'github_app_slug'").run();
+    const failingFetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === 'https://api.github.com/app/installations?per_page=100') {
+        return json([], 200, { etag: '"etag-fail"', 'x-ratelimit-remaining': '4999' });
+      }
+      if (url === 'https://api.github.com/app') {
+        return json({ message: 'boom' }, 500, { 'x-ratelimit-remaining': '4998' });
+      }
+      throw new Error(`Unexpected fetch: ${url}`);
+    }) as unknown as typeof fetch;
+    const bestEffort = await syncGithubInstallations({
+      env,
+      config,
+      jwt: 'test-jwt',
+      budget: new SubrequestBudget(10, failingFetch),
+      now: now + 120_000,
+    });
+    expect(bestEffort.status).toBe('ok');
+    const noRow = await d1
+      .prepare("SELECT value FROM system_kv WHERE key = 'github_app_slug'")
+      .first();
+    expect(noRow).toBeNull();
   });
 
   it('caches installation access tokens per org within a cron run and does not advance cursor on budget-exhausted pages', async () => {

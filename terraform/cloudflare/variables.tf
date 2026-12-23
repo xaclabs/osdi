@@ -1,13 +1,3 @@
-variable "cloudflare_account_id" {
-  description = "Cloudflare account ID that owns the OSDI Worker, D1 database, and custom domain."
-  type        = string
-
-  validation {
-    condition     = length(trimspace(var.cloudflare_account_id)) > 0
-    error_message = "cloudflare_account_id must be a non-empty Cloudflare account ID."
-  }
-}
-
 variable "zone_id" {
   description = "Cloudflare Zone ID for the DNS zone that contains domain."
   type        = string
@@ -15,6 +5,16 @@ variable "zone_id" {
   validation {
     condition     = length(trimspace(var.zone_id)) > 0
     error_message = "zone_id must be a non-empty Cloudflare Zone ID."
+  }
+}
+
+variable "cloudflare_account_id" {
+  description = "Cloudflare account ID that owns the OSDI Worker, D1 database, and custom domain."
+  type        = string
+
+  validation {
+    condition     = length(trimspace(var.cloudflare_account_id)) > 0
+    error_message = "cloudflare_account_id must be a non-empty Cloudflare account ID."
   }
 }
 
@@ -136,83 +136,5 @@ variable "compatibility_date" {
   validation {
     condition     = can(regex("^\\d{4}-\\d{2}-\\d{2}$", var.compatibility_date))
     error_message = "compatibility_date must be a YYYY-MM-DD date."
-  }
-}
-
-variable "master_key" {
-  description = "Optional base64-encoded 32-byte AES-256-GCM master key override bound as OSDI_MASTER_KEY. When null, Terraform generates one with random_bytes."
-  type        = string
-  default     = null
-  sensitive   = true
-  nullable    = true
-
-  validation {
-    condition     = var.master_key == null ? true : try(length(base64decode(var.master_key)) == 32, false)
-    error_message = "master_key must be null or a base64-encoded 32-byte key."
-  }
-}
-
-variable "admin_token" {
-  description = "Optional Bearer token override bound as OSDI_ADMIN_TOKEN for local osdi setup, osdi backfill, and internal admin endpoints. When null, Terraform generates one with random_password."
-  type        = string
-  default     = null
-  sensitive   = true
-  nullable    = true
-
-  validation {
-    condition     = var.admin_token == null ? true : length(trimspace(var.admin_token)) > 0
-    error_message = "admin_token must be null or a non-empty string."
-  }
-}
-
-variable "github_app_id" {
-  description = "Optional pure-Terraform override for the Public GitHub App ID bound as GITHUB_APP_ID. Leave null when configuring the GitHub App via the local `osdi setup` wizard."
-  type        = string
-  default     = null
-  sensitive   = true
-  nullable    = true
-
-  validation {
-    condition     = var.github_app_id == null ? true : length(trimspace(var.github_app_id)) > 0
-    error_message = "github_app_id must be null or a non-empty string."
-  }
-}
-
-variable "github_app_private_key" {
-  description = "Optional pure-Terraform override for the GitHub App PEM private key bound as GITHUB_APP_PRIVATE_KEY. Leave null when configuring the GitHub App via the local `osdi setup` wizard."
-  type        = string
-  default     = null
-  sensitive   = true
-  nullable    = true
-
-  validation {
-    condition     = var.github_app_private_key == null ? true : length(trimspace(var.github_app_private_key)) > 0
-    error_message = "github_app_private_key must be null or a non-empty PEM string."
-  }
-}
-
-variable "github_webhook_secret" {
-  description = "Optional pure-Terraform override for the GitHub webhook HMAC secret bound as GITHUB_WEBHOOK_SECRET. Leave null when configuring the GitHub App via the local `osdi setup` wizard."
-  type        = string
-  default     = null
-  sensitive   = true
-  nullable    = true
-
-  validation {
-    condition     = var.github_webhook_secret == null ? true : length(trimspace(var.github_webhook_secret)) > 0
-    error_message = "github_webhook_secret must be null or a non-empty string."
-  }
-}
-
-variable "discord_bot_token" {
-  description = "Optional pure-Terraform override for the read-only Discord Bot token bound as DISCORD_BOT_TOKEN. Leave null when configuring the Discord Bot Token via the local `osdi setup` wizard."
-  type        = string
-  default     = null
-  sensitive   = true
-  nullable    = true
-
-  validation {
-    condition     = var.discord_bot_token == null ? true : length(trimspace(var.discord_bot_token)) > 0
-    error_message = "discord_bot_token must be null or a non-empty string."
   }
 }

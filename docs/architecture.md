@@ -41,7 +41,7 @@
 │  │  Ingress & Sync     │  │  Hono API (OpenAPI 3.1) │  │ Workers Static   │  │
 │  │  • /webhooks/github │  │  • /api/v1/meta, orgs   │  │ Assets           │  │
 │  │  • /api/internal/*  │  │  • /api/v1/threads?q=   │  │ • React + Vite   │  │
-│  │  • Local bootstrap  │  │  • /api/v1/context?uri= │  │   + Tailwind SPA │  │
+│  │  • Admin backfill   │  │  • /api/v1/context?uri= │  │   + Tailwind SPA │  │
 │  │  • Cron (*/3 min)   │  │  • /api/v1/triage       │  │ • Org Pulse 大屏 │  │
 │  │    Budget ≤ 35 req  │  │  • /c/:u/proof.json     │  │ • 事实与治理检索 │  │
 │  │    P1: Discord REST │  │  • /c/:u/card.svg       │  │ • 贡献者证明页   │  │
@@ -109,14 +109,13 @@ OSDI 仅支持 **1 个 Public GitHub App**（归属生态主 Org 或独立账号
 
 ### 3.4 本地 Human-in-the-loop 与运维接口鉴权
 - **`osdi apply`（本地）**：直接调用本机 `gh auth token`（回退 `GITHUB_TOKEN` 环境变量），执行前检查所需 scope（`admin:org`, `repo`），缺失时提示用户运行 `gh auth refresh -s admin:org`。
-- **`osdi backfill`（本地批量导入）**：调用 `POST /api/internal/ingest/batch`，使用 `Authorization: Bearer <OSDI_ADMIN_TOKEN>`（Cloudflare Worker Secret）鉴权。
+- **`osdi backfill`（本地批量导入）**：调用 `POST /api/internal/ingest/batch`，使用 `Authorization: Bearer <admin token>`（由 `osdi setup` 原子写入的 Cloudflare Worker Secret）鉴权。
 
-### 3.5 配置注入与密钥管理（Terraform Variables 收敛，拒绝环境变量蔓延）
-- **单一非敏感配置绑定（`OSDI_CONFIG`）**：用户仅在 Terraform `variables.tf` 中声明强类型变量（`orgs`、`site_name`、`domain`、`events` 等），由 Terraform 自动序列化为 **1 个 JSON 绑定 `OSDI_CONFIG`** 注入 Worker，服务端启动时用 Zod 一次解析校验，彻底消除零散环境变量负担。
-- **极简密钥与本地 `osdi setup` 引导**：
-  - 部署仅需 2 个基础 Secret（由 Terraform 直接绑定为 `secret_text` 或自动生成）：`OSDI_MASTER_KEY`（32 字节 AES-256-GCM 主密钥）、`OSDI_ADMIN_TOKEN`（本地 `osdi setup` 与 `backfill` 运维口令）；不存在一次性向导令牌或公开 `/setup` 网页。
-  - 本地 `osdi setup` 通过 `127.0.0.1` 交互式浏览器流程完成 **Public GitHub App Manifest** 创建与安装、可选填写只读 Discord Bot Token，随后以 `OSDI_ADMIN_TOKEN` 调用 `POST /api/internal/bootstrap`；获取的 `github_app_id`、`github_app_private_key`、`github_webhook_secret`、可选的 `discord_bot_token` 与自动生成的 Ed25519 签名密钥对均经 **AES-256-GCM** 加密后写入 D1 `system_kv` 表（`is_secret = 1`）。
-  - 若管理员偏好纯 Terraform 管理全部密钥，也可通过可选 Terraform 敏感变量直接绑定为 Worker Secrets（`GITHUB_APP_ID`、`GITHUB_APP_PRIVATE_KEY`、`GITHUB_WEBHOOK_SECRET`、`DISCORD_BOT_TOKEN`）；运行时优先读取 Secret 绑定覆盖 D1 `system_kv`。
+### 3.5 零密钥 Terraform 与配置注入（Zero-Secret Terraform + Worker Secrets）
+- **单一非敏感配置绑定（`OSDI_CONFIG`）**：用户仅在 Terraform `variables.tf` 中声明强类型变量（`zone_id`、`cloudflare_account_id`、`orgs`、`site_name`、`domain`、`events` 等），由 Terraform 自动序列化为 **1 个 JSON 绑定 `OSDI_CONFIG`** 注入 Worker，服务端启动时用 Zod 一次解析校验，彻底消除零散环境变量负担。
+- **Terraform 模块 100% 零密钥**：`terraform/cloudflare` 仅依赖 Cloudflare Provider v5（`cloudflare/cloudflare ~> 5.0`），**不依赖 `hashicorp/random`**，无任何敏感变量或敏感输出；仅保留 `DB` 与 `OSDI_CONFIG` 两个非敏感绑定，并在 `cloudflare_workers_script` 上设置 `keep_bindings = ["secret_text"]`，确保外部写入的 Worker Secrets 在每次 `terraform apply` 后原样保留。**`tfstate` 与 D1 中均不存储任何密钥**。
+- **`osdi setup` 原子写入 Cloudflare Worker Secrets**：交互式向导完成 Public GitHub App Manifest 注册与安装、自动生成 Ed25519 签名密钥对、可选录入只读 Discord Bot Token，并将 GitHub App 凭据、Webhook Secret、Ed25519 私钥与可选的 Discord Bot Token 等全部密钥原子推送到 Cloudflare Worker Secrets；不存在公开 `/setup` 网页，也不在 GitHub 或 Terraform state 中保存密钥。
+- **最小权限一次性 Token**：部署仅需一次性 3 权限 `CLOUDFLARE_API_TOKEN`（`Account | D1: Edit`、`Account | Workers Scripts: Edit`、`Zone | Workers Routes: Edit`），由 `osdi setup` 本地收集，部署完成后即撤销。
 
 ---
 
@@ -289,13 +288,13 @@ D1 org_configs + ingest_sources (per-org namespace)
 
 所有跨 Org 实体均使用 **`github_org` 或 `repo_full_name` (`<org>/<repo>`)** 全限定标识，彻底避免多 Org 仓库/团队重名冲突；所有时间戳统一存储为 **Unix Epoch 毫秒（`INTEGER`）**。
 
-### 5.1 系统配置、密钥与 GitHub App 安装态（2 张表）
+### 5.1 系统状态与 GitHub App 安装态（2 张表）
 ```sql
--- 合并系统配置与 AES-GCM 加密密钥（is_secret=1 时 value 为密文）
+-- 系统状态与公开元数据（所有密钥统一存于 Cloudflare Worker Secrets，绝不入 D1）
 CREATE TABLE system_kv (
-  key        TEXT PRIMARY KEY, -- 'setup_locked' | 'ed25519_public_jwk' | 'github_app_id' | 'github_app_private_key' | 'github_webhook_secret' | 'discord_bot_token' | 'ed25519_private_key'
+  key        TEXT PRIMARY KEY, -- 'ed25519_public_jwk' | 'webhook_last_received_at' | 'setup_locked'
   value      TEXT NOT NULL,
-  is_secret  INTEGER NOT NULL DEFAULT 0,
+  is_secret  INTEGER NOT NULL DEFAULT 0, -- 兼容保留字段；密钥不落 D1
   updated_at INTEGER NOT NULL
 );
 
@@ -632,8 +631,7 @@ CREATE INDEX idx_sync_tasks_sched ON sync_tasks(priority ASC, next_run_at ASC);
 | 端点 | 鉴权方式 | 用途 |
 | :--- | :--- | :--- |
 | `POST /webhooks/github` | HMAC-SHA256 | 接收 Public GitHub App 事件流（含 `<org>/.osdi` `push` 自动同步触发） |
-| `POST /api/internal/ingest/batch` | Admin Token | 接收 `osdi backfill` 批量历史数据 |
-| `GET/POST /api/internal/bootstrap` | `OSDI_ADMIN_TOKEN`（Bearer） | 本地 `osdi setup` 初始化：读取状态、写入 GitHub App / Discord 配置并生成 Ed25519 密钥（零公开 `/setup` 网页） |
+| `POST /api/internal/ingest/batch` | Admin Token（Cloudflare Worker Secret） | 接收 `osdi backfill` 批量历史数据 |
 
 ---
 
@@ -660,8 +658,8 @@ CLI 基于 **Go + `fang` + Charm v2 (`bubbletea/v2`, `bubbles/v2`, `lipgloss/v2`
   - `osdi plan [--format md] [--detailed-exitcode]`（只读实时对比 YAML 与线上 GitHub 状态，也是唯一的漂移检测入口）
   - `osdi apply`（本地借用 `gh auth token` 执行，破坏性变更强制人工确认）
 - **初始化与运维**：
-  - `osdi init`（交互式向导：生成 `<org>/.osdi` YAML + `$schema` + `mise.toml` + 标准 GitHub Actions Workflows + 可选 `infra/` Terraform 目录）
-  - `osdi setup`（本地 `127.0.0.1` 交互式 GitHub App Manifest 与可选 Discord Bot Token 引导，调用 `POST /api/internal/bootstrap`）
+  - `osdi init`（交互式表单：生成公开仓库文件 —— `<org>/.osdi` YAML + `$schema`、`mise.toml`、标准 GitHub Actions Workflows 与可选 `infra/` Terraform 目录，默认本地 state）
+  - `osdi setup`（交互式 `huh` 向导：选择 Self-hosted / OSDI Cloud / Custom，经 `mise` 安装工具链，收集 `zone_id`、`cloudflare_account_id` 与一次性 3 权限 `CLOUDFLARE_API_TOKEN`，执行 `terraform apply` 与 `cf d1 migrations apply`，注册只读 GitHub App、生成 Ed25519 密钥并可选接入 Discord Bot，将全部密钥原子写入 Cloudflare Worker Secrets，每一步检查结果均清晰打印）
   - `osdi backfill [--org ...] [--since YYYY-MM-DD] [--repo ...] [--discord]`
   - `osdi tui`（可选人类交互式终端浏览器）
 
@@ -689,14 +687,14 @@ CLI 基于 **Go + `fang` + Charm v2 (`bubbletea/v2`, `bubbles/v2`, `lipgloss/v2`
 
 ## 10. 自部署与 Terraform 基础设施
 
-官方提供自包含可复用 Terraform Module（[`terraform/cloudflare`](../terraform/cloudflare/README.md)），供各组织在自己的**私有运维仓库**（如 `osdi-cloud`）或 `osdi init` 生成的 `infra/` 目录中通过 Git ref 远程引用。模块本身**不包含任何 `backend` 配置**（远端状态归调用方根模块），并在**单次 `terraform apply`** 内完成：D1 数据库、预构建 `cloudflare_workers_script`（`worker.js` + `assets/` + 全部绑定与 Secrets）、自定义域名与单体 Cron Trigger。官网与文档站（`packages/docs`）仍属于一次性静态配置，直接通过 Cloudflare Workers Builds（Git Integration）托管，**0 Terraform、0 GitHub Secrets**。部署输入全部抽象为强类型 **Terraform Variables**（无一次性向导令牌、两阶段资源挂载开关或 Cron 开关）：
+官方提供自包含、**100% 零密钥**的可复用 Terraform Module（[`terraform/cloudflare`](../terraform/cloudflare/README.md)），仅依赖 Cloudflare Provider v5（`cloudflare/cloudflare ~> 5.0`），不使用 `hashicorp/random`，不定义任何敏感变量或敏感输出。它供各组织在自己的公开 `<org>/.osdi` 仓库 `infra/` 目录（或私有运维仓库）中通过固定版本 Release Asset 引用，模块本身**不包含任何 `backend` 配置**（默认使用本地 state，远端状态归调用方根模块），并在**单次 `terraform apply`** 内完成：D1 数据库、预构建 `cloudflare_workers_script`（`worker.js` + `assets/` + `DB` / `OSDI_CONFIG` 两个非敏感绑定）、自定义域名与单体 Cron Trigger。模块显式设置 `keep_bindings = ["secret_text"]`，因此由 `osdi setup` 写入 Cloudflare Worker Secrets 的密钥在每次 `terraform apply` 后都会原样保留；**`tfstate` 与 D1 中均零密钥**。官网与文档站（`packages/docs`）仍属于一次性静态配置，直接通过 Cloudflare Pages / Workers Builds（Git Integration）托管，**0 Terraform、0 GitHub Secrets**。部署输入全部抽象为强类型 **Terraform Variables**（无一次性向导令牌、两阶段资源挂载开关或 Cron 开关）：
 
 ```hcl
 module "osdi" {
-  source = "github.com/<osdi-repo>//terraform/cloudflare?ref=v1.0.0"
+  source = "https://github.com/xaclabs/osdi/releases/download/v0.2.0/osdi-cloudflare-v0.2.0.zip"
 
-  cloudflare_account_id = var.cf_account_id
   zone_id               = var.cf_zone_id
+  cloudflare_account_id = var.cf_account_id
   domain                = "osdi.acme.dev"
   site_name             = "Acme Open Source"
   orgs                  = ["acme-core", "acme-plugins"]
@@ -713,26 +711,23 @@ module "osdi" {
 }
 ```
 
-**标准五步上线流程**：
+**标准两步上线流程（v0.2.0）**：
 
-1. **`osdi init`**：交互式向导生成 `.osdi` YAML + `$schema`、`mise.toml`、GitHub Actions Workflows 与可选 `infra/` Terraform 目录。
-2. **`mise install`**：按 `mise.toml` 安装固定版本工具链。
-3. **单次 `terraform apply`**：`cd infra && export CLOUDFLARE_API_TOKEN="..." && terraform init && terraform apply` 拉取 GitHub Release Asset 中的自包含部署包 `osdi-cloudflare-vX.Y.Z.zip`（零源码 clone、零 Node/pnpm/Vite 构建）。
-4. **显式人工触发远端 D1 迁移**（Cloudflare CLI `cf` + D1 Time Travel 自动备份，零临时配置文件）：
-   ```bash
-   mise run migrate
-   # 等价原始命令（直接复用 CLOUDFLARE_API_TOKEN，无需 cf auth login）：
-   CLOUDFLARE_ACCOUNT_ID="$(terraform -chdir=infra output -raw cloudflare_account_id)" cf d1 migrations apply "$(terraform -chdir=infra output -raw d1_database_id)" \
-     --dir "$(terraform -chdir=infra output -raw migrations_dir)"
-   ```
-5. **本地 `127.0.0.1` 引导**：
-   ```bash
-   export OSDI_ADMIN_TOKEN="$(terraform -chdir=infra output -raw admin_token)"
-   osdi setup
-   ```
-   本地交互式浏览器流程完成 Public GitHub App Manifest 创建/安装与可选 Discord Bot Token 录入，随后以 Admin Token 调用 `POST /api/internal/bootstrap`，将凭据经 AES-256-GCM 加密写入 D1 `system_kv` 并自动生成 Ed25519 签名密钥对；**不存在公开 `/setup` 网页**。
+1. **`osdi init`**：交互式表单生成公开仓库文件 —— `.osdi` YAML + `$schema`、`mise.toml`、GitHub Actions Workflows，以及可选 `infra/` Terraform 目录（默认本地 state）。
+2. **`osdi setup`**：交互式 `huh` 向导，一次完成：
+   - 选择 **Self-hosted** / **OSDI Cloud** / **Custom**；
+   - 经 `mise` 安装固定版本工具链；
+   - 收集 `zone_id` 与 `cloudflare_account_id` 写入 `infra/terraform.tfvars`（顺序与 Cloudflare Dashboard API 面板一致），并收集一次性 3 权限 `CLOUDFLARE_API_TOKEN`（`Account | D1: Edit`、`Account | Workers Scripts: Edit`、`Zone | Workers Routes: Edit`）；
+   - 运行 `terraform apply` 拉取自包含部署包并创建资源，随后运行 `cf d1 migrations apply` 应用远端 D1 迁移（D1 Time Travel 自动备份，无需 `cf auth login`）；
+   - 注册只读 Public GitHub App、自动生成 Ed25519 签名密钥对，并可选接入只读 Discord Bot（开启 `MESSAGE_CONTENT` Privileged Intent）；
+   - 将全部密钥原子写入 **Cloudflare Worker Secrets** —— `tfstate` 与 D1 均零密钥；每一步检查结果都会清晰打印；
+   - **无需 R2 桶、无需绑定信用卡**。
 
-**密钥与配置绑定**：Terraform 将 `OSDI_CONFIG` 以单一 `plain_text` JSON 绑定注入 Worker，并直接绑定 `OSDI_MASTER_KEY`、`OSDI_ADMIN_TOKEN`（以及可选的 `GITHUB_APP_ID` / `GITHUB_APP_PRIVATE_KEY` / `GITHUB_WEBHOOK_SECRET` / `DISCORD_BOT_TOKEN`）`secret_text` 绑定；运行时 Secret 绑定优先于 D1 `system_kv`。上游版本升级只需切换 release bundle 后 `terraform apply`，若 `migrations/` 有变更再重复第 4 步。
+**单步逃生舱（可选）**：`osdi init` 后若希望手动执行基础设施步骤，可导出 `CLOUDFLARE_API_TOKEN` 并填好 `infra/terraform.tfvars`，运行 `mise run apply` 与 `mise run migrate`（等价于 `terraform -chdir=infra init && terraform -chdir=infra apply` 与基于 Terraform outputs 的 `cf d1 migrations apply`）。
+
+**可选团队远端状态**：默认本地 state 开箱即用且不含任何密钥；团队可随时运行 `terraform -chdir=infra init -migrate-state` 迁移到 HCP Terraform（免费、无需绑卡）或 Cloudflare R2 / S3。由于 `tfstate` 零密钥，远端后端只解决协作与状态锁，不承担密钥保管职责。
+
+**密钥与配置绑定**：Terraform 仅将 `OSDI_CONFIG` 以单一 `plain_text` JSON 绑定注入 Worker，并保留 `DB` D1 绑定；所有密钥由 `osdi setup` 原子写入 Cloudflare Worker Secrets，`keep_bindings = ["secret_text"]` 保证升级 `terraform apply` 不丢失。上游版本升级只需切换 release bundle 版本，运行 `terraform -chdir=infra init -upgrade && mise run apply`，若 `migrations/` 有变更再运行 `mise run migrate`。
 
 **发布工作流（`.github/workflows/release.yml`）**：推送 `v*` tag（或手动 `workflow_dispatch`）仅使用内置 `GITHUB_TOKEN`（**零 Cloudflare Secrets**），交叉编译 `linux/amd64`、`linux/arm64`、`darwin/amd64`、`darwin/arm64`、`windows/amd64` 的 `osdi` CLI，生成 `osdi-cloudflare-vX.Y.Z.zip` 与 `SHA256SUMS` 并发布 GitHub Release。
 
@@ -776,4 +771,4 @@ umibozu/ (osdi)
   - Web（React + Vite + Tailwind）：Org Pulse 大屏（支持多 Org 切换）、公开事实与治理透视页、贡献者证明页与在线验签器、`/status` 透明状态页。
 - **Phase 4 — 历史回溯、Terraform 与 5 分钟自部署打磨**
   - Go CLI：`osdi init` 交互式脚手架与 `osdi setup` 本地引导、`osdi backfill`（GraphQL + Discord 本地并发分片回溯 + 断点续传）。
-  - Server & Infra：自包含 `terraform/cloudflare` Module（单次 apply 创建 D1 + Worker + 自定义域名 + Cron）、`POST /api/internal/bootstrap`、`actions/` 可复用 Workflow、`.github/workflows/release.yml` 零 Cloudflare Secret 发布流水线与端到端文档。
+  - Server & Infra：自包含零密钥 `terraform/cloudflare` Module（单次 apply 创建 D1 + Worker + 自定义域名 + Cron，`keep_bindings` 保留 Worker Secrets）、`osdi setup` 原子写入 Cloudflare Worker Secrets、`actions/` 可复用 Workflow、`.github/workflows/release.yml` 零 Cloudflare Secret 发布流水线与端到端文档。

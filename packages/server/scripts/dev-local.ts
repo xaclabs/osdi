@@ -22,9 +22,14 @@ const env: OSDIEnv = {
       orgs: ['acme-core', 'acme-plugins'],
       events: { mode: 'governance', retention_days: 90 },
     }),
-  OSDI_MASTER_KEY:
-    process.env.OSDI_MASTER_KEY ??
-    '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+  ED25519_PRIVATE_KEY:
+    process.env.ED25519_PRIVATE_KEY ??
+    JSON.stringify({
+      kty: 'OKP',
+      crv: 'Ed25519',
+      x: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo',
+      d: 'nWGxne_9WmC6hEr0kuwsxERJxWl7MmkZcDusAxyuf2A',
+    }),
   OSDI_ADMIN_TOKEN: process.env.OSDI_ADMIN_TOKEN ?? 'osdi-local-admin-token',
   GITHUB_WEBHOOK_SECRET: process.env.GITHUB_WEBHOOK_SECRET ?? 'osdi-local-webhook-secret',
 };

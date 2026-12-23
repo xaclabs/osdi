@@ -1,6 +1,6 @@
 ---
 title: "GET /api/v1/health"
-description: "Sync watermarks, webhook heartbeat, and task error status (no-store)"
+description: "Sync watermarks, webhook heartbeat, task error status, and layered instance and org readiness (no-store)"
 _openapi:
   method: "GET"
   path: "/api/v1/health"
@@ -26,6 +26,14 @@ Example response:
   "site_name": "string",
   "events_mode": "string",
   "d1": "string",
+  "instance": {
+    "github_app_configured": true,
+    "github_app_valid": true,
+    "github_app_slug": "string",
+    "signing_key_configured": true,
+    "discord_bot_configured": true
+  },
+  "orgs": {},
   "webhook_last_received_at": 0,
   "org_configs": [
     {
@@ -76,6 +84,13 @@ Response fields:
 | `site_name` | string | yes | Configured site name |
 | `events_mode` | string | yes | Configured audit events mode: governance or off |
 | `d1` | string | yes | D1 database connectivity status |
+| `instance` | `HealthInstanceReadiness` (object) | yes | Reference to `HealthInstanceReadiness`. |
+| `instance.github_app_configured` | boolean | yes | Whether all GitHub App Worker Secrets (GITHUB_APP_ID, GITHUB_APP_PRIVATE_KEY, GITHUB_WEBHOOK_SECRET) are non-empty |
+| `instance.github_app_valid` | boolean | yes | Whether the configured GitHub App Worker Secrets can produce a valid RS256 App JWT without network calls |
+| `instance.github_app_slug` | string \| null | yes | GitHub App slug from GITHUB_APP_SLUG or cached by installation sync, or null when unknown |
+| `instance.signing_key_configured` | boolean | yes | Whether ED25519_PRIVATE_KEY is configured as a valid OKP/Ed25519 private JWK |
+| `instance.discord_bot_configured` | boolean | yes | Whether the DISCORD_BOT_TOKEN Worker Secret is non-empty |
+| `orgs` | object | yes | Per-organization readiness keyed by GitHub organization slug, covering every organization in OSDI_CONFIG.orgs |
 | `webhook_last_received_at` | integer \| null | yes | Last webhook receipt timestamp in epoch milliseconds, if any |
 | `org_configs` | array of object | yes | Ingested organization manifests |
 | `org_configs[].github_org` | string | yes | GitHub organization slug |
@@ -107,6 +122,20 @@ Response fields:
 | `errors[].last_error` | string \| null | yes | Most recent error message, if any |
 
 ### `400` — Bad request
+
+Schema: `ErrorResponse`
+
+Response fields:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `ok` | boolean | no | Always false for error responses |
+| `error` | string | yes | Machine-readable error code |
+| `issues` | array of object | no | Validation issues for 400 responses |
+| `issues[].path` | string | yes | Request field path that failed validation |
+| `issues[].message` | string | yes | Human-readable validation failure message |
+
+### `503` — Service unavailable: database schema is not migrated
 
 Schema: `ErrorResponse`
 

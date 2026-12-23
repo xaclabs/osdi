@@ -3,7 +3,7 @@ import { createApp } from '../src/app';
 import { canonicalizeJson, verifyPayload } from '../src/lib/crypto';
 import { renderContributorCardSvg } from '../src/lib/svg';
 import { createTestDb } from './helpers/d1';
-import { createTestEnv, TEST_MASTER_KEY } from './helpers/env';
+import { createTestEnv, TEST_ED25519_PRIVATE_JWK } from './helpers/env';
 
 const cleanups: Array<() => void> = [];
 afterEach(() => {
@@ -76,6 +76,7 @@ describe('Verifiable contributor proof and SVG card', () => {
     expect(pubkey.kty).toBe('OKP');
     expect(pubkey.crv).toBe('Ed25519');
     expect(typeof pubkey.x).toBe('string');
+    expect(pubkey.x).toBe(TEST_ED25519_PRIVATE_JWK.x);
 
     const { signature, ...payload } = proof;
     const canonical = canonicalizeJson(payload);
@@ -83,23 +84,18 @@ describe('Verifiable contributor proof and SVG card', () => {
     const tampered = canonicalizeJson({ ...payload, stats: { ...payload.stats, prs_merged: 99 } });
     expect(await verifyPayload(pubkey, tampered, signature)).toBe(false);
 
-    // Keypair is generated once and persisted (private key encrypted with AES-256-GCM).
-    const privateRow = await d1
-      .prepare("SELECT value, is_secret FROM system_kv WHERE key = 'ed25519_private_key'")
-      .first<{ value: string; is_secret: number }>();
-    expect(privateRow?.is_secret).toBe(1);
-    expect(privateRow?.value.startsWith('v1.')).toBe(true);
-    expect(privateRow?.value).not.toContain(payload.subject.github_login);
-    const publicRow = await d1
-      .prepare("SELECT value, is_secret FROM system_kv WHERE key = 'ed25519_public_jwk'")
-      .first<{ value: string; is_secret: number }>();
-    expect(publicRow?.is_secret).toBe(0);
+    // Signing keys stay strictly in Worker Secret env bindings; D1 system_kv never stores them.
+    const kvRows = await d1
+      .prepare(
+        "SELECT key FROM system_kv WHERE key IN ('ed25519_private_key', 'ed25519_public_jwk')",
+      )
+      .all<{ key: string }>();
+    expect(kvRows.results).toEqual([]);
 
     // Repeated requests keep the same public key.
     const pubRes2 = await app.request('/.well-known/osdi-pubkey.json', { method: 'GET' }, env);
     const pubkey2 = (await pubRes2.json()) as JsonWebKey;
     expect(pubkey2.x).toBe(pubkey.x);
-    expect(TEST_MASTER_KEY).toBeTruthy();
   });
 
   it('renders pure TypeScript /c/:login/card.svg and returns 404 for unknown logins', async () => {

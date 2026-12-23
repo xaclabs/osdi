@@ -20,20 +20,19 @@ Git-governed org config, unified community search, and verifiable contributor cr
 
 ## Quick Start
 
-Self-host in five steps (single Cloudflare Free Tier deployment):
+Self-host on the Cloudflare free tier with two commands — zero R2 bucket, zero credit card, and zero secrets in Terraform state or D1:
 
 ```bash
-# 1. Generate governance files, workflows, and optional infra/
+# 1. Interactive form: generates public repo files (YAML, mise.toml,
+#    workflows, optional infra/ with default local state)
 osdi init
-# 2. Install the pinned toolchain
-mise install
-# 3. Provision D1, Worker, custom domain, secrets, and cron via Terraform
-terraform -chdir=infra init && terraform -chdir=infra apply
-# 4. Apply remote D1 migrations explicitly via Cloudflare CLI (cf)
-mise run migrate
-# 5. Bootstrap the GitHub App (and optional Discord bot) from localhost
-export OSDI_ADMIN_TOKEN="$(terraform -chdir=infra output -raw admin_token)" && osdi setup
+# 2. Guided wizard: toolchain + Cloudflare values + Terraform apply +
+#    D1 migrations + read-only GitHub App + Ed25519 key + optional Discord,
+#    pushing all secrets atomically to Cloudflare Worker Secrets
+osdi setup
 ```
+
+`osdi setup` lets you choose Self-hosted, OSDI Cloud, or Custom, installs the pinned toolchain via `mise`, collects `zone_id`, `cloudflare_account_id`, and a disposable 3-permission Cloudflare API Token, runs `terraform apply`, applies D1 migrations with `cf`, registers the read-only GitHub App, generates the Ed25519 keypair, optionally connects a Discord bot, and pushes all secrets atomically to Cloudflare Worker Secrets — every check is printed as it runs. Default local Terraform state works out of the box; teams can migrate to HCP Terraform or R2/S3 anytime later. Prefer running the provisioning steps yourself? Use the escape hatches `mise run apply` and `mise run migrate`.
 
 Full walkthrough and multi-org federation: [osdi.xaclabs.dev/en/deploy](https://osdi.xaclabs.dev/en/deploy).
 

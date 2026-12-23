@@ -375,7 +375,7 @@ var sampleFlagValues = map[string]map[string]string{
 	"validate":     {"dir": "acme-core/.osdi"},
 	"plan":         {"dir": "acme-core/.osdi"},
 	"apply":        {"dir": "acme-core/.osdi"},
-	"setup":        {"endpoint": "https://open.acme-core.dev", "org": "acme-core", "non-interactive": "true"},
+	"setup":        {"mode": "self-hosted", "dir": "acme-core/.osdi", "org": "acme-core", "non-interactive": "true"},
 	"backfill":     {"org": "acme-core", "since": "2026-01-01"},
 	"tui":          {"endpoint": "https://open.acme-core.dev"},
 	"org":          {"org": "acme-core"},
@@ -509,12 +509,15 @@ Config is valid: acme-core/.osdi`,
 
 Apply these 3 change(s)? [y/N] y
 Applied 3 change(s) to acme-core.`,
-	"setup": `OSDI setup · https://open.acme-core.dev
-Verified endpoint via GET /api/internal/bootstrap
-GitHub App manifest flow complete (app_id=142857)
-Discord bot token saved to encrypted configuration
-Bootstrap POST /api/internal/bootstrap -> 200 OK
-Setup complete: acme-core is ready.`,
+	"setup": `OSDI setup · Self-hosted · Cloudflare
+[✓] mise on PATH · /home/dev/.local/share/mise/shims/mise
+[✓] zone_id · 0123456789abcdef0123456789abcdef
+[✓] Cloudflare API token valid · all 3 permissions verified live
+[✓] Terraform apply complete
+[✓] D1 migrations applied
+[✓] Worker Secrets pushed atomically · 5 change(s) via single secrets-bulk PATCH
+[✓] acme-core/.osdi is public
+OSDI is live: https://contrib.acme-core.dev`,
 	"backfill": `batch: fetched GitHub issues and PRs (page 1/3)
 batch: fetched GitHub issues and PRs (page 3/3)
 batch: fetched Discord forum posts (page 2/2)
@@ -754,7 +757,7 @@ func buildSampleFlags(slug string, flags []CLIFlagSpec) map[string]string {
 		available[flag.Name] = true
 	}
 	sample := map[string]string{}
-	if available["format"] {
+	if available["format"] && slug != "setup" {
 		sample["format"] = "md"
 	}
 	for name, value := range sampleFlagValues[slug] {

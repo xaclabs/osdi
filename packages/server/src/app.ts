@@ -1,7 +1,7 @@
 import { OpenAPIHono } from '@hono/zod-openapi';
 import { cors } from 'hono/cors';
+import { SigningKeyNotConfiguredError } from './lib/secrets';
 import { validationErrorBody } from './lib/util';
-import { handleBootstrapConfigure, handleBootstrapStatus } from './routes/bootstrap';
 import { handleInternalIngestBatch } from './routes/internal';
 import { registerPublicRoutes } from './routes/public';
 import { handleGithubWebhook } from './routes/webhooks';
@@ -58,6 +58,17 @@ export function createApp() {
 
   app.onError((err, c) => {
     console.error('[osdi] request error:', err);
+    if (err instanceof SigningKeyNotConfiguredError) {
+      return c.json(
+        {
+          ok: false,
+          error: 'signing_key_not_configured',
+          message:
+            'Ed25519 signing key is not configured. Run `osdi setup` to configure Worker Secrets.',
+        },
+        503,
+      );
+    }
     if (errorMessageChain(err).some((message) => /no such table/i.test(message))) {
       return c.json(
         {
@@ -90,10 +101,6 @@ export function createApp() {
   // Ingestion and internal write APIs
   app.post('/webhooks/github', handleGithubWebhook);
   app.post('/api/internal/ingest/batch', handleInternalIngestBatch);
-
-  // Admin-only bootstrap API for the cloud-agnostic `osdi setup` CLI
-  app.get('/api/internal/bootstrap', handleBootstrapStatus);
-  app.post('/api/internal/bootstrap', handleBootstrapConfigure);
 
   // OpenAPI 3.1 contract
   app.get('/openapi.json', (c) => c.json(app.getOpenAPI31Document(openApiConfig())));

@@ -581,6 +581,54 @@ export const SyncTaskSchema = z
   })
   .openapi('SyncTask');
 
+export const HealthInstanceReadinessSchema = z
+  .object({
+    github_app_configured: z
+      .boolean()
+      .describe(
+        'Whether all GitHub App Worker Secrets (GITHUB_APP_ID, GITHUB_APP_PRIVATE_KEY, GITHUB_WEBHOOK_SECRET) are non-empty',
+      ),
+    github_app_valid: z
+      .boolean()
+      .describe(
+        'Whether the configured GitHub App Worker Secrets can produce a valid RS256 App JWT without network calls',
+      ),
+    github_app_slug: z
+      .string()
+      .describe(
+        'GitHub App slug from GITHUB_APP_SLUG or cached by installation sync, or null when unknown',
+      )
+      .nullable(),
+    signing_key_configured: z
+      .boolean()
+      .describe('Whether ED25519_PRIVATE_KEY is configured as a valid OKP/Ed25519 private JWK'),
+    discord_bot_configured: z
+      .boolean()
+      .describe('Whether the DISCORD_BOT_TOKEN Worker Secret is non-empty'),
+  })
+  .openapi('HealthInstanceReadiness');
+
+export const HealthOrgReadinessSchema = z
+  .object({
+    github_app_installed: z
+      .boolean()
+      .describe(
+        'Whether an active, non-suspended GitHub App installation exists for this organization',
+      ),
+    config_synced: z
+      .boolean()
+      .describe('Whether an organization governance manifest is present in org_configs'),
+    discord_sources: z
+      .number()
+      .int()
+      .describe('Number of configured Discord ingest sources for this organization'),
+    last_error: z
+      .string()
+      .describe('Most recent non-null sync task error message for this organization, if any')
+      .nullable(),
+  })
+  .openapi('HealthOrgReadiness');
+
 export const HealthResponseSchema = z
   .object({
     ok: z.boolean().describe('Whether the API and database are healthy'),
@@ -588,6 +636,12 @@ export const HealthResponseSchema = z
     site_name: z.string().describe('Configured site name'),
     events_mode: z.string().describe('Configured audit events mode: governance or off'),
     d1: z.string().describe('D1 database connectivity status'),
+    instance: HealthInstanceReadinessSchema,
+    orgs: z
+      .record(z.string(), HealthOrgReadinessSchema)
+      .describe(
+        'Per-organization readiness keyed by GitHub organization slug, covering every organization in OSDI_CONFIG.orgs',
+      ),
     webhook_last_received_at: z
       .number()
       .int()

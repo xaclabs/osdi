@@ -10,7 +10,7 @@ import (
 
 const schemaDirective = "# yaml-language-server: $schema=https://osdi.xaclabs.dev/schemas/osdi-config.schema.json"
 
-var defaultOSDIVersion = "v0.1.1"
+var defaultOSDIVersion = "v0.2.0"
 
 // DefaultOSDIVersion returns the default OSDI release tag pinned by `osdi init`.
 func DefaultOSDIVersion() string {
@@ -18,7 +18,7 @@ func DefaultOSDIVersion() string {
 }
 
 // SetDefaultOSDIVersion overrides the default release tag when the CLI binary is
-// built with a release tag (e.g. via GoReleaser -X main.version=v0.1.1).
+// built with a release tag (e.g. via GoReleaser -X main.version=v0.2.0).
 func SetDefaultOSDIVersion(v string) {
 	v = strings.TrimSpace(v)
 	if v == "" || v == "dev" || strings.Contains(v, " ") {
@@ -48,6 +48,9 @@ type InitOptions struct {
 	DiscordChannelID string
 	Force            bool
 }
+
+// ValidOrgName reports whether org is a valid GitHub organization login.
+func ValidOrgName(org string) bool { return validOrgName(org) }
 
 func validOrgName(org string) bool {
 	if len(org) < 1 || len(org) > 39 {
@@ -138,7 +141,7 @@ func resolveInitOptions(opts InitOptions) (InitOptions, error) {
 	opts.Backend = strings.ToLower(strings.TrimSpace(opts.Backend))
 	if opts.Backend == "" {
 		if opts.Deploy == "cloudflare" {
-			opts.Backend = "s3"
+			opts.Backend = "local"
 		}
 	} else if opts.Backend != "s3" && opts.Backend != "hcp" && opts.Backend != "local" {
 		return opts, fmt.Errorf("invalid Terraform backend %q (expected s3, hcp, or local)", opts.Backend)
@@ -155,7 +158,7 @@ func resolveInitOptions(opts InitOptions) (InitOptions, error) {
 
 	opts.Domain = strings.ToLower(strings.TrimSpace(opts.Domain))
 	if opts.Deploy == "cloudflare" && opts.Domain == "" {
-		opts.Domain = "open." + opts.Org + ".dev"
+		opts.Domain = "contrib." + opts.Org + ".dev"
 	}
 
 	opts.Endpoint = strings.TrimRight(strings.TrimSpace(opts.Endpoint), "/")
@@ -233,7 +236,7 @@ func miseTemplate(opts InitOptions) string {
 	}
 	osdiBlock := miseOsdiToolBlock(cliVer)
 	if opts.Deploy == "cloudflare" {
-		backendHint := "Remote state backend is configured in infra/versions.tf (S3-compatible, HCP Terraform, or local)."
+		backendHint := "Local Terraform state is the default (never commit terraform.tfstate)."
 		switch opts.Backend {
 		case "s3":
 			backendHint = "S3-compatible remote state (pass -backend-config=backend.hcl, see infra/versions.tf)."
@@ -259,11 +262,15 @@ run = "terraform -chdir=infra plan"
 
 [tasks.apply]
 description = "Apply Terraform in infra/ (creates D1, deploys Worker + SPA, attaches domain and cron)"
-run = "terraform -chdir=infra apply"
+run = "terraform -chdir=infra init -upgrade && terraform -chdir=infra apply"
 
 [tasks.migrate]
 description = "Apply D1 SQL migrations explicitly via Cloudflare CLI (cf)"
 run = 'CLOUDFLARE_ACCOUNT_ID="$(terraform -chdir=infra output -raw cloudflare_account_id)" cf d1 migrations apply "$(terraform -chdir=infra output -raw d1_database_id)" --dir "$(terraform -chdir=infra output -raw migrations_dir)"'
+
+[tasks.setup]
+description = "Configure GitHub App, Ed25519 signing key, Discord bot and Cloudflare Worker Secrets"
+run = "osdi setup"
 
 # Backend note: %s
 # Deployment is owned by official Terraform + Cloudflare CLI (cf), never by osdi/dx.
@@ -468,18 +475,19 @@ func versionsTFTemplate(backend string) string {
 	var backendBlock string
 	switch backend {
 	case "hcp":
-		backendBlock = `  # HCP Terraform remote state (uncomment, fill in, and run ` + "`terraform init`" + `):
+		backendBlock = `
+
+  # HCP Terraform remote state (uncomment, fill in, and run ` + "`terraform init`" + `):
   # cloud {
   #   organization = "your-org"
   #   workspaces {
   #     name = "osdi"
   #   }
   # }`
-	case "local":
-		backendBlock = `  # Use local state for development/testing only.
-  # Never commit terraform.tfstate or any other state file.`
-	default:
-		backendBlock = `  # Cloudflare R2 / AWS S3 / MinIO S3-compatible remote state.
+	case "s3":
+		backendBlock = `
+
+  # AWS S3 / MinIO S3-compatible remote state.
   # Pass bucket, key, region and endpoints via a gitignored backend.hcl:
   #   terraform -chdir=infra init -backend-config=backend.hcl
   backend "s3" {}`
@@ -492,13 +500,7 @@ func versionsTFTemplate(backend string) string {
       source  = "cloudflare/cloudflare"
       version = "~> 5.0"
     }
-    random = {
-      source  = "hashicorp/random"
-      version = "~> 3.6"
-    }
-  }
-
-%s
+  }%s
 }
 
 provider "cloudflare" {}
@@ -507,19 +509,19 @@ provider "cloudflare" {}
 
 func mainTFTemplate(opts InitOptions) string {
 	version := opts.OSDIVersion
-	return fmt.Sprintf(`variable "cloudflare_account_id" {
+	return fmt.Sprintf(`variable "zone_id" {
   type = string
 }
 
-variable "zone_id" {
+variable "cloudflare_account_id" {
   type = string
 }
 
 module "osdi" {
   source = "https://github.com/xaclabs/osdi/releases/download/%s/osdi-cloudflare-%s.zip"
 
-  cloudflare_account_id = var.cloudflare_account_id
   zone_id               = var.zone_id
+  cloudflare_account_id = var.cloudflare_account_id
   domain                = %s
   site_name             = %s
   orgs                  = [%s]
@@ -527,6 +529,10 @@ module "osdi" {
 
 output "cloudflare_account_id" {
   value = module.osdi.cloudflare_account_id
+}
+
+output "worker_name" {
+  value = module.osdi.worker_name
 }
 
 output "public_url" {
@@ -540,18 +546,14 @@ output "d1_database_id" {
 output "migrations_dir" {
   value = module.osdi.migrations_dir
 }
-
-output "admin_token" {
-  value     = module.osdi.admin_token
-  sensitive = true
-}
 `, version, version, strconv.Quote(opts.Domain), strconv.Quote(opts.DisplayName), strconv.Quote(opts.Org))
 }
 
 func tfvarsExampleTemplate() string {
 	return `# Copy to terraform.tfvars (gitignored) and replace with your Cloudflare values.
-cloudflare_account_id = "your-cloudflare-account-id"
+# Order matches the Cloudflare Dashboard domain Overview -> API panel.
 zone_id               = "your-cloudflare-zone-id"
+cloudflare_account_id = "your-cloudflare-account-id"
 `
 }
 

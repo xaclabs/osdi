@@ -33,18 +33,6 @@ output "osdi_config_json" {
   value       = local.osdi_config_json
 }
 
-output "admin_token" {
-  description = "Admin Bearer token for local osdi setup, osdi backfill, and internal admin endpoints, either supplied via var.admin_token or auto-generated."
-  value       = local.admin_token
-  sensitive   = true
-}
-
-output "master_key" {
-  description = "Base64-encoded 32-byte AES-256-GCM master key for OSDI_MASTER_KEY, either supplied via var.master_key or auto-generated."
-  value       = local.master_key
-  sensitive   = true
-}
-
 output "migrations_dir" {
   description = "Absolute path to the bundled D1 migrations directory inside bundle_dir."
   value       = abspath("${local.bundle_dir}/migrations")

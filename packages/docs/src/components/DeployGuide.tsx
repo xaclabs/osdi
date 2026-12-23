@@ -6,7 +6,6 @@ interface Props {
 }
 
 type Scenario = 'self' | 'join';
-type Backend = 's3' | 'hcp' | 'local';
 
 const STEP_ACCENTS = [
   'var(--violet)',
@@ -80,12 +79,9 @@ function CodePanel({
 export default function DeployGuide({ lang }: Props) {
   const t = getContent(lang).deploy.guide;
   const [scenario, setScenario] = useState<Scenario>('self');
-  const [backend, setBackend] = useState<Backend>('s3');
 
   const isSelf = scenario === 'self';
   const steps = isSelf ? t.steps : t.joinSteps;
-  const backendNote =
-    backend === 's3' ? t.backendNoteS3 : backend === 'hcp' ? t.backendNoteHcp : t.backendNoteLocal;
 
   return (
     <div className="space-y-6">
@@ -156,56 +152,12 @@ export default function DeployGuide({ lang }: Props) {
             </button>
           </fieldset>
         </div>
-
-        <div className="mt-5 border-t-2 border-line pt-4">
-          <p className="neo-label">{t.backendLabel}</p>
-          {isSelf ? (
-            <>
-              <fieldset
-                className="m-0 mt-2.5 flex min-w-0 flex-wrap gap-2 border-0 p-0"
-                aria-label={t.backendLabel}
-              >
-                {(
-                  [
-                    ['s3', t.backendS3],
-                    ['hcp', t.backendHcp],
-                    ['local', t.backendLocal],
-                  ] as [Backend, string][]
-                ).map(([id, label]) => {
-                  const active = backend === id;
-                  return (
-                    <button
-                      key={id}
-                      type="button"
-                      onClick={() => setBackend(id)}
-                      aria-pressed={active}
-                      className={`rounded-[4px] border-2 border-line px-3 py-1.5 font-mono text-[0.72rem] font-bold transition-colors ${
-                        active
-                          ? 'bg-[var(--violet)] text-[#0d0d0d] shadow-[2px_2px_0_var(--shadow)]'
-                          : 'bg-surface text-ink hover:bg-[var(--surface-muted)]'
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  );
-                })}
-              </fieldset>
-              <p className="mt-2.5 text-xs leading-relaxed text-ink-muted">{backendNote}</p>
-            </>
-          ) : (
-            <p className="mt-2.5 rounded-[4px] border-2 border-dashed border-line bg-[var(--surface-muted)] px-3 py-2 text-xs leading-relaxed text-ink-muted">
-              {t.backendJoinNote}
-            </p>
-          )}
-        </div>
       </div>
 
       <ol className="space-y-4">
         {steps.map((step, index) => {
           const extraLabel = step.extraLabel;
           const extra = step.extra;
-          const snippet =
-            isSelf && step.backendSnippets ? step.backendSnippets[backend] : undefined;
           return (
             <li key={`${scenario}-${step.step}`} className="relative">
               <div className="neo-card p-4 sm:p-5" style={{ boxShadow: '4px 4px 0 var(--shadow)' }}>
@@ -240,35 +192,6 @@ export default function DeployGuide({ lang }: Props) {
                       copyLabel={t.copy}
                       copiedLabel={t.copied}
                     />
-
-                    {snippet && (
-                      <details className="group rounded-[4px] border-2 border-line bg-[var(--surface-muted)]">
-                        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-xs font-semibold text-ink">
-                          <span>
-                            {lang === 'zh' ? '查看后端配置' : 'Backend config'} ·{' '}
-                            {backend === 's3'
-                              ? t.backendS3
-                              : backend === 'hcp'
-                                ? t.backendHcp
-                                : t.backendLocal}
-                          </span>
-                          <span
-                            className="font-mono text-sm font-bold text-[var(--violet)] transition-transform group-open:rotate-45"
-                            aria-hidden="true"
-                          >
-                            +
-                          </span>
-                        </summary>
-                        <div className="border-t-2 border-line p-2.5">
-                          <CodePanel
-                            code={snippet}
-                            label={backend === 's3' ? 'infra/backend.hcl' : 'infra/versions.tf'}
-                            copyLabel={t.copy}
-                            copiedLabel={t.copied}
-                          />
-                        </div>
-                      </details>
-                    )}
 
                     {extra && (
                       <details className="group rounded-[4px] border-2 border-line bg-[var(--surface-muted)]">

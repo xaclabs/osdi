@@ -1875,6 +1875,16 @@
             "type": "string",
             "description": "D1 database connectivity status"
           },
+          "instance": {
+            "$ref": "#/components/schemas/HealthInstanceReadiness"
+          },
+          "orgs": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/HealthOrgReadiness"
+            },
+            "description": "Per-organization readiness keyed by GitHub organization slug, covering every organization in OSDI_CONFIG.orgs"
+          },
           "webhook_last_received_at": {
             "type": [
               "integer",
@@ -1929,10 +1939,77 @@
           "site_name",
           "events_mode",
           "d1",
+          "instance",
+          "orgs",
           "webhook_last_received_at",
           "org_configs",
           "sync_tasks",
           "errors"
+        ]
+      },
+      "HealthInstanceReadiness": {
+        "type": "object",
+        "properties": {
+          "github_app_configured": {
+            "type": "boolean",
+            "description": "Whether all GitHub App Worker Secrets (GITHUB_APP_ID, GITHUB_APP_PRIVATE_KEY, GITHUB_WEBHOOK_SECRET) are non-empty"
+          },
+          "github_app_valid": {
+            "type": "boolean",
+            "description": "Whether the configured GitHub App Worker Secrets can produce a valid RS256 App JWT without network calls"
+          },
+          "github_app_slug": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "GitHub App slug from GITHUB_APP_SLUG or cached by installation sync, or null when unknown"
+          },
+          "signing_key_configured": {
+            "type": "boolean",
+            "description": "Whether ED25519_PRIVATE_KEY is configured as a valid OKP/Ed25519 private JWK"
+          },
+          "discord_bot_configured": {
+            "type": "boolean",
+            "description": "Whether the DISCORD_BOT_TOKEN Worker Secret is non-empty"
+          }
+        },
+        "required": [
+          "github_app_configured",
+          "github_app_valid",
+          "github_app_slug",
+          "signing_key_configured",
+          "discord_bot_configured"
+        ]
+      },
+      "HealthOrgReadiness": {
+        "type": "object",
+        "properties": {
+          "github_app_installed": {
+            "type": "boolean",
+            "description": "Whether an active, non-suspended GitHub App installation exists for this organization"
+          },
+          "config_synced": {
+            "type": "boolean",
+            "description": "Whether an organization governance manifest is present in org_configs"
+          },
+          "discord_sources": {
+            "type": "integer",
+            "description": "Number of configured Discord ingest sources for this organization"
+          },
+          "last_error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Most recent non-null sync task error message for this organization, if any"
+          }
+        },
+        "required": [
+          "github_app_installed",
+          "config_synced",
+          "discord_sources",
+          "last_error"
         ]
       },
       "SyncTask": {
@@ -2794,6 +2871,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Service unavailable: instance signing key is not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -2803,7 +2890,7 @@
         "tags": [
           "public"
         ],
-        "summary": "Sync watermarks, webhook heartbeat, and task error status (no-store)",
+        "summary": "Sync watermarks, webhook heartbeat, task error status, and layered instance and org readiness (no-store)",
         "responses": {
           "200": {
             "description": "Health status",
@@ -2817,6 +2904,16 @@
           },
           "400": {
             "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable: database schema is not migrated",
             "content": {
               "application/json": {
                 "schema": {

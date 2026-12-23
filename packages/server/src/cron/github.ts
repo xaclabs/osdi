@@ -9,7 +9,7 @@ import {
   touchPrDetails,
   touchThread,
 } from '../lib/recompute';
-import { getSystemValue } from '../lib/secrets';
+import { getSystemValue, setSystemValue } from '../lib/secrets';
 import { isBotUser, sanitizeLabels, toMs, toMsOrNull } from '../lib/util';
 import { BudgetExhaustedError, type SubrequestBudget } from './budget';
 
@@ -183,6 +183,24 @@ export async function syncGithubInstallations(params: {
     }
   }
   if (statements.length > 0) await env.DB.batch(statements);
+  if (!env.GITHUB_APP_SLUG?.trim()) {
+    try {
+      const cachedSlug = await getSystemValue(env, 'github_app_slug');
+      if (!cachedSlug && budget.canSpend(1)) {
+        const response = await budget.fetch(`${GITHUB_API}/app`, {
+          method: 'GET',
+          headers: githubHeaders(jwt),
+        });
+        if (response.ok) {
+          const body = (await response.json()) as { slug?: unknown };
+          const slug = typeof body.slug === 'string' ? body.slug.trim() : '';
+          if (slug) await setSystemValue(env, 'github_app_slug', slug, now);
+        }
+      }
+    } catch {
+      // Best-effort public metadata cache; installation sync must never fail on this lookup.
+    }
+  }
   return {
     status: 'ok',
     etag: responseEtag ?? etag ?? null,

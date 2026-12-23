@@ -1,13 +1,13 @@
 package cmd
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 )
 
@@ -28,6 +28,12 @@ func TestInitNonInteractiveCloudflareFlags(t *testing.T) {
 	if !strings.Contains(out, "Scaffolded") || !strings.Contains(out, "Next steps:") {
 		t.Fatalf("init output unexpected: %q", out)
 	}
+	if !strings.Contains(out, "osdi setup") || !strings.Contains(out, "2. ") {
+		t.Fatalf("next steps should be a crisp 2-step handoff to osdi setup: %q", out)
+	}
+	if strings.Contains(out, "3. ") {
+		t.Fatalf("next steps should not contain old long list: %q", out)
+	}
 	for _, rel := range []string{
 		".gitignore", "mise.toml", "osdi.yaml", "sources.yaml", "members.yaml", "groups.yaml",
 		"labels.yaml", "repos/core.yaml", ".github/workflows/osdi-plan.yml",
@@ -43,6 +49,58 @@ func TestInitNonInteractiveCloudflareFlags(t *testing.T) {
 	}
 	if _, _, err := execRoot(t, "validate", dir); err != nil {
 		t.Fatalf("validate scaffold: %v", err)
+	}
+}
+
+func TestInitDefaultsV020LocalBackend(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "demo-org", ".osdi")
+	out, _, err := execRoot(t, "init",
+		"--org", "demo-org",
+		"--deploy", "cloudflare",
+		"--dir", dir,
+		"--non-interactive",
+	)
+	if err != nil {
+		t.Fatalf("init: %v", err)
+	}
+	if !strings.Contains(out, "Scaffolded") {
+		t.Fatalf("init output = %q", out)
+	}
+	osdiYAML, err := os.ReadFile(filepath.Join(dir, "osdi.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(osdiYAML), "osdi_endpoint: https://contrib.demo-org.dev") {
+		t.Fatalf("default domain should be contrib.<org>.dev:\n%s", osdiYAML)
+	}
+	mainTF, err := os.ReadFile(filepath.Join(dir, "infra/main.tf"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mainText := string(mainTF)
+	if !strings.Contains(mainText, "osdi-cloudflare-v0.2.0.zip") ||
+		strings.Contains(mainText, "admin_token") ||
+		!strings.Contains(mainText, `output "worker_name"`) {
+		t.Fatalf("main.tf unexpected:\n%s", mainText)
+	}
+	zoneIdx := strings.Index(mainText, `variable "zone_id"`)
+	acctIdx := strings.Index(mainText, `variable "cloudflare_account_id"`)
+	if zoneIdx < 0 || acctIdx < 0 || zoneIdx > acctIdx {
+		t.Fatalf("zone_id variable should come before cloudflare_account_id:\n%s", mainText)
+	}
+	versions, err := os.ReadFile(filepath.Join(dir, "infra/versions.tf"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(versions), "hashicorp/random") || strings.Contains(string(versions), `backend "s3"`) || strings.Contains(string(versions), "cloud {") {
+		t.Fatalf("versions.tf should use clean local default:\n%s", versions)
+	}
+	mise, err := os.ReadFile(filepath.Join(dir, "mise.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(mise), "[tasks.setup]") || !strings.Contains(string(mise), "terraform -chdir=infra init -upgrade && terraform -chdir=infra apply") {
+		t.Fatalf("mise.toml unexpected:\n%s", mise)
 	}
 }
 
@@ -83,69 +141,134 @@ func TestInitRejectsInvalidDeploy(t *testing.T) {
 	}
 }
 
-func TestSetupCommandNonInteractiveMissingToken(t *testing.T) {
-	t.Setenv("OSDI_ADMIN_TOKEN", "")
-	_, _, err := execRoot(t, "setup", "--endpoint", "https://osdi.example.dev", "--skip-github", "--non-interactive")
-	if err == nil || !strings.Contains(strings.ToLower(err.Error()), "token") {
-		t.Fatalf("expected missing token error, got %v", err)
+func TestSetupCommandRequiresExplicitModeNonInteractive(t *testing.T) {
+	// Even inside a directory containing osdi.yaml, mode is never guessed.
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "osdi.yaml"), []byte("organization:\n  github_org: demo-org\n  osdi_endpoint: https://osdi.example.dev\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err := execRoot(t, "setup", "--dir", dir, "--non-interactive")
+	if err == nil || !strings.Contains(strings.ToLower(err.Error()), "mode") {
+		t.Fatalf("expected explicit --mode error, got %v", err)
+	}
+	_, _, err = execRoot(t, "setup", "--mode", "nonsense", "--non-interactive")
+	if err == nil || !strings.Contains(err.Error(), "mode") {
+		t.Fatalf("expected invalid --mode error, got %v", err)
 	}
 }
 
-func TestSetupCommandFlagsAndLocalEndpointFlag(t *testing.T) {
-	var mu sync.Mutex
-	var gotPayload string
-	var methods []string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/api/internal/bootstrap" {
+func TestSetupCommandCloudComingSoon(t *testing.T) {
+	out, _, err := execRoot(t, "setup", "--mode", "cloud", "--non-interactive")
+	if err != nil {
+		t.Fatalf("setup cloud: %v", err)
+	}
+	if !strings.Contains(out, "Coming soon") || !strings.Contains(out, "OSDI Cloud") {
+		t.Fatalf("cloud output unexpected: %q", out)
+	}
+}
+
+func TestSetupCommandCustomNonInteractiveJSONExport(t *testing.T) {
+	dir := t.TempDir()
+	var sawHealth, sawMeta bool
+	osdiSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/v1/health":
+			sawHealth = true
+			_, _ = io.WriteString(w, `{
+				"ok": true, "site_name": "Command Org", "d1": "ok",
+				"instance": {
+					"github_app_configured": true, "github_app_valid": true,
+					"github_app_slug": "osdi-demo", "signing_key_configured": true,
+					"discord_bot_configured": false
+				},
+				"orgs": {
+					"demo-org": {
+						"github_app_installed": true, "config_synced": true,
+						"discord_sources": 1, "last_error": null
+					}
+				}
+			}`)
+		case "/api/v1/meta":
+			sawMeta = true
+			_, _ = io.WriteString(w, `{"site_name":"Command Org","public_url":"https://cmd.example.dev","orgs":[{"github_org":"demo-org","commit_sha":"abc123","pushed_at":1700000000000}]}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer osdiSrv.Close()
+
+	githubSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/repos/demo-org/.osdi" {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, `{"full_name":"demo-org/.osdi","private":false}`)
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer githubSrv.Close()
+
+	discordSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/users/@me" {
 			http.NotFound(w, r)
 			return
 		}
-		if r.Header.Get("Authorization") != "Bearer cmd-admin-token" {
-			http.Error(w, "unauthorized", http.StatusUnauthorized)
-			return
-		}
 		w.Header().Set("Content-Type", "application/json")
-		mu.Lock()
-		methods = append(methods, r.Method)
-		mu.Unlock()
-		if r.Method == http.MethodGet {
-			_, _ = io.WriteString(w, `{"site_name":"Command Org","public_url":"https://cmd.example.dev","webhook_url":"https://cmd.example.dev/webhooks/github","orgs":["demo-org"],"github_app_configured":false,"discord_configured":false,"signing_key_ready":true}`)
+		if r.Header.Get("Authorization") != "Bot cmd-discord-secret" {
+			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
-		data, _ := io.ReadAll(r.Body)
-		mu.Lock()
-		gotPayload = string(data)
-		mu.Unlock()
-		_, _ = io.WriteString(w, `{"ok":true}`)
+		_, _ = io.WriteString(w, `{"id":"1","username":"cmd-bot"}`)
 	}))
-	defer srv.Close()
+	defer discordSrv.Close()
 
-	out, _, err := execRoot(t, "setup",
-		"--endpoint", srv.URL,
-		"--token", "cmd-admin-token",
+	t.Setenv("GITHUB_API_URL", githubSrv.URL)
+	t.Setenv("DISCORD_API_BASE", discordSrv.URL)
+	out, errOut, err := execRoot(t, "setup",
+		"--mode", "custom",
+		"--dir", dir,
+		"--endpoint", osdiSrv.URL,
+		"--org", "demo-org",
 		"--skip-github",
-		"--discord-token", "cmd-discord-token",
+		"--discord-token", "cmd-discord-secret",
+		"--with-admin-token",
+		"--format", "json",
 		"--non-interactive",
 	)
 	if err != nil {
-		t.Fatalf("setup: %v\n%s", err, out)
+		t.Fatalf("setup custom: %v\nstdout:\n%s\nstderr:\n%s", err, out, errOut)
 	}
-	if !strings.Contains(out, "https://cmd.example.dev/.well-known/osdi-pubkey.json") ||
-		!strings.Contains(out, "https://cmd.example.dev/status") {
-		t.Fatalf("setup summary unexpected:\n%s", out)
+	if !sawHealth || !sawMeta {
+		t.Fatalf("expected health and meta probes: health=%v meta=%v", sawHealth, sawMeta)
 	}
-	if strings.Contains(out, "cmd-admin-token") || strings.Contains(out, "cmd-discord-token") {
-		t.Fatalf("setup summary leaked secrets:\n%s", out)
+	var exported map[string]string
+	if err := json.Unmarshal([]byte(out), &exported); err != nil {
+		t.Fatalf("stdout is not clean JSON: %v\nstdout:\n%s\nstderr:\n%s", err, out, errOut)
 	}
-	mu.Lock()
-	defer mu.Unlock()
-	if len(methods) != 2 || methods[0] != http.MethodGet || methods[1] != http.MethodPost {
-		t.Fatalf("bootstrap methods = %v", methods)
+	if exported["discord_bot_token"] != "cmd-discord-secret" {
+		t.Fatalf("exported discord token mismatch: %v", exported)
 	}
-	if !strings.Contains(gotPayload, `"discord_bot_token":"cmd-discord-token"`) {
-		t.Fatalf("POST payload = %q", gotPayload)
+	adminToken := exported["osdi_admin_token"]
+	if len(adminToken) != 64 {
+		t.Fatalf("exported admin token len=%d", len(adminToken))
 	}
-	if strings.Contains(gotPayload, "github_app_id") {
-		t.Fatalf("skip-github payload should not include github fields: %q", gotPayload)
+	for _, want := range []string{
+		"[✓] Target server reachable & D1 migrated",
+		"[✓] Org demo-org allowed in server orgs allowlist",
+		"[✓] GitHub App installed on demo-org",
+		"[✓] demo-org/.osdi config synced & publicly visible on GitHub",
+		"[✓] Discord Bot verified",
+	} {
+		if !strings.Contains(errOut, want) {
+			t.Fatalf("stderr check output missing %q:\n%s", want, errOut)
+		}
+	}
+	if strings.Contains(out, "[✓]") || strings.Contains(out, "OSDI SETUP") {
+		t.Fatalf("check output leaked into JSON stdout:\n%s", out)
+	}
+	for _, secret := range []string{"cmd-discord-secret", adminToken} {
+		if strings.Contains(errOut, secret) {
+			t.Fatalf("stderr leaked secret %q:\n%s", secret, errOut)
+		}
 	}
 }

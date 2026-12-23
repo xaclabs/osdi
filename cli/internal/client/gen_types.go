@@ -166,20 +166,37 @@ type EventsResponse struct {
 	Total   int64   `json:"total,omitempty"`
 }
 
+type HealthInstanceReadiness struct {
+	DiscordBotConfigured bool    `json:"discord_bot_configured"`
+	GitHubAppConfigured  bool    `json:"github_app_configured"`
+	GitHubAppSlug        *string `json:"github_app_slug"`
+	GitHubAppValid       bool    `json:"github_app_valid"`
+	SigningKeyConfigured bool    `json:"signing_key_configured"`
+}
+
+type HealthOrgReadiness struct {
+	ConfigSynced       bool    `json:"config_synced"`
+	DiscordSources     int64   `json:"discord_sources"`
+	GitHubAppInstalled bool    `json:"github_app_installed"`
+	LastError          *string `json:"last_error"`
+}
+
 type HealthResponse struct {
-	D1          string     `json:"d1"`
-	Errors      []SyncTask `json:"errors"`
-	EventsMode  string     `json:"events_mode"`
-	GeneratedAt int64      `json:"generated_at"`
-	Ok          bool       `json:"ok"`
+	D1          string                  `json:"d1"`
+	Errors      []SyncTask              `json:"errors"`
+	EventsMode  string                  `json:"events_mode"`
+	GeneratedAt int64                   `json:"generated_at"`
+	Instance    HealthInstanceReadiness `json:"instance"`
+	Ok          bool                    `json:"ok"`
 	OrgConfigs  []struct {
 		CommitSHA string `json:"commit_sha"`
 		GitHubOrg string `json:"github_org"`
 		PushedAt  int64  `json:"pushed_at"`
 	} `json:"org_configs"`
-	SiteName              string     `json:"site_name"`
-	SyncTasks             []SyncTask `json:"sync_tasks"`
-	WebhookLastReceivedAt *int64     `json:"webhook_last_received_at"`
+	Orgs                  map[string]HealthOrgReadiness `json:"orgs"`
+	SiteName              string                        `json:"site_name"`
+	SyncTasks             []SyncTask                    `json:"sync_tasks"`
+	WebhookLastReceivedAt *int64                        `json:"webhook_last_received_at"`
 }
 
 type MergedPrFact struct {

@@ -3,10 +3,9 @@ import { describe, expect, it } from 'vitest';
 import {
   canonicalizeJson,
   createGithubAppJwt,
-  decryptSecret,
-  encryptSecret,
   generateEd25519Keypair,
   hmacSha256Hex,
+  publicJwkFromPrivate,
   signPayload,
   timingSafeEqualStrings,
   verifyGithubSignature,
@@ -28,30 +27,13 @@ describe('HMAC-SHA256 webhook verification', () => {
   });
 });
 
-describe('AES-256-GCM secret encryption', () => {
-  it('round-trips plaintext with random IVs and rejects wrong keys / tampering', async () => {
-    const masterKey = Buffer.alloc(32, 7).toString('base64');
-    const otherKey = Buffer.alloc(32, 8).toString('base64');
-    const plaintext = '-----BEGIN PRIVATE KEY-----\nsecret-material\n-----END PRIVATE KEY-----';
-    const first = await encryptSecret(plaintext, masterKey);
-    const second = await encryptSecret(plaintext, masterKey);
-    expect(first).not.toBe(second);
-    expect(first.startsWith('v1.')).toBe(true);
-    expect(first).not.toContain('secret-material');
-    expect(await decryptSecret(first, masterKey)).toBe(plaintext);
-    await expect(decryptSecret(first, otherKey)).rejects.toThrow();
-    const parts = first.split('.');
-    const tampered = `${parts[0]}.${parts[1]}.${parts[2].slice(0, -2)}AA`;
-    await expect(decryptSecret(tampered, masterKey)).rejects.toThrow();
-  });
-});
-
 describe('Ed25519 proof signing', () => {
-  it('generates JWK keypairs, signs payloads and detects tampering', async () => {
+  it('generates JWK keypairs, derives public JWKs, signs payloads and detects tampering', async () => {
     const keys = await generateEd25519Keypair();
     expect(keys.publicJwk.kty).toBe('OKP');
     expect(keys.publicJwk.crv).toBe('Ed25519');
     expect(keys.publicJwk.x).toBeTruthy();
+    expect(await publicJwkFromPrivate(keys.privateJwk)).toEqual(keys.publicJwk);
     const payload = canonicalizeJson({ b: 2, a: 1, nested: { z: '日志', y: [3, 2, 1] } });
     const signature = await signPayload(keys.privateJwk, payload);
     expect(await verifyPayload(keys.publicJwk, payload, signature)).toBe(true);

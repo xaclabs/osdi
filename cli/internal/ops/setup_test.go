@@ -3,8 +3,9 @@ package ops
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
+	"encoding/base64"
 	"encoding/json"
-	"fmt"
 	"html"
 	"io"
 	"net/http"
@@ -14,59 +15,9 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 )
-
-type bootstrapCapture struct {
-	mu       sync.Mutex
-	gets     int
-	posts    int
-	auths    []string
-	payloads []map[string]any
-}
-
-func newBootstrapServer(t *testing.T, status BootstrapStatus, cap *bootstrapCapture) *httptest.Server {
-	t.Helper()
-	statusJSON, err := json.Marshal(status)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/api/internal/bootstrap" {
-			http.NotFound(w, r)
-			return
-		}
-		cap.mu.Lock()
-		cap.auths = append(cap.auths, r.Header.Get("Authorization"))
-		cap.mu.Unlock()
-		w.Header().Set("Content-Type", "application/json")
-		if r.Method == http.MethodGet {
-			cap.mu.Lock()
-			cap.gets++
-			cap.mu.Unlock()
-			_, _ = w.Write(statusJSON)
-			return
-		}
-		if r.Method == http.MethodPost {
-			data, _ := io.ReadAll(r.Body)
-			var payload map[string]any
-			if err := json.Unmarshal(data, &payload); err != nil {
-				t.Errorf("bootstrap POST invalid JSON: %v\n%s", err, data)
-				http.Error(w, "bad json", http.StatusBadRequest)
-				return
-			}
-			cap.mu.Lock()
-			cap.posts++
-			cap.payloads = append(cap.payloads, payload)
-			cap.mu.Unlock()
-			_, _ = w.Write([]byte(`{"ok":true}`))
-			return
-		}
-		http.Error(w, "method", http.StatusMethodNotAllowed)
-	}))
-}
 
 var startFormActionRe = regexp.MustCompile(`<form[^>]*method="post"[^>]*action="([^"]+)"`)
 var manifestInputRe = regexp.MustCompile(`<input[^>]*name="manifest"[^>]*value="([^"]*)"`)
@@ -113,20 +64,7 @@ func callbackStatus(t *testing.T, callbackURL string) (int, string) {
 	return resp.StatusCode, string(body)
 }
 
-func TestRunSetupManifestFlowAndBootstrap(t *testing.T) {
-	cap := &bootstrapCapture{}
-	status := BootstrapStatus{
-		SiteName:            "Demo Org",
-		PublicURL:           "https://open.demo.dev",
-		WebhookURL:          "https://open.demo.dev/webhooks/github",
-		Orgs:                []string{"demo-org"},
-		SigningKeyReady:     true,
-		GitHubAppConfigured: false,
-		DiscordConfigured:   false,
-	}
-	osdiSrv := newBootstrapServer(t, status, cap)
-	defer osdiSrv.Close()
-
+func TestRunGitHubAppManifestFlow(t *testing.T) {
 	githubSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/app-manifests/test-code/conversions" || r.Method != http.MethodPost {
 			http.NotFound(w, r)
@@ -150,7 +88,7 @@ func TestRunSetupManifestFlowAndBootstrap(t *testing.T) {
 	defer githubSrv.Close()
 
 	var browserCalled bool
-	var sawMismatch, sawReplay bool
+	var sawReplay bool
 	onStart := func(startURL string) {
 		if !strings.HasPrefix(startURL, "http://127.0.0.1:") || !strings.HasSuffix(startURL, "/start") {
 			t.Errorf("unexpected loopback start URL %q", startURL)
@@ -159,10 +97,10 @@ func TestRunSetupManifestFlowAndBootstrap(t *testing.T) {
 		if !strings.HasPrefix(actionURL, "https://github.com/organizations/demo-org/settings/apps/new?state=") {
 			t.Errorf("unexpected manifest action URL %q", actionURL)
 		}
-		if manifest.Name != "Demo Org OSDI" || manifest.URL != status.PublicURL || !manifest.Public {
+		if manifest.Name != "Demo Org OSDI" || manifest.URL != "https://open.demo.dev" || !manifest.Public {
 			t.Errorf("unexpected manifest fields: %+v", manifest)
 		}
-		if manifest.HookAttributes.URL != status.WebhookURL || !manifest.HookAttributes.Active {
+		if manifest.HookAttributes.URL != "https://open.demo.dev/webhooks/github" || !manifest.HookAttributes.Active {
 			t.Errorf("unexpected hook attributes: %+v", manifest.HookAttributes)
 		}
 		if !strings.HasPrefix(manifest.RedirectURL, "http://127.0.0.1:") || !strings.Contains(manifest.RedirectURL, "/callback?state=") {
@@ -183,11 +121,8 @@ func TestRunSetupManifestFlowAndBootstrap(t *testing.T) {
 				t.Errorf("permission %s = %q, want %q", k, manifest.DefaultPermissions[k], v)
 			}
 		}
-		if !hasString(manifest.DefaultEvents, "push") {
-			t.Errorf("events = %v (missing push)", manifest.DefaultEvents)
-		}
-		if len(manifest.DefaultEvents) != 16 {
-			t.Errorf("events = %v (len %d)", manifest.DefaultEvents, len(manifest.DefaultEvents))
+		if !hasString(manifest.DefaultEvents, "push") || len(manifest.DefaultEvents) != 16 {
+			t.Errorf("events = %v", manifest.DefaultEvents)
 		}
 		parsedAction, err := url.Parse(actionURL)
 		if err != nil {
@@ -203,10 +138,9 @@ func TestRunSetupManifestFlowAndBootstrap(t *testing.T) {
 		}
 		callbackBase := redirect.Scheme + "://" + redirect.Host + redirect.Path
 		codeMismatch, bodyMismatch := callbackStatus(t, callbackBase+"?state=wrong&code=test-code")
-		if codeMismatch != http.StatusBadRequest {
+		if codeMismatch != http.StatusBadRequest || !hiddenContains(bodyMismatch, "state") {
 			t.Errorf("mismatched state status = %d body=%s", codeMismatch, bodyMismatch)
 		}
-		sawMismatch = hiddenContains(bodyMismatch, "state")
 		codeOK, bodyOK := callbackStatus(t, callbackBase+"?state="+url.QueryEscape(state)+"&code=test-code")
 		if codeOK != http.StatusOK || !strings.Contains(bodyOK, "You can close this tab and return to your terminal") {
 			t.Errorf("valid callback status=%d body=%s", codeOK, bodyOK)
@@ -219,233 +153,56 @@ func TestRunSetupManifestFlowAndBootstrap(t *testing.T) {
 	}
 
 	var out, errOut bytes.Buffer
-	err := RunSetup(context.Background(), SetupOptions{
-		Endpoint:       osdiSrv.URL,
-		Token:          "admin-secret-token",
-		Org:            "demo-org",
-		NoBrowser:      true,
-		NonInteractive: true,
-		DiscordToken:   "discord-secret-token",
-		In:             strings.NewReader(""),
-		Out:            &out,
-		Err:            &errOut,
-		GitHubAPIBase:  githubSrv.URL,
-		OnStartURL:     onStart,
-		OpenBrowser:    func(string) error { browserCalled = true; return nil },
-		ManifestTO:     10 * time.Second,
+	creds, err := RunGitHubAppManifestFlow(context.Background(), GitHubAppManifestOptions{
+		SiteName:      "Demo Org",
+		PublicURL:     "https://open.demo.dev",
+		Org:           "demo-org",
+		NoBrowser:     true,
+		Out:           &out,
+		Err:           &errOut,
+		GitHubAPIBase: githubSrv.URL,
+		OnStartURL:    onStart,
+		OpenBrowser:   func(string) error { browserCalled = true; return nil },
+		Timeout:       10 * time.Second,
 	})
 	if err != nil {
-		t.Fatalf("RunSetup: %v\nstdout:\n%s\nstderr:\n%s", err, out.String(), errOut.String())
+		t.Fatalf("RunGitHubAppManifestFlow: %v\nstdout:\n%s\nstderr:\n%s", err, out.String(), errOut.String())
 	}
-	if sawMismatch != true || sawReplay != true {
-		t.Fatalf("callback validation did not run as expected: mismatch=%v replay=%v", sawMismatch, sawReplay)
+	if !sawReplay {
+		t.Fatal("callback replay check did not run")
 	}
 	if browserCalled {
-		t.Fatal("--no-browser should not invoke browser opener")
+		t.Fatal("NoBrowser should not invoke browser opener")
 	}
-
-	cap.mu.Lock()
-	defer cap.mu.Unlock()
-	if cap.gets != 1 || cap.posts != 1 {
-		t.Fatalf("bootstrap calls gets=%d posts=%d", cap.gets, cap.posts)
+	if creds.ID != "12345" || creds.Slug != "osdi-demo" ||
+		creds.PEM != "-----BEGIN PRIVATE KEY-----\nTOP-SECRET-PEM\n-----END PRIVATE KEY-----" ||
+		creds.WebhookSecret != "whsec-top-secret" || creds.HTMLURL != "https://github.com/apps/osdi-demo" {
+		t.Fatalf("credentials = %+v", creds)
 	}
-	for _, auth := range cap.auths {
-		if auth != "Bearer admin-secret-token" {
-			t.Fatalf("Authorization = %q", auth)
-		}
+	if !strings.Contains(out.String(), "http://127.0.0.1:") {
+		t.Fatalf("loopback URL not printed: %q", out.String())
 	}
-	payload := cap.payloads[0]
-	if payload["github_app_id"] != "12345" {
-		t.Fatalf("github_app_id = %#v", payload["github_app_id"])
-	}
-	if payload["github_app_private_key"] != "-----BEGIN PRIVATE KEY-----\nTOP-SECRET-PEM\n-----END PRIVATE KEY-----" {
-		t.Fatalf("github_app_private_key mismatch")
-	}
-	if payload["github_webhook_secret"] != "whsec-top-secret" {
-		t.Fatalf("github_webhook_secret = %#v", payload["github_webhook_secret"])
-	}
-	if payload["discord_bot_token"] != "discord-secret-token" {
-		t.Fatalf("discord_bot_token = %#v", payload["discord_bot_token"])
-	}
-
-	text := out.String()
-	for _, want := range []string{
-		"https://github.com/apps/osdi-demo/installations/new",
-		"https://open.demo.dev/.well-known/osdi-pubkey.json",
-		"https://open.demo.dev/status",
-		"http://127.0.0.1:",
-	} {
-		if !strings.Contains(text, want) {
-			t.Fatalf("setup output missing %q:\n%s", want, text)
-		}
-	}
-	for _, secret := range []string{"TOP-SECRET-PEM", "whsec-top-secret", "discord-secret-token", "admin-secret-token"} {
-		if strings.Contains(text, secret) {
-			t.Fatalf("setup output leaked secret %q:\n%s", secret, text)
+	for _, secret := range []string{"TOP-SECRET-PEM", "whsec-top-secret"} {
+		if strings.Contains(out.String(), secret) {
+			t.Fatalf("manifest output leaked secret %q", secret)
 		}
 	}
 }
 
-func hiddenContains(s, sub string) bool {
-	return strings.Contains(strings.ToLower(s), strings.ToLower(sub))
-}
-
-func hasString(list []string, want string) bool {
-	for _, item := range list {
-		if item == want {
-			return true
-		}
-	}
-	return false
-}
-
-func TestRunSetupManualFlagsAndSkipGitHub(t *testing.T) {
-	cap := &bootstrapCapture{}
-	osdiSrv := newBootstrapServer(t, BootstrapStatus{
-		SiteName:            "Demo",
-		PublicURL:           "https://open.demo.dev",
-		GitHubAppConfigured: false,
-		SigningKeyReady:     true,
-	}, cap)
-	defer osdiSrv.Close()
-
-	keyPath := filepath.Join(t.TempDir(), "app.pem")
-	keyPEM := "-----BEGIN RSA PRIVATE KEY-----\nMANUAL-KEY-MATERIAL\n-----END RSA PRIVATE KEY-----\n"
-	if err := os.WriteFile(keyPath, []byte(keyPEM), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	var out bytes.Buffer
-	err := RunSetup(context.Background(), SetupOptions{
-		Endpoint:            osdiSrv.URL,
-		Token:               "admin-token",
-		SkipGitHub:          false,
-		GitHubAppID:         "9876",
-		GitHubAppKeyFile:    keyPath,
-		GitHubWebhookSecret: "manual-webhook-secret",
-		DiscordToken:        "manual-discord-token",
-		NonInteractive:      true,
-		Out:                 &out,
-		Err:                 &out,
-		OpenBrowser:         func(string) error { t.Error("manifest flow should be skipped for manual flags"); return nil },
-	})
-	if err != nil {
-		t.Fatalf("RunSetup manual: %v\n%s", err, out.String())
-	}
-	cap.mu.Lock()
-	if len(cap.payloads) != 1 {
-		t.Fatalf("posts = %d", len(cap.payloads))
-	}
-	payload := cap.payloads[0]
-	cap.mu.Unlock()
-	if payload["github_app_id"] != "9876" || payload["github_app_private_key"] != keyPEM ||
-		payload["github_webhook_secret"] != "manual-webhook-secret" || payload["discord_bot_token"] != "manual-discord-token" {
-		t.Fatalf("manual payload = %#v", payload)
-	}
-
-	// --skip-github with Discord only must omit unset GitHub fields.
-	out.Reset()
-	err = RunSetup(context.Background(), SetupOptions{
-		Endpoint:       osdiSrv.URL,
-		Token:          "admin-token",
-		SkipGitHub:     true,
-		DiscordToken:   "only-discord",
-		NonInteractive: true,
-		Out:            &out,
-		Err:            &out,
-	})
-	if err != nil {
-		t.Fatalf("RunSetup skip-github: %v\n%s", err, out.String())
-	}
-	cap.mu.Lock()
-	if len(cap.payloads) != 2 {
-		t.Fatalf("posts = %d", len(cap.payloads))
-	}
-	skipPayload := cap.payloads[1]
-	cap.mu.Unlock()
-	if _, exists := skipPayload["github_app_id"]; exists {
-		t.Fatalf("skip-github payload contains github_app_id: %#v", skipPayload)
-	}
-	if _, exists := skipPayload["github_app_private_key"]; exists {
-		t.Fatalf("skip-github payload contains github_app_private_key: %#v", skipPayload)
-	}
-	if skipPayload["discord_bot_token"] != "only-discord" {
-		t.Fatalf("discord token = %#v", skipPayload["discord_bot_token"])
-	}
-	if strings.Contains(out.String(), "MANUAL-KEY-MATERIAL") || strings.Contains(out.String(), "only-discord") || strings.Contains(out.String(), "admin-token") {
-		t.Fatalf("output leaked secret: %s", out.String())
-	}
-}
-
-func TestRunSetupDatabaseNotMigratedError(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusServiceUnavailable)
-		_, _ = w.Write([]byte(`{"ok":false,"error":"database_not_migrated"}`))
-	}))
-	defer srv.Close()
-	err := RunSetup(context.Background(), SetupOptions{
-		Endpoint:       srv.URL,
-		Token:          "token",
-		SkipGitHub:     true,
-		NonInteractive: true,
-		Out:            io.Discard,
-		Err:            io.Discard,
-	})
-	if err == nil {
-		t.Fatal("expected 503 error")
-	}
-	if !strings.Contains(err.Error(), "cf d1 migrations apply") || !strings.Contains(err.Error(), "mise run migrate") {
-		t.Fatalf("503 error should mention migration command: %v", err)
-	}
-	if !strings.Contains(err.Error(), "database_not_migrated") {
-		t.Fatalf("503 error should mention database_not_migrated: %v", err)
-	}
-}
-
-func TestRunSetupYAMLDiscoveryAndEnvTokenOnly(t *testing.T) {
-	cap := &bootstrapCapture{}
-	osdiSrv := newBootstrapServer(t, BootstrapStatus{
-		SiteName:  "YAML Org",
-		PublicURL: "https://yaml.example.dev",
-	}, cap)
-	defer osdiSrv.Close()
+func TestRunGitHubAppManifestFlowPersonalAccount(t *testing.T) {
 	githubSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"id":"77","slug":"yaml-app","pem":"pem","webhook_secret":"whsec","html_url":"https://github.com/apps/yaml-app"}`))
 	}))
 	defer githubSrv.Close()
-
-	root := t.TempDir()
-	projectDir := filepath.Join(root, ".osdi")
-	if err := os.MkdirAll(projectDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	osdiYAML := fmt.Sprintf(`organization:
-  github_org: acme-core
-  osdi_endpoint: %s
-`, osdiSrv.URL)
-	if err := os.WriteFile(filepath.Join(projectDir, "osdi.yaml"), []byte(osdiYAML), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
 	var actionSeen string
 	var out bytes.Buffer
-	err := RunSetup(context.Background(), SetupOptions{
-		Dir:            root,
-		NoBrowser:      true,
-		NonInteractive: true,
-		Out:            &out,
-		Err:            &out,
-		Getenv: func(key string) string {
-			switch key {
-			case "OSDI_ADMIN_TOKEN":
-				return "env-admin-token"
-			case "OSDI_ENDPOINT":
-				return "http://127.0.0.1:1" // must be ignored for setup endpoint
-			default:
-				return ""
-			}
-		},
+	creds, err := RunGitHubAppManifestFlow(context.Background(), GitHubAppManifestOptions{
+		SiteName:      "YAML Org",
+		PublicURL:     "https://yaml.example.dev",
+		NoBrowser:     true,
+		Out:           &out,
+		Err:           &out,
 		GitHubAPIBase: githubSrv.URL,
 		OnStartURL: func(startURL string) {
 			actionURL, manifest := parseStartPage(t, startURL)
@@ -462,79 +219,337 @@ func TestRunSetupYAMLDiscoveryAndEnvTokenOnly(t *testing.T) {
 				t.Errorf("callback status=%d body=%s", code, body)
 			}
 		},
-		ManifestTO: 10 * time.Second,
+		Timeout: 10 * time.Second,
 	})
 	if err != nil {
-		t.Fatalf("RunSetup discovery: %v\n%s", err, out.String())
+		t.Fatalf("RunGitHubAppManifestFlow: %v\n%s", err, out.String())
 	}
-	if !strings.HasPrefix(actionSeen, "https://github.com/organizations/acme-core/settings/apps/new?state=") {
-		t.Fatalf("yaml github_org not used for manifest action: %q", actionSeen)
+	if !strings.HasPrefix(actionSeen, "https://github.com/settings/apps/new?state=") {
+		t.Fatalf("personal account action URL unexpected: %q", actionSeen)
 	}
-	cap.mu.Lock()
-	defer cap.mu.Unlock()
-	if len(cap.auths) == 0 || cap.auths[0] != "Bearer env-admin-token" {
-		t.Fatalf("env admin token not used: %#v", cap.auths)
-	}
-	if cap.payloads[0]["github_app_id"] != "77" {
-		t.Fatalf("manifest exchange id not persisted: %#v", cap.payloads[0])
+	if creds.ID != "77" || creds.Slug != "yaml-app" {
+		t.Fatalf("credentials = %+v", creds)
 	}
 }
 
-func TestRunSetupNonInteractiveMissingInputs(t *testing.T) {
-	err := RunSetup(context.Background(), SetupOptions{
-		Endpoint:       "",
-		Token:          "t",
-		NonInteractive: true,
-		Out:            io.Discard,
-		Err:            io.Discard,
-		Getenv:         func(string) string { return "" },
-	})
-	if err == nil || !strings.Contains(err.Error(), "endpoint") {
-		t.Fatalf("expected missing endpoint error, got %v", err)
+func hiddenContains(s, sub string) bool {
+	return strings.Contains(strings.ToLower(s), strings.ToLower(sub))
+}
+
+func hasString(list []string, want string) bool {
+	for _, item := range list {
+		if item == want {
+			return true
+		}
 	}
-	err = RunSetup(context.Background(), SetupOptions{
-		Endpoint:       "https://example.com",
-		Token:          "",
-		NonInteractive: true,
-		Out:            io.Discard,
-		Err:            io.Discard,
-		Getenv:         func(string) string { return "" },
-	})
-	if err == nil || !strings.Contains(strings.ToLower(err.Error()), "token") {
-		t.Fatalf("expected missing token error, got %v", err)
+	return false
+}
+
+func TestGenerateEd25519JWK(t *testing.T) {
+	privJSON, pubJSON, err := GenerateEd25519JWK()
+	if err != nil {
+		t.Fatalf("GenerateEd25519JWK: %v", err)
+	}
+	var priv, pub map[string]string
+	if err := json.Unmarshal([]byte(privJSON), &priv); err != nil {
+		t.Fatalf("private JWK invalid JSON: %v", err)
+	}
+	if err := json.Unmarshal([]byte(pubJSON), &pub); err != nil {
+		t.Fatalf("public JWK invalid JSON: %v", err)
+	}
+	for _, jwk := range []map[string]string{priv, pub} {
+		if jwk["kty"] != "OKP" || jwk["crv"] != "Ed25519" {
+			t.Fatalf("unexpected JWK header: %v", jwk)
+		}
+		if len(jwk["x"]) == 0 {
+			t.Fatalf("missing x coordinate: %v", jwk)
+		}
+	}
+	if priv["x"] != pub["x"] {
+		t.Fatalf("public x mismatch: priv=%s pub=%s", priv["x"], pub["x"])
+	}
+	if len(priv["d"]) == 0 || priv["d"] == pub["x"] {
+		t.Fatalf("private d value invalid: %v", priv)
+	}
+	seed, err := base64.RawURLEncoding.DecodeString(priv["d"])
+	if err != nil || len(seed) != ed25519.SeedSize {
+		t.Fatalf("private d is not a 32-byte base64url seed: len=%d err=%v", len(seed), err)
+	}
+	xBytes, err := base64.RawURLEncoding.DecodeString(pub["x"])
+	if err != nil || len(xBytes) != ed25519.PublicKeySize {
+		t.Fatalf("public x invalid: len=%d err=%v", len(xBytes), err)
+	}
+	derived := ed25519.NewKeyFromSeed(seed).Public().(ed25519.PublicKey)
+	if !bytes.Equal(derived, xBytes) {
+		t.Fatal("public x does not match private seed")
+	}
+	// Sanity-check signing with the exported private JWK material.
+	msg := []byte("osdi proof payload")
+	sig := ed25519.Sign(ed25519.NewKeyFromSeed(seed), msg)
+	if !ed25519.Verify(ed25519.PublicKey(xBytes), msg, sig) {
+		t.Fatal("signature generated from JWK seed failed verification")
+	}
+	// Two calls must generate distinct keys.
+	privJSON2, _, err := GenerateEd25519JWK()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if privJSON2 == privJSON {
+		t.Fatal("GenerateEd25519JWK returned the same key twice")
 	}
 }
 
-func TestRunSetupInteractivePrompts(t *testing.T) {
-	cap := &bootstrapCapture{}
-	osdiSrv := newBootstrapServer(t, BootstrapStatus{
-		SiteName:  "Prompt Org",
-		PublicURL: "https://prompt.example.dev",
-	}, cap)
-	defer osdiSrv.Close()
+func TestValidateDiscordBotToken(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/users/@me" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		switch r.Header.Get("Authorization") {
+		case "Bot good-token":
+			_, _ = w.Write([]byte(`{"id":"42","username":"osdi-bot"}`))
+		case "Bot bad-token":
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = w.Write([]byte(`{"message":"401: Unauthorized","code":0}`))
+		default:
+			w.WriteHeader(http.StatusUnauthorized)
+		}
+	}))
+	defer srv.Close()
 
-	var out bytes.Buffer
-	in := strings.NewReader(osdiSrv.URL + "\ninteractive-token\noptional-discord\n")
-	err := RunSetup(context.Background(), SetupOptions{
-		SkipGitHub: true,
-		In:         in,
-		Out:        &out,
-		Err:        &out,
-		Getenv:     func(string) string { return "" },
-	})
+	username, err := ValidateDiscordBotToken(context.Background(), "good-token", srv.URL, srv.Client())
+	if err != nil || username != "osdi-bot" {
+		t.Fatalf("good token: username=%q err=%v", username, err)
+	}
+	_, err = ValidateDiscordBotToken(context.Background(), "bad-token", srv.URL, srv.Client())
+	if err == nil {
+		t.Fatal("expected 401 error for bad token")
+	}
+	if StatusCode(err) != http.StatusUnauthorized {
+		t.Fatalf("status code = %d, want 401 (%v)", StatusCode(err), err)
+	}
+	if _, err := ValidateDiscordBotToken(context.Background(), "", srv.URL, srv.Client()); err == nil {
+		t.Fatal("expected error for empty token")
+	}
+}
+
+func TestFetchHealthMetaPubkeyAndVisibility(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/v1/health":
+			if r.URL.Query().Get("migrated") == "no" {
+				w.WriteHeader(http.StatusServiceUnavailable)
+				_, _ = w.Write([]byte(`{"ok":false,"error":"database_not_migrated"}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{
+				"ok": true,
+				"site_name": "Demo",
+				"d1": "ok",
+				"instance": {
+					"github_app_configured": true,
+					"github_app_valid": true,
+					"github_app_slug": "osdi-demo",
+					"signing_key_configured": true,
+					"discord_bot_configured": false
+				},
+				"orgs": {
+					"demo-org": {
+						"github_app_installed": true,
+						"config_synced": true,
+						"discord_sources": 2,
+						"last_error": null
+					}
+				}
+			}`))
+		case "/.well-known/osdi-pubkey.json":
+			_, _ = w.Write([]byte(`{"kty":"OKP","crv":"Ed25519","x":"AAAA"}`))
+		case "/api/v1/meta":
+			_, _ = w.Write([]byte(`{"site_name":"Demo","public_url":"https://demo.example.dev","orgs":[{"github_org":"demo-org","commit_sha":"abc123","pushed_at":1700000000000}]}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	health, err := FetchHealth(context.Background(), srv.URL+"/", srv.Client())
 	if err != nil {
-		t.Fatalf("RunSetup interactive: %v\n%s", err, out.String())
+		t.Fatalf("FetchHealth: %v", err)
 	}
-	text := out.String()
-	if !strings.Contains(text, "OSDI endpoint URL:") || !strings.Contains(text, "Admin token") || !strings.Contains(text, "Discord Bot Token") || !strings.Contains(text, "MESSAGE_CONTENT") {
-		t.Fatalf("prompt output missing expected prompts:\n%s", text)
+	if !health.OK || health.Instance.GitHubAppSlug != "osdi-demo" || !health.Instance.SigningKeyConfigured || health.Instance.DiscordBotConfigured {
+		t.Fatalf("health = %+v", health)
 	}
-	if strings.Contains(text, "interactive-token") || strings.Contains(text, "optional-discord") {
-		t.Fatalf("prompt output leaked secret input:\n%s", text)
+	orgHealth, ok := health.OrgHealth("DEMO-ORG")
+	if !ok || !orgHealth.GitHubAppInstalled || !orgHealth.ConfigSynced || orgHealth.DiscordSources != 2 {
+		t.Fatalf("org health = %+v ok=%v", orgHealth, ok)
 	}
-	cap.mu.Lock()
-	defer cap.mu.Unlock()
-	if len(cap.payloads) != 1 || cap.payloads[0]["discord_bot_token"] != "optional-discord" {
-		t.Fatalf("interactive payload = %#v", cap.payloads)
+	if _, ok := health.OrgHealth("missing"); ok {
+		t.Fatal("unexpected org health for missing org")
+	}
+
+	jwk, err := FetchPublicJWK(context.Background(), srv.URL, srv.Client())
+	if err != nil {
+		t.Fatalf("FetchPublicJWK: %v", err)
+	}
+	if !jwk.Valid() || jwk.Kty != "OKP" || jwk.Crv != "Ed25519" {
+		t.Fatalf("jwk = %+v", jwk)
+	}
+	if (&PublicJWK{Kty: "RSA", Crv: "Ed25519", X: "AA"}).Valid() {
+		t.Fatal("non-OKP JWK must not be valid")
+	}
+
+	meta, err := FetchMeta(context.Background(), srv.URL, srv.Client())
+	if err != nil {
+		t.Fatalf("FetchMeta: %v", err)
+	}
+	if !meta.Allowed("Demo-Org") || meta.Allowed("other-org") || meta.SiteName != "Demo" {
+		t.Fatalf("meta = %+v", meta)
+	}
+	entry, ok := meta.Org("demo-org")
+	if !ok || entry.CommitSHA == nil || *entry.CommitSHA != "abc123" {
+		t.Fatalf("meta org = %+v ok=%v", entry, ok)
+	}
+
+	unmigratedSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = w.Write([]byte(`{"ok":false,"error":"database_not_migrated"}`))
+	}))
+	defer unmigratedSrv.Close()
+	_, err = FetchHealth(context.Background(), unmigratedSrv.URL, unmigratedSrv.Client())
+	if StatusCode(err) != http.StatusServiceUnavailable {
+		t.Fatalf("503 status code = %d err=%v", StatusCode(err), err)
+	}
+}
+
+func TestCheckDotOsdiPublic(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/repos/demo-org/.osdi":
+			_, _ = w.Write([]byte(`{"full_name":"demo-org/.osdi","private":false}`))
+		case "/repos/private-org/.osdi":
+			http.NotFound(w, r)
+		default:
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(`{"message":"rate limited"}`))
+		}
+	}))
+	defer srv.Close()
+
+	ok, err := CheckDotOsdiPublic(context.Background(), "demo-org", srv.URL, srv.Client())
+	if err != nil || !ok {
+		t.Fatalf("public repo: ok=%v err=%v", ok, err)
+	}
+	ok, err = CheckDotOsdiPublic(context.Background(), "private-org", srv.URL, srv.Client())
+	if err != nil || ok {
+		t.Fatalf("private repo: ok=%v err=%v", ok, err)
+	}
+	if _, err := CheckDotOsdiPublic(context.Background(), "other-org", srv.URL, srv.Client()); StatusCode(err) != http.StatusForbidden {
+		t.Fatalf("403 should surface error, got %v", err)
+	}
+}
+
+func TestExportCredentialsFormatsAndFileMode(t *testing.T) {
+	creds := ExportedCredentials{
+		GitHubAppID:         "12345",
+		GitHubAppPrivateKey: "-----BEGIN PRIVATE KEY-----\nline2\n-----END PRIVATE KEY-----",
+		GitHubWebhookSecret: "whsec",
+		GitHubAppSlug:       "osdi-demo",
+		DiscordBotToken:     "discord-secret",
+		Ed25519PrivateKey:   `{"kty":"OKP"}`,
+		OSDIAdminToken:      strings.Repeat("a", 64),
+	}
+	jsonData, err := FormatCredentialExport("json", creds)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded map[string]string
+	if err := json.Unmarshal(jsonData, &decoded); err != nil {
+		t.Fatalf("exported JSON invalid: %v", err)
+	}
+	if decoded["github_app_id"] != "12345" || decoded["discord_bot_token"] != "discord-secret" || decoded["github_app_slug"] != "osdi-demo" {
+		t.Fatalf("JSON export = %v", decoded)
+	}
+	envData, err := FormatCredentialExport("env", creds)
+	if err != nil {
+		t.Fatal(err)
+	}
+	envText := string(envData)
+	for _, want := range []string{
+		"GITHUB_APP_ID=12345\n",
+		"GITHUB_WEBHOOK_SECRET=whsec\n",
+		"DISCORD_BOT_TOKEN=discord-secret\n",
+		"GITHUB_APP_PRIVATE_KEY='-----BEGIN PRIVATE KEY-----",
+		"OSDI_ADMIN_TOKEN=" + strings.Repeat("a", 64),
+	} {
+		if !strings.Contains(envText, want) {
+			t.Fatalf("env export missing %q:\n%s", want, envText)
+		}
+	}
+	if _, err := FormatCredentialExport("yaml", creds); err == nil {
+		t.Fatal("expected invalid format error")
+	}
+	emptyEnv, err := FormatCredentialExport("env", ExportedCredentials{})
+	if err != nil || len(emptyEnv) != 0 {
+		t.Fatalf("empty env export = %q err=%v", emptyEnv, err)
+	}
+
+	path := filepath.Join(t.TempDir(), "nested", "osdi.env")
+	if err := WriteCredentialFile(path, envData); err != nil {
+		t.Fatalf("WriteCredentialFile: %v", err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o600 {
+		t.Fatalf("credential file mode = %o, want 600", info.Mode().Perm())
+	}
+	if _, err := GenerateAdminToken(); err != nil {
+		t.Fatal(err)
+	}
+	token, err := GenerateAdminToken()
+	if err != nil || len(token) != 64 {
+		t.Fatalf("GenerateAdminToken len=%d err=%v", len(token), err)
+	}
+}
+
+func TestDiscoverProjectDefaultsAndDiscordSources(t *testing.T) {
+	root := t.TempDir()
+	projectDir := filepath.Join(root, ".osdi")
+	if err := os.MkdirAll(projectDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(projectDir, "osdi.yaml"), []byte(`organization:
+  github_org: acme-core
+  display_name: Acme Core
+  osdi_endpoint: https://contrib.acme.dev/
+`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(projectDir, "sources.yaml"), []byte(`sources:
+  - provider: discord
+    name: community
+    space_id: "123"
+    channel_id: "456"
+`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	defaults := DiscoverProjectDefaults(root)
+	if defaults.GitHubOrg != "acme-core" || defaults.DisplayName != "Acme Core" ||
+		defaults.Endpoint != "https://contrib.acme.dev" || defaults.Domain != "contrib.acme.dev" ||
+		!defaults.DiscordSources {
+		t.Fatalf("defaults = %+v", defaults)
+	}
+	if !HasDiscordSources(projectDir) {
+		t.Fatal("HasDiscordSources(projectDir) = false")
+	}
+	noDiscordDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(noDiscordDir, "sources.yaml"), []byte("# sources commented out\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if HasDiscordSources(noDiscordDir) {
+		t.Fatal("HasDiscordSources should be false for commented sources")
 	}
 }

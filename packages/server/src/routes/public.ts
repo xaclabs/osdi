@@ -4,7 +4,13 @@ import { getConfig } from '../config';
 import { edgeCached } from '../lib/cache';
 import { fetchContributorProfile } from '../lib/contributor';
 import { canonicalizeJson, signPayload } from '../lib/crypto';
-import { ensureSigningKeys, getPublicSigningJwk } from '../lib/secrets';
+import {
+  ensureSigningKeys,
+  getPublicSigningJwk,
+  getSystemValue,
+  isSigningKeyConfigured,
+  validateGithubAppConfig,
+} from '../lib/secrets';
 import {
   type CommentRow,
   type EventRow,
@@ -1005,7 +1011,11 @@ export function registerPublicRoutes(app: OpenAPIHono<AppEnv>): void {
       path: '/.well-known/osdi-pubkey.json',
       tags: ['public'],
       summary: 'Instance Ed25519 public key (JWK) for offline proof verification',
-      responses: { 200: jsonOk('Public JWK', PublicKeyJwkResponseSchema), 400: jsonBadRequest },
+      responses: {
+        200: jsonOk('Public JWK', PublicKeyJwkResponseSchema),
+        400: jsonBadRequest,
+        503: jsonError('Service unavailable: instance signing key is not configured'),
+      },
     }),
     async (c) =>
       edgeCached(c, 3600, async () => {
@@ -1020,8 +1030,13 @@ export function registerPublicRoutes(app: OpenAPIHono<AppEnv>): void {
       method: 'get',
       path: '/api/v1/health',
       tags: ['public'],
-      summary: 'Sync watermarks, webhook heartbeat, and task error status (no-store)',
-      responses: { 200: jsonOk('Health status', HealthResponseSchema), 400: jsonBadRequest },
+      summary:
+        'Sync watermarks, webhook heartbeat, task error status, and layered instance and org readiness (no-store)',
+      responses: {
+        200: jsonOk('Health status', HealthResponseSchema),
+        400: jsonBadRequest,
+        503: jsonError('Service unavailable: database schema is not migrated'),
+      },
     }),
     async (c) => {
       const config = getConfig(c.env);
@@ -1033,11 +1048,20 @@ export function registerPublicRoutes(app: OpenAPIHono<AppEnv>): void {
       const orgRows = await c.env.DB.prepare(
         'SELECT github_org, commit_sha, pushed_at FROM org_configs ORDER BY github_org',
       ).all<{ github_org: string; commit_sha: string; pushed_at: number }>();
+      const installationRows = await c.env.DB.prepare(
+        'SELECT github_org FROM github_installations WHERE suspended_at IS NULL',
+      ).all<{ github_org: string }>();
+      const discordSourceRows = await c.env.DB.prepare(
+        "SELECT github_org, COUNT(*) AS count FROM ingest_sources WHERE provider = 'discord' GROUP BY github_org",
+      ).all<{ github_org: string; count: number }>();
       const heartbeatRow = await c.env.DB.prepare(
         "SELECT value FROM system_kv WHERE key = 'webhook_last_received_at'",
       ).first<{ value: string }>();
       const heartbeat = heartbeatRow ? Number(heartbeatRow.value) : null;
-      const tasks = (taskRows.results ?? []).map((row) => ({
+      const githubApp = await validateGithubAppConfig(c.env);
+      const githubAppSlug = await getSystemValue(c.env, 'github_app_slug');
+      const rawTasks = taskRows.results ?? [];
+      const tasks = rawTasks.map((row) => ({
         task_key: String(row.task_key ?? ''),
         priority: Number(row.priority),
         github_org: String(row.github_org ?? ''),
@@ -1054,6 +1078,56 @@ export function registerPublicRoutes(app: OpenAPIHono<AppEnv>): void {
         last_error:
           row.last_error === null || row.last_error === undefined ? null : String(row.last_error),
       }));
+
+      const installedOrgs = new Set(
+        (installationRows.results ?? []).map((row) => row.github_org.toLowerCase()),
+      );
+      const syncedOrgs = new Set(
+        (orgRows.results ?? []).map((row) => row.github_org.toLowerCase()),
+      );
+      const discordSourceCounts = new Map<string, number>();
+      for (const row of discordSourceRows.results ?? []) {
+        discordSourceCounts.set(row.github_org.toLowerCase(), Number(row.count ?? 0));
+      }
+      const latestErrors = new Map<string, { lastRunAt: number; taskKey: string; error: string }>();
+      for (const row of rawTasks) {
+        const org = String(row.github_org ?? '').toLowerCase();
+        const error =
+          row.last_error === null || row.last_error === undefined ? '' : String(row.last_error);
+        if (!org || !error) continue;
+        const lastRunAt =
+          row.last_run_at === null || row.last_run_at === undefined
+            ? Number.NEGATIVE_INFINITY
+            : Number(row.last_run_at);
+        const taskKey = String(row.task_key ?? '');
+        const previous = latestErrors.get(org);
+        if (
+          !previous ||
+          lastRunAt > previous.lastRunAt ||
+          (lastRunAt === previous.lastRunAt && taskKey > previous.taskKey)
+        ) {
+          latestErrors.set(org, { lastRunAt, taskKey, error });
+        }
+      }
+      const orgs: Record<
+        string,
+        {
+          github_app_installed: boolean;
+          config_synced: boolean;
+          discord_sources: number;
+          last_error: string | null;
+        }
+      > = {};
+      for (const org of config.orgs) {
+        const key = org.toLowerCase();
+        orgs[key] = {
+          github_app_installed: installedOrgs.has(key),
+          config_synced: syncedOrgs.has(key),
+          discord_sources: discordSourceCounts.get(key) ?? 0,
+          last_error: latestErrors.get(key)?.error ?? null,
+        };
+      }
+
       const c2 = c.json(
         {
           ok: true,
@@ -1061,6 +1135,14 @@ export function registerPublicRoutes(app: OpenAPIHono<AppEnv>): void {
           site_name: config.site_name,
           events_mode: config.events.mode,
           d1: 'ok',
+          instance: {
+            github_app_configured: githubApp.configured,
+            github_app_valid: githubApp.valid,
+            github_app_slug: githubAppSlug,
+            signing_key_configured: isSigningKeyConfigured(c.env),
+            discord_bot_configured: Boolean(c.env.DISCORD_BOT_TOKEN?.trim()),
+          },
+          orgs,
           webhook_last_received_at:
             heartbeat !== null && Number.isFinite(heartbeat) ? heartbeat : null,
           org_configs: (orgRows.results ?? []).map((row) => ({

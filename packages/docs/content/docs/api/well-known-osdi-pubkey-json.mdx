@@ -59,6 +59,20 @@ Response fields:
 | `issues[].path` | string | yes | Request field path that failed validation |
 | `issues[].message` | string | yes | Human-readable validation failure message |
 
+### `503` — Service unavailable: instance signing key is not configured
+
+Schema: `ErrorResponse`
+
+Response fields:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `ok` | boolean | no | Always false for error responses |
+| `error` | string | yes | Machine-readable error code |
+| `issues` | array of object | no | Validation issues for 400 responses |
+| `issues[].path` | string | yes | Request field path that failed validation |
+| `issues[].message` | string | yes | Human-readable validation failure message |
+
 ## Example request
 
 ```bash

@@ -27,13 +27,13 @@ export type OSDIConfigInput = z.input<typeof OSDIConfigSchema>;
 export interface OSDIEnv {
   DB: D1Database;
   OSDI_CONFIG: string | Record<string, unknown>;
-  OSDI_MASTER_KEY?: string;
   OSDI_ADMIN_TOKEN?: string;
 
-  // Direct Worker Secret overrides (take precedence over encrypted system_kv rows)
+  // Worker Secrets and non-secret instance metadata (strictly env.*; never persisted to D1)
   GITHUB_APP_ID?: string;
   GITHUB_APP_PRIVATE_KEY?: string;
   GITHUB_WEBHOOK_SECRET?: string;
+  GITHUB_APP_SLUG?: string;
   DISCORD_BOT_TOKEN?: string;
   ED25519_PRIVATE_KEY?: string;
   ED25519_PUBLIC_JWK?: string;

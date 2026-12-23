@@ -1,5 +1,5 @@
 # Copy to `.dev.vars` before running `pnpm --filter @osdi/server dev` (wrangler dev)
 OSDI_CONFIG={"site_name":"Acme Open Source","public_url":"http://localhost:8787","orgs":["acme-core","acme-plugins"],"events":{"mode":"governance","retention_days":90}}
-OSDI_MASTER_KEY=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
 OSDI_ADMIN_TOKEN=osdi-local-admin-token
 GITHUB_WEBHOOK_SECRET=osdi-local-webhook-secret
+ED25519_PRIVATE_KEY={"kty":"OKP","crv":"Ed25519","x":"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo","d":"nWGxne_9WmC6hEr0kuwsxERJxWl7MmkZcDusAxyuf2A"}
