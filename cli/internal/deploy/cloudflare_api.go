@@ -13,10 +13,31 @@ import (
 	"github.com/xaclabs/osdi/cli/internal/ops"
 )
 
-// CloudflareTokenURL is the 1-click pre-filled Cloudflare dashboard link that
-// creates a disposable token with exactly the three required permissions:
-// Account | D1: Edit, Account | Workers Scripts: Edit, Zone | Workers Routes: Edit.
-const CloudflareTokenURL = "https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=%5B%7B%22key%22%3A%22d1%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22workers_scripts%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22workers_routes%22%2C%22type%22%3A%22edit%22%7D%5D&name=osdi-deploy-temp"
+// cloudflareTokenPermissionsQuery is the URL-encoded permissionGroupKeys JSON
+// that pre-selects Account D1: Edit, Account Workers Scripts: Edit and
+// Zone Workers Routes: Edit on the Cloudflare API token creation page.
+const cloudflareTokenPermissionsQuery = "permissionGroupKeys=%5B%7B%22key%22%3A%22d1%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22workers_scripts%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22workers_routes%22%2C%22type%22%3A%22edit%22%7D%5D"
+
+// BuildCloudflareTokenTemplateURL builds the 1-click pre-filled Cloudflare
+// dashboard link that creates a disposable token with exactly the three
+// required permissions, scoped to the user's accountId and zoneId from
+// infra/terraform.tfvars. Only an empty accountID/zoneID falls back to the
+// dashboard's all-accounts ("*") / all-zones ("all") scope.
+func BuildCloudflareTokenTemplateURL(accountID, zoneID string) string {
+	account := strings.TrimSpace(accountID)
+	if account == "" {
+		account = "*"
+	}
+	zone := strings.TrimSpace(zoneID)
+	if zone == "" {
+		zone = "all"
+	}
+	return "https://dash.cloudflare.com/profile/api-tokens?" +
+		cloudflareTokenPermissionsQuery +
+		"&accountId=" + url.QueryEscape(account) +
+		"&zoneId=" + url.QueryEscape(zone) +
+		"&name=osdi-deploy-temp"
+}
 
 // DefaultCloudflareAPIBase is the Cloudflare v4 REST API base URL.
 const DefaultCloudflareAPIBase = "https://api.cloudflare.com/client/v4"

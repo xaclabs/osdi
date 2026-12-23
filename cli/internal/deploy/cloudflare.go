@@ -3,6 +3,7 @@ package deploy
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -461,14 +462,37 @@ func (rt *cloudflareRuntime) editTfvars(ctx context.Context, state tfvarsState) 
 	return rt.writeTfvars(zoneID, accountID)
 }
 
-func (rt *cloudflareRuntime) promptCloudflareToken() (string, error) {
+func (rt *cloudflareRuntime) promptCloudflareToken(accountID, zoneID string) (string, error) {
 	cp := rt.cp
+	tokenURL := BuildCloudflareTokenTemplateURL(accountID, zoneID)
 	cp.Line("Create a disposable 3-permission token (Account D1: Edit, Account Workers Scripts: Edit, Zone Workers Routes: Edit):")
-	cp.Line("  %s", CloudflareTokenURL)
+	cp.Line("  -> %s", ui.Hyperlink(tokenURL, "Open Cloudflare API Token page (pre-filled for your Account & Zone) ↗", ui.IsTTY(rt.out)))
+	if !rt.nonInteractive && !rt.noBrowser {
+		openNow, err := rt.prompter.Confirm(
+			"Open Cloudflare API Token creation page in your browser now?",
+			"Opens the pre-filled Cloudflare Dashboard link for your Account & Zone in your default browser.",
+			true,
+		)
+		if err != nil {
+			return "", err
+		}
+		if openNow {
+			open := rt.openBrowser
+			if open == nil && ui.IsTTY(rt.out) {
+				open = defaultOpenBrowser
+			}
+			if open != nil {
+				if openErr := open(tokenURL); openErr != nil {
+					cp.Warn("Could not open browser automatically", conciseError(openErr))
+					cp.Line("  Open this URL manually: %s", ui.Hyperlink(tokenURL, tokenURL, ui.IsTTY(rt.out)))
+				}
+			}
+		}
+	}
 	for {
 		token, err := rt.prompter.Input(
 			"Cloudflare API Token",
-			"1-click pre-filled 3-permission token URL: "+CloudflareTokenURL,
+			"Pre-filled with 3 minimal permissions scoped to your Account & Zone. Create token and paste below (hidden, never saved to disk).",
 			"Paste disposable token (hidden)",
 			"",
 			true,
@@ -493,7 +517,7 @@ func (rt *cloudflareRuntime) promptCloudflareToken() (string, error) {
 	}
 }
 
-func (rt *cloudflareRuntime) collectCloudflareAPIToken() (string, error) {
+func (rt *cloudflareRuntime) collectCloudflareAPIToken(accountID, zoneID string) (string, error) {
 	cp := rt.cp
 	if rt.apiToken != "" {
 		cp.Pass("CLOUDFLARE_API_TOKEN", "provided via --cloudflare-api-token")
@@ -508,7 +532,7 @@ func (rt *cloudflareRuntime) collectCloudflareAPIToken() (string, error) {
 		return "", fmt.Errorf("CLOUDFLARE_API_TOKEN is required: pass --cloudflare-api-token or export CLOUDFLARE_API_TOKEN")
 	}
 	cp.Pending("CLOUDFLARE_API_TOKEN", "not set — enter a disposable 3-permission token")
-	return rt.promptCloudflareToken()
+	return rt.promptCloudflareToken(accountID, zoneID)
 }
 
 // S2 · Cloudflare tfvars + live token validation.
@@ -550,7 +574,7 @@ func (rt *cloudflareRuntime) checkCloudflareCredentials(ctx context.Context, tc 
 		}
 	}
 
-	token, err = rt.collectCloudflareAPIToken()
+	token, err = rt.collectCloudflareAPIToken(state.AccountID, state.ZoneID)
 	if err != nil {
 		return "", "", "", err
 	}
@@ -593,7 +617,7 @@ func (rt *cloudflareRuntime) checkCloudflareCredentials(ctx context.Context, tc 
 		}
 		switch action {
 		case "token":
-			token, err = rt.promptCloudflareToken()
+			token, err = rt.promptCloudflareToken(state.AccountID, state.ZoneID)
 			if err != nil {
 				return "", "", "", err
 			}
@@ -677,12 +701,11 @@ func (rt *cloudflareRuntime) provisionTerraform(ctx context.Context, tc toolchai
 			} else {
 				cp.Warn("Instance health", "reachable but ok=false")
 			}
-		case ops.StatusCode(healthErr) == 503:
+		case isDatabaseNotMigratedError(healthErr):
 			live = true
 			cp.Warn("Instance live", "worker reachable, D1 schema not migrated (503)")
 		case ops.StatusCode(healthErr) > 0:
-			live = true
-			cp.Warn("Instance live", fmt.Sprintf("worker reachable (HTTP %d)", ops.StatusCode(healthErr)))
+			cp.Pending("Instance live", fmt.Sprintf("not reachable yet (HTTP %d)", ops.StatusCode(healthErr)))
 		default:
 			cp.Pending("Instance live", "not reachable yet: "+conciseError(healthErr))
 		}
@@ -736,6 +759,45 @@ func (rt *cloudflareRuntime) provisionTerraform(ctx context.Context, tc toolchai
 	return outputs, publicURL, nil
 }
 
+func isDatabaseNotMigratedError(err error) bool {
+	if err == nil {
+		return false
+	}
+	var se *ops.HTTPStatusError
+	if !errors.As(err, &se) {
+		return false
+	}
+	return se.Status == http.StatusServiceUnavailable &&
+		strings.Contains(strings.ToLower(se.Body), "database_not_migrated")
+}
+
+func isWorkerReachedError(err error) bool {
+	return err == nil || isDatabaseNotMigratedError(err)
+}
+
+// isEdgePropagationError reports whether err is a transient Cloudflare Edge
+// propagation state seen while a newly-created Worker script + custom domain
+// route propagate to all PoPs: HTTP 500 with Cloudflare Error 1104 /
+// worker_script_not_found, HTTP 502/504, or HTTP 520-530.
+func isEdgePropagationError(err error) bool {
+	if err == nil {
+		return false
+	}
+	var se *ops.HTTPStatusError
+	if !errors.As(err, &se) {
+		return false
+	}
+	switch se.Status {
+	case http.StatusInternalServerError:
+		body := strings.ToLower(se.Body)
+		return strings.Contains(body, "1104") || strings.Contains(body, "worker_script_not_found")
+	case http.StatusBadGateway, http.StatusGatewayTimeout:
+		return true
+	default:
+		return se.Status >= 520 && se.Status <= 530
+	}
+}
+
 func (rt *cloudflareRuntime) waitForHealth(ctx context.Context, baseURL string, maxWait time.Duration) (*ops.HealthStatus, error) {
 	host := baseURL
 	if parsed, err := url.Parse(baseURL); err == nil && parsed.Hostname() != "" {
@@ -745,7 +807,7 @@ func (rt *cloudflareRuntime) waitForHealth(ctx context.Context, baseURL string, 
 	var lastErr error
 	timedOut := false
 	deadline := time.Now().Add(maxWait)
-	title := fmt.Sprintf("Waiting for Cloudflare TLS certificate on %s...", host)
+	title := fmt.Sprintf("Waiting for Cloudflare Edge route & TLS propagation on %s...", host)
 	_ = rt.prompter.Spinner(ctx, title, func(spinCtx context.Context) error {
 		backoff := rt.pollInterval
 		for {
@@ -755,7 +817,12 @@ func (rt *cloudflareRuntime) waitForHealth(ctx context.Context, baseURL string, 
 				lastErr = nil
 				return nil
 			}
-			if ops.StatusCode(err) > 0 {
+			if isWorkerReachedError(err) {
+				lastHealth = nil
+				lastErr = err
+				return nil
+			}
+			if ops.StatusCode(err) > 0 && !isEdgePropagationError(err) {
 				lastHealth = nil
 				lastErr = err
 				return nil
@@ -841,7 +908,7 @@ func (rt *cloudflareRuntime) runD1Migrations(ctx context.Context, tc toolchain, 
 		} else {
 			cp.Warn("D1 schema migrated", "status: "+health.D1)
 		}
-	case ops.StatusCode(healthErr) == 503:
+	case isDatabaseNotMigratedError(healthErr):
 		cp.Warn("D1 schema not migrated (503)", "database_not_migrated")
 	default:
 		cp.Fail("Worker reachable", conciseError(healthErr))
@@ -972,7 +1039,7 @@ func (rt *cloudflareRuntime) probeInstanceReadiness(ctx context.Context, publicU
 	cp := rt.cp
 	health, err := ops.FetchHealth(ctx, publicURL, rt.http)
 	if err != nil {
-		if ops.StatusCode(err) == 503 {
+		if isDatabaseNotMigratedError(err) {
 			cp.Fail("D1 migrated", "database_not_migrated (503)")
 		} else if ops.StatusCode(err) > 0 {
 			cp.Fail("Worker reachable", fmt.Sprintf("HTTP %d", ops.StatusCode(err)))

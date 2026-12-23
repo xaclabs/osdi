@@ -15,7 +15,7 @@ func newSetupCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "setup",
 		Short: "Provision Cloudflare infrastructure or connect to an existing OSDI server",
-		Long: `Interactive v0.2.0 setup wizard with explicit, visible check-by-check reporting.
+		Long: `Interactive v0.2.1 setup wizard with explicit, visible check-by-check reporting.
 
 Choose one of three modes:
   - Self-hosted · Cloudflare: verifies the mise toolchain, collects zone_id,

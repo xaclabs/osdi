@@ -270,7 +270,10 @@ func RunGitHubAppManifestFlow(ctx context.Context, opts GitHubAppManifestOptions
 	port := ln.Addr().(*net.TCPAddr).Port
 	base := fmt.Sprintf("http://127.0.0.1:%d", port)
 	startURL := base + "/start"
-	redirectURL := base + "/callback?state=" + url.QueryEscape(state)
+	// GitHub's App Manifest validator rejects query parameters in
+	// manifest.redirect_url. GitHub appends ?code=...&state=... to this exact
+	// callback URL using the state query parameter from actionURL below.
+	redirectURL := base + "/callback"
 
 	siteName := strings.TrimSpace(opts.SiteName)
 	if siteName == "" {

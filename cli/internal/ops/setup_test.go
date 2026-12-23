@@ -103,8 +103,11 @@ func TestRunGitHubAppManifestFlow(t *testing.T) {
 		if manifest.HookAttributes.URL != "https://open.demo.dev/webhooks/github" || !manifest.HookAttributes.Active {
 			t.Errorf("unexpected hook attributes: %+v", manifest.HookAttributes)
 		}
-		if !strings.HasPrefix(manifest.RedirectURL, "http://127.0.0.1:") || !strings.Contains(manifest.RedirectURL, "/callback?state=") {
-			t.Errorf("unexpected redirect_url %q", manifest.RedirectURL)
+		if !strings.HasPrefix(manifest.RedirectURL, "http://127.0.0.1:") || !strings.HasSuffix(manifest.RedirectURL, "/callback") {
+			t.Errorf("unexpected redirect_url %q (want loopback /callback without query parameters)", manifest.RedirectURL)
+		}
+		if strings.Contains(manifest.RedirectURL, "?") {
+			t.Errorf("manifest.redirect_url must not contain a query string: %q", manifest.RedirectURL)
 		}
 		if manifest.RequestOAuthOnInstall || !manifest.SetupOnUpdate {
 			t.Errorf("unexpected manifest flags: %+v", manifest)

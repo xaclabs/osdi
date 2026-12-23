@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -1377,5 +1378,167 @@ func TestRunCloudflareHealthyMaintenanceRemovesSecretsWithNull(t *testing.T) {
 	}
 	if strings.Count(text, admin.Text) != 1 {
 		t.Fatalf("admin token should be printed once, count=%d", strings.Count(text, admin.Text))
+	}
+}
+
+func TestBuildCloudflareTokenTemplateURLScopedToTfvars(t *testing.T) {
+	const accountID = "0123456789abcdef0123456789abcdef"
+	const zoneID = "fedcba9876543210fedcba9876543210"
+	raw := BuildCloudflareTokenTemplateURL(accountID, zoneID)
+	parsed, err := url.Parse(raw)
+	if err != nil {
+		t.Fatalf("BuildCloudflareTokenTemplateURL produced invalid URL %q: %v", raw, err)
+	}
+	if parsed.Host != "dash.cloudflare.com" || parsed.Path != "/profile/api-tokens" {
+		t.Fatalf("unexpected template URL base: %s", raw)
+	}
+	q := parsed.Query()
+	if got := q.Get("accountId"); got != accountID {
+		t.Fatalf("accountId = %q, want %q", got, accountID)
+	}
+	if got := q.Get("zoneId"); got != zoneID {
+		t.Fatalf("zoneId = %q, want %q", got, zoneID)
+	}
+	if got := q.Get("name"); got != "osdi-deploy-temp" {
+		t.Fatalf("name = %q, want osdi-deploy-temp", got)
+	}
+	for _, want := range []string{`"key":"d1"`, `"key":"workers_scripts"`, `"key":"workers_routes"`} {
+		if !strings.Contains(q.Get("permissionGroupKeys"), want) {
+			t.Fatalf("permissionGroupKeys missing %s: %s", want, q.Get("permissionGroupKeys"))
+		}
+	}
+
+	fallback, err := url.Parse(BuildCloudflareTokenTemplateURL("", ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := fallback.Query().Get("accountId"); got != "*" {
+		t.Fatalf("empty accountId fallback = %q, want *", got)
+	}
+	if got := fallback.Query().Get("zoneId"); got != "all" {
+		t.Fatalf("empty zoneId fallback = %q, want all", got)
+	}
+}
+
+func TestS4RetriesCloudflareEdgePropagationErrors(t *testing.T) {
+	const accountID = "0123456789abcdef0123456789abcdef"
+	const zoneID = "fedcba9876543210fedcba9876543210"
+	const d1ID = "d1-database-id"
+
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "infra"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	tfvars := fmt.Sprintf("zone_id               = %q\ncloudflare_account_id = %q\n", zoneID, accountID)
+	if err := os.WriteFile(filepath.Join(dir, "infra", "terraform.tfvars"), []byte(tfvars), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var mu sync.Mutex
+	healthAttempts := 0
+	migrated := false
+	osdiSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/health" {
+			http.NotFound(w, r)
+			return
+		}
+		mu.Lock()
+		healthAttempts++
+		attempt := healthAttempts
+		isMigrated := migrated
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case attempt <= 2:
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = w.Write([]byte(`{"success":false,"errors":[{"code":1104,"message":"Error 1104: worker_script_not_found"}]}`))
+		case !isMigrated:
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = w.Write([]byte(`{"ok":false,"error":"database_not_migrated"}`))
+		default:
+			_, _ = w.Write([]byte(`{"ok":true,"site_name":"Acme Core","d1":"ok","instance":{"github_app_configured":false,"github_app_valid":false,"signing_key_configured":false,"discord_bot_configured":false},"orgs":{}}`))
+		}
+	}))
+	defer osdiSrv.Close()
+
+	var execs []ExecSpec
+	prompter := &fakePrompter{}
+	var out strings.Builder
+	rt := newCloudflareRuntime(CloudflareOptions{
+		Dir:            dir,
+		NonInteractive: true,
+		Out:            &out,
+		Err:            &out,
+		Prompter:       prompter,
+		LookPath:       func(string) (string, error) { return "/usr/bin/mise", nil },
+		Exec: func(ctx context.Context, spec ExecSpec) ([]byte, error) {
+			execs = append(execs, spec)
+			if spec.Name == "mise" && len(spec.Args) >= 2 && spec.Args[0] == "which" {
+				return []byte("/mise/shims/cf\n"), nil
+			}
+			if spec.Name == "mise" && len(spec.Args) >= 3 && spec.Args[0] == "exec" && spec.Args[2] == "cf" {
+				mu.Lock()
+				migrated = true
+				mu.Unlock()
+				return nil, nil
+			}
+			return nil, nil
+		},
+		PollInterval:  time.Millisecond,
+		HealthWaitMax: 2 * time.Second,
+		Sleep:         func(context.Context, time.Duration) error { return nil },
+	})
+
+	outputs := map[string]string{
+		"cloudflare_account_id": accountID,
+		"worker_name":           "osdi",
+		"public_url":            osdiSrv.URL,
+		"d1_database_id":        d1ID,
+		"migrations_dir":        "/tmp/osdi-migrations",
+	}
+	if err := rt.runD1Migrations(context.Background(), toolchain{useMise: true}, "cf-token", outputs, osdiSrv.URL); err != nil {
+		t.Fatalf("runD1Migrations with propagation errors: %v\n%s", err, out.String())
+	}
+
+	mu.Lock()
+	attempts := healthAttempts
+	wasMigrated := migrated
+	mu.Unlock()
+	if attempts < 4 {
+		t.Fatalf("health attempts = %d, want >= 4 (2×500 1104, then 503, then 200)", attempts)
+	}
+	if !wasMigrated {
+		t.Fatal("D1 migrations were not applied after retrying propagation errors")
+	}
+
+	propagationTitleSeen := false
+	for _, title := range prompter.spinnerCalls {
+		if strings.Contains(title, "Waiting for Cloudflare Edge route & TLS propagation on 127.0.0.1...") {
+			propagationTitleSeen = true
+		}
+	}
+	if !propagationTitleSeen {
+		t.Fatalf("expected propagation spinner title, got %v", prompter.spinnerCalls)
+	}
+
+	sawCF := false
+	for _, spec := range execs {
+		if spec.Name == "mise" && len(spec.Args) >= 3 && spec.Args[0] == "exec" && spec.Args[2] == "cf" {
+			sawCF = true
+		}
+	}
+	if !sawCF {
+		t.Fatalf("expected cf d1 migrations apply exec, got %+v", execs)
+	}
+
+	text := out.String()
+	for _, want := range []string{
+		"[!] D1 schema not migrated (503) — database_not_migrated",
+		"[✓] D1 migrations applied — " + d1ID,
+		"[✓] D1 schema migrated — health 200",
+	} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("S4 output missing %q:\n%s", want, text)
+		}
 	}
 }

@@ -107,7 +107,7 @@ func StyleMarkdown(md string) string {
 	heading := lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("6"))
 	subheading := lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("5"))
 	bullet := lipgloss.NewStyle().Foreground(lipgloss.Color("4"))
-	dim := lipgloss.NewStyle().Faint(true)
+	dim := lipgloss.NewStyle().Foreground(lipgloss.Color("#D1D5DB"))
 	lines := strings.Split(md, "\n")
 	out := make([]string, 0, len(lines))
 	for _, line := range lines {

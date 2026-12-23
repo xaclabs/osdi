@@ -78,7 +78,7 @@ func TestInitDefaultsV020LocalBackend(t *testing.T) {
 		t.Fatal(err)
 	}
 	mainText := string(mainTF)
-	if !strings.Contains(mainText, "osdi-cloudflare-v0.2.0.zip") ||
+	if !strings.Contains(mainText, "osdi-cloudflare-v0.2.1.zip") ||
 		strings.Contains(mainText, "admin_token") ||
 		!strings.Contains(mainText, `output "worker_name"`) {
 		t.Fatalf("main.tf unexpected:\n%s", mainText)

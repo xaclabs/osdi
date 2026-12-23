@@ -224,6 +224,16 @@ export interface DeployCopy {
   prereqTitle: string;
   prereqs: string[];
   guide: {
+    install: {
+      label: string;
+      title: string;
+      miseTab: string;
+      miseCode: string;
+      binaryTab: string;
+      binaryBody: string;
+      binaryLinkLabel: string;
+      binaryLink: string;
+    };
     scenarioLabel: string;
     scenarioSelf: string;
     scenarioSelfHint: string;
@@ -234,15 +244,21 @@ export interface DeployCopy {
     copied: string;
     expandDetails: string;
     steps: DeployStepCopy[];
+    setupTable: {
+      title: string;
+      columns: { input: string; where: string; notes: string };
+      rows: { input: string; where: string; notes: string }[];
+    };
+    pipeline: {
+      title: string;
+      stages: string[];
+    };
+    joinAdminTitle: string;
+    joinAdminStep: DeployStepCopy;
+    joinOrgTitle: string;
     joinSteps: DeployStepCopy[];
-    notesTitle: string;
-    notes: { title: string; body: string; code?: string }[];
-    upgradeTitle: string;
-    upgradeBody: string;
-    upgradeCode: string;
-    backfillTitle: string;
-    backfillBody: string;
-    backfillCode: string;
+    day2Title: string;
+    day2: { title: string; body: string; code?: string }[];
     footnote: string;
   };
 }
@@ -835,23 +851,34 @@ links: [discord:1098/2201/887766, gh:acme-core/engine#58]
   deploy: {
     metaTitle: 'Deploy · OSDI',
     metaDescription:
-      'Deploy your own OSDI platform on Cloudflare in three steps—zero R2 bucket, no credit card, and zero secrets in Terraform state, D1, or GitHub.',
+      'Deploy your open-source hub on your own Cloudflare account in 5 minutes—an interactive CLI guides you through every step with clear live checks.',
     kicker: 'Deploy',
-    title: 'Go live in three steps.',
+    title: 'Launch your open-source hub in 5 minutes.',
     subtitle:
-      'Two commands, zero R2 bucket, no credit card, and zero secrets in Terraform state, D1, or GitHub.',
+      'Deploy free on your own Cloudflare account—an interactive CLI guides you through every step with clear live checks.',
     prereqTitle: 'What you need',
     prereqs: [
       'A GitHub organization you administer',
-      'A Cloudflare account (free tier) with a domain—no R2 bucket or credit card required',
-      'Optional: a Discord bot token for forum sync',
+      'A free Cloudflare account & domain (no credit card)',
+      'Optional: a Discord community server',
     ],
     guide: {
+      install: {
+        label: 'Step 0',
+        title: 'Install the osdi CLI',
+        miseTab: 'mise (Recommended)',
+        miseCode: 'mise use -g github:xaclabs/osdi@latest\nosdi --version',
+        binaryTab: 'Prebuilt Binary (GitHub Releases)',
+        binaryBody:
+          'Download a single static binary for macOS, Linux, or Windows—zero runtime dependencies.',
+        binaryLinkLabel: 'Download latest release ↗',
+        binaryLink: 'https://github.com/xaclabs/osdi/releases/latest',
+      },
       scenarioLabel: 'Choose your path',
       scenarioSelf: 'Self-hosted on Cloudflare',
       scenarioSelfHint: 'Run your own OSDI instance on your Cloudflare account and domain.',
       scenarioJoin: 'Join existing server',
-      scenarioJoinHint: 'Zero infrastructure—connect your org to an existing platform.',
+      scenarioJoinHint: 'Connect your org to an existing platform—no infrastructure to manage.',
       stepOf: 'Step {current} / {total}',
       copy: 'Copy',
       copied: 'Copied!',
@@ -859,96 +886,145 @@ links: [discord:1098/2201/887766, gh:acme-core/engine#58]
       steps: [
         {
           step: '1',
-          title: 'Generate your public .osdi repo',
-          body: 'Run the interactive form. It creates your public repo files—YAML config, mise.toml, workflows, and an optional infra/ folder with local Terraform state by default.',
+          title: 'Create & push your public <org>/.osdi repo',
+          body: 'Run osdi init, choose Self-hosted, enter your org name and custom domain (e.g. contrib.acme.dev), then push to a public <org>/.osdi repository on GitHub.',
           commandLabel: 'Terminal',
-          command: 'osdi init',
-          extraLabel: 'Generated files',
+          command: `osdi init
+cd .osdi && git init && git add . && git commit -m "chore: init .osdi"
+# Push to your public GitHub repository: https://github.com/<org>/.osdi
+git push -u origin main`,
+          extraLabel: 'Generated directory layout',
           extra: `.osdi/
 ├── osdi.yaml · members.yaml · groups.yaml
 ├── labels.yaml · sources.yaml · repos/core.yaml
 ├── mise.toml
 ├── .github/workflows/osdi-plan.yml
-└── infra/                # local state by default`,
-          note: 'Choose Cloudflare as the deploy target and enter your custom domain.',
+└── infra/                # Cloudflare + Terraform templates`,
+          note: 'Only public configuration and deployment templates are committed—zero secrets.',
         },
         {
           step: '2',
-          title: 'Run the guided setup wizard',
-          body: 'Pick Self-hosted (or OSDI Cloud / Custom). The wizard installs tools via mise, fills in zone_id and cloudflare_account_id in infra/terraform.tfvars, asks for a disposable 3-permission Cloudflare API Token, runs Terraform and D1 migrations, then connects the read-only GitHub App, Ed25519 key, and optional Discord bot—pushing all secrets to Cloudflare Worker Secrets. Every check prints as it runs.',
+          title: 'Run osdi setup (Interactive Guided Deployment)',
+          body: 'Run osdi setup and choose Self-hosted · Cloudflare. The wizard installs pinned tools, verifies every prerequisite visibly, provisions Cloudflare, runs database migrations, and wires up your GitHub App.',
           commandLabel: 'Terminal',
-          command: 'osdi setup',
-          note: 'Token needs Account | D1: Edit, Account | Workers Scripts: Edit, and Zone | Workers Routes: Edit. No R2 bucket or credit card required.',
-          noteLink: {
-            label: 'Create pre-filled token in Cloudflare ↗',
-            href: 'https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=%5B%7B%22key%22%3A%22d1%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22workers_scripts%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22workers_routes%22%2C%22type%22%3A%22edit%22%7D%5D&name=osdi-deploy-temp',
-          },
+          command: 'mise trust && mise install\nosdi setup',
         },
         {
           step: '3',
-          title: 'Install the GitHub App & push .osdi public',
-          body: 'Click the GitHub App install URL printed by osdi setup and choose All repositories. Push your public <org>/.osdi repo, then revoke the temporary Cloudflare API Token.',
-          commandLabel: 'Terminal',
-          command: 'git add . && git commit -m "chore: init .osdi" && git push -u origin main',
-          note: 'The installed app webhook syncs your YAML automatically on every push.',
+          title: 'Install the GitHub App & revoke temporary token',
+          body: 'Open the GitHub App installation link printed at the end of osdi setup, install it on your organization (All repositories), then visit your new domain and delete the temporary Cloudflare token.',
+          commandLabel: 'Verify',
+          command: 'curl -sS https://contrib.acme.dev/api/v1/health',
+          note: 'Once installed, every push to your public <org>/.osdi syncs automatically.',
         },
       ],
+      setupTable: {
+        title: 'What the wizard asks & where to get it',
+        columns: { input: 'Input', where: 'Where to find it', notes: 'Notes' },
+        rows: [
+          {
+            input: 'Zone ID',
+            where: 'Cloudflare Dashboard → your domain → right sidebar API card (1st item)',
+            notes: '32-char ID',
+          },
+          {
+            input: 'Account ID',
+            where: 'Same right sidebar API card (2nd item, right below Zone ID)',
+            notes: 'Saved locally in gitignored infra/terraform.tfvars',
+          },
+          {
+            input: 'Cloudflare API Token',
+            where: 'Wizard opens a pre-filled Cloudflare URL scoped to your exact Account & Zone',
+            notes:
+              '3 minimal permissions (D1: Edit, Workers Scripts: Edit, Workers Routes: Edit). Kept in memory only; revoke when done',
+          },
+          {
+            input: 'GitHub App',
+            where: 'Automatic—wizard opens GitHub in your browser',
+            notes:
+              'Just click Create GitHub App; credentials upload directly to Cloudflare Worker Secrets',
+          },
+          {
+            input: 'Discord Bot Token (optional)',
+            where:
+              'Discord Developer Portal → Application → Bot → enable Message Content Intent → Copy Token',
+            notes: 'Press Enter to skip if not connecting Discord yet',
+          },
+        ],
+      },
+      pipeline: {
+        title: 'What osdi setup runs',
+        stages: [
+          'S1 Toolchain',
+          'S2 Verify IDs & Token',
+          'S3 Terraform',
+          'S4 DB Migrate',
+          'S5 GitHub App & Secrets',
+          'S6 Live Check',
+        ],
+      },
+      joinAdminTitle: 'Platform admin · 1 step',
+      joinAdminStep: {
+        step: '1',
+        title: 'Allow the new organization on the host',
+        body: 'Add the new org to orgs = [...] in the host infra/main.tf and run mise run apply.',
+        commandLabel: 'Terminal',
+        command: '# Add the new org to orgs = [...] in infra/main.tf\nmise run apply',
+      },
+      joinOrgTitle: 'New organization maintainer · 3 steps',
       joinSteps: [
         {
-          step: '1',
-          title: 'Generate your .osdi repo',
-          body: 'Run the interactive form and choose to join an existing server. Enter the platform URL—YAML config, mise.toml, and workflows are generated with no infra/ folder.',
-          commandLabel: 'Terminal',
-          command: 'osdi init',
-        },
-        {
           step: '2',
-          title: 'Install tools & preview changes',
-          body: 'Install the pinned toolchain, check your YAML, and preview the diff against your live GitHub org. Nothing is modified.',
+          title: 'Create & push your public <org>/.osdi repo',
+          body: 'Run osdi init and choose Join existing server—YAML only, no infra/ folder—then push to your public <org>/.osdi repository.',
           commandLabel: 'Terminal',
-          command: 'mise install && osdi validate && osdi plan --format md',
-          note: 'Add a read-only OSDI_PLAN_TOKEN repo secret so PR comments can inspect teams.',
+          command: `osdi init
+cd .osdi && git init && git add . && git commit -m "chore: init .osdi"
+git push -u origin main`,
+          extraLabel: 'Generated directory layout',
+          extra: `.osdi/
+├── osdi.yaml · members.yaml · groups.yaml
+├── labels.yaml · sources.yaml · repos/core.yaml
+├── mise.toml
+└── .github/workflows/osdi-plan.yml`,
+          note: 'Only public configuration is committed—YAML only, no infra/ folder.',
         },
         {
           step: '3',
           title: 'Connect to the existing server',
-          body: 'Run osdi setup and choose Custom (Connect to existing server) to verify allowlist membership, GitHub App installation, and .osdi sync status.',
+          body: 'Run osdi setup and choose Custom (Connect to existing server). It visibly checks allowlist membership, prints the exact GitHub App install URL, and confirms .osdi sync.',
           commandLabel: 'Terminal',
-          command: 'osdi setup',
-          note: 'Select Custom (Connect to existing server) in the setup menu and enter the platform URL.',
-        },
-        {
-          step: '4',
-          title: 'Push your public .osdi repo',
-          body: 'Push to <org>/.osdi main. The installed GitHub App webhook syncs your YAML automatically—no push Action or OIDC needed. When ready, run osdi apply locally to apply governance changes to GitHub.',
-          commandLabel: 'Terminal',
-          command: 'git add . && git commit -m "chore: init .osdi" && git push -u origin main',
+          command: 'mise trust && mise install\nosdi setup',
+          note: 'No Cloudflare credentials needed—the host platform already manages infrastructure.',
         },
       ],
-      notesTitle: 'Day-2 operations & security',
-      notes: [
+      day2Title: 'Day-2 operations',
+      day2: [
         {
-          title: 'Free tier & security boundaries',
-          body: 'Runs inside the Cloudflare free tier. Only indexes public data with a read-only GitHub App—private repos are ignored, no cloud secrets live in GitHub, Terraform state, or D1, and the cloud never writes back to GitHub.',
+          title: 'Upgrade to a new release',
+          body: 'Bump the pinned version in infra/main.tf, then apply and run migrations.',
+          code: `# Bump the version in infra/main.tf, then:
+mise run apply && mise run migrate`,
         },
         {
-          title: 'Remote Terraform state for teams (optional)',
-          body: 'Default local state works out of the box with zero secrets in tfstate. Teams can migrate anytime to HCP Terraform (free, no credit card) or Cloudflare R2 / S3:',
+          title: 'Add/remove Discord or rotate keys',
+          body: 'Re-run osdi setup. When your deployment is already healthy, it opens a maintenance menu where you can add or remove Discord Bot, rotate the Ed25519 key, or re-register the GitHub App.',
+          code: 'osdi setup',
+        },
+        {
+          title: 'Import historical activity (optional)',
+          body: 'Use the osdi setup maintenance menu to generate a temporary OSDI_ADMIN_TOKEN, run backfill, then remove the temporary token via the same menu.',
+          code: `osdi setup  # maintenance menu → generate temporary OSDI_ADMIN_TOKEN
+export OSDI_ADMIN_TOKEN=<token>
+osdi backfill --org acme-core --since 2025-01-01 --endpoint https://contrib.acme.dev
+osdi setup  # maintenance menu → remove temporary token`,
+        },
+        {
+          title: 'Team remote state (optional)',
+          body: 'Local Terraform state has zero secrets and works out of the box. Teams can migrate anytime to HCP Terraform (free) or S3/R2.',
           code: 'terraform -chdir=infra init -migrate-state',
         },
       ],
-      upgradeTitle: 'Upgrade to a new release',
-      upgradeBody:
-        'Update the pinned release version in infra/main.tf, re-apply Terraform, and run migrations if the release notes mention schema updates. Your Cloudflare Worker Secrets stay untouched.',
-      upgradeCode: `sed -i 's/v0\\.2\\.0/v0.3.0/' infra/main.tf
-terraform -chdir=infra init -upgrade
-mise run apply
-mise run migrate`,
-      backfillTitle: 'Import historical activity (optional)',
-      backfillBody:
-        'Live sync starts at deploy time. Import earlier GitHub or Discord history locally with resumable checkpoints:',
-      backfillCode: `osdi backfill --org acme-core --since 2025-01-01 --endpoint https://open.acme.dev
-osdi backfill --org acme-core --discord --since 2025-01-01`,
       footnote: 'Need every flag or endpoint? See the Reference docs.',
     },
   },
@@ -1614,22 +1690,32 @@ links: [discord:1098/2201/887766, gh:acme-core/engine#58]
   deploy: {
     metaTitle: '部署上线 · OSDI',
     metaDescription:
-      '三步将 OSDI 部署到自己的 Cloudflare 免费账号：无需 R2 桶、无需绑卡，Terraform state、D1 与 GitHub 中都不存任何密钥。',
+      '5 分钟将你的开源组织平台部署到你自己的 Cloudflare 免费账号——交互式 CLI 全程引导，每一步都有清晰检查反馈。',
     kicker: '部署上线',
-    title: '三步，跑起你的组织平台。',
-    subtitle: '两条命令，无需 R2 桶、无需绑卡，Terraform state、D1 与 GitHub 中都不存任何密钥。',
+    title: '5 分钟，上线你的开源组织平台。',
+    subtitle: '免费部署在你自己的 Cloudflare 账号上，交互式 CLI 全程引导并展示每一步检查结果。',
     prereqTitle: '准备工作',
     prereqs: [
-      '一个你有管理权限的 GitHub 组织',
-      '一个 Cloudflare 免费账号与域名——无需 R2 桶，也无需绑定信用卡',
-      '可选：用于采集 Discord 论坛的 Bot Token',
+      '拥有管理权限的 GitHub 组织',
+      'Cloudflare 免费账号与域名（无需绑卡）',
+      '可选：Discord 社区服务器',
     ],
     guide: {
+      install: {
+        label: '第 0 步',
+        title: '安装 osdi CLI',
+        miseTab: 'mise（推荐）',
+        miseCode: 'mise use -g github:xaclabs/osdi@latest\nosdi --version',
+        binaryTab: '预编译二进制（GitHub Releases）',
+        binaryBody: '下载单个静态二进制文件，支持 macOS / Linux / Windows，无需任何运行时依赖。',
+        binaryLinkLabel: '下载最新版本 ↗',
+        binaryLink: 'https://github.com/xaclabs/osdi/releases/latest',
+      },
       scenarioLabel: '选择部署方式',
       scenarioSelf: '自托管到 Cloudflare',
       scenarioSelfHint: '使用你自己的 Cloudflare 账号与域名运行 OSDI。',
       scenarioJoin: '接入已有服务器',
-      scenarioJoinHint: '零基础设施，把你的组织接入已有平台。',
+      scenarioJoinHint: '无需管理基础设施，把你的组织接入已有平台。',
       stepOf: '第 {current} / {total} 步',
       copy: '复制',
       copied: '已复制！',
@@ -1637,96 +1723,144 @@ links: [discord:1098/2201/887766, gh:acme-core/engine#58]
       steps: [
         {
           step: '1',
-          title: '生成公开 .osdi 仓库',
-          body: '运行交互式表单，生成公开仓库文件——YAML 配置、mise.toml、工作流，以及默认使用本地 Terraform state 的可选 infra/ 目录。',
+          title: '创建并推送公开的 <org>/.osdi 仓库',
+          body: '运行 osdi init，选择自托管（Self-hosted），填写组织名与自定义域名（例如 contrib.acme.dev），然后推送到 GitHub 上的公开 <org>/.osdi 仓库。',
           commandLabel: '终端',
-          command: 'osdi init',
-          extraLabel: '生成的文件',
+          command: `osdi init
+cd .osdi && git init && git add . && git commit -m "chore: init .osdi"
+# Push to your public GitHub repository: https://github.com/<org>/.osdi
+git push -u origin main`,
+          extraLabel: '生成的目录结构',
           extra: `.osdi/
 ├── osdi.yaml · members.yaml · groups.yaml
 ├── labels.yaml · sources.yaml · repos/core.yaml
 ├── mise.toml
 ├── .github/workflows/osdi-plan.yml
-└── infra/                # 默认本地 state`,
-          note: '部署目标选 Cloudflare，并填入你的自定义域名。',
+└── infra/                # Cloudflare + Terraform 模板`,
+          note: '仓库中只包含公开配置与部署模板，不含任何密钥。',
         },
         {
           step: '2',
-          title: '运行引导式部署向导',
-          body: '选择 Self-hosted（或 OSDI Cloud / Custom）。向导会通过 mise 安装工具链、把 zone_id 与 cloudflare_account_id 写入 infra/terraform.tfvars，引导你创建一次性 3 权限 Cloudflare API Token，执行 Terraform 与 D1 迁移，然后连接只读 GitHub App、Ed25519 密钥与可选 Discord Bot，并把所有密钥推送到 Cloudflare Worker Secrets。每一步检查都会清晰打印。',
+          title: '运行 osdi setup（交互式部署向导）',
+          body: '运行 osdi setup 并选择 Self-hosted · Cloudflare。向导会安装固定版本的工具链、逐项验证前置条件、开通 Cloudflare 资源、执行数据库迁移并接好 GitHub App。',
           commandLabel: '终端',
-          command: 'osdi setup',
-          note: 'Token 只需 Account | D1: Edit、Account | Workers Scripts: Edit 与 Zone | Workers Routes: Edit 三项权限。无需 R2 桶，也无需绑定信用卡。',
-          noteLink: {
-            label: '在 Cloudflare 一键创建预填权限 Token ↗',
-            href: 'https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=%5B%7B%22key%22%3A%22d1%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22workers_scripts%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22workers_routes%22%2C%22type%22%3A%22edit%22%7D%5D&name=osdi-deploy-temp',
-          },
+          command: 'mise trust && mise install\nosdi setup',
         },
         {
           step: '3',
-          title: '安装 GitHub App 并公开推送 .osdi',
-          body: '点击 osdi setup 打印的 GitHub App 安装链接，选择 All repositories。把公开的 <org>/.osdi 仓库推送上去，然后撤销临时 Cloudflare API Token。',
-          commandLabel: '终端',
-          command: 'git add . && git commit -m "chore: init .osdi" && git push -u origin main',
-          note: '安装后的 App Webhook 会在每次推送后自动同步 YAML。',
+          title: '安装 GitHub App 并撤销临时 Token',
+          body: '打开 osdi setup 结束时打印的 GitHub App 安装链接，在你的组织上选择 All repositories 安装，然后访问你的新域名并删除临时 Cloudflare Token。',
+          commandLabel: '验证',
+          command: 'curl -sS https://contrib.acme.dev/api/v1/health',
+          note: '安装完成后，每次推送到公开的 <org>/.osdi 都会自动同步。',
         },
       ],
+      setupTable: {
+        title: '向导会询问什么，以及去哪里获取',
+        columns: { input: '向导输入项', where: '去哪里获取', notes: '说明' },
+        rows: [
+          {
+            input: 'Zone ID',
+            where: 'Cloudflare Dashboard → 你的域名 → 右侧边栏 API 卡片（第 1 项）',
+            notes: '32 位字符 ID',
+          },
+          {
+            input: 'Account ID',
+            where: '同一个右侧边栏 API 卡片（第 2 项，紧挨 Zone ID 下方）',
+            notes: '保存在本地、已被 git 忽略的 infra/terraform.tfvars 中',
+          },
+          {
+            input: 'Cloudflare API Token',
+            where: '向导会打开预填权限的 Cloudflare 链接，范围限定到你的账号与域名',
+            notes:
+              '仅需 3 项最小权限（D1: Edit、Workers Scripts: Edit、Workers Routes: Edit）。只保留在内存中，完成后请撤销',
+          },
+          {
+            input: 'GitHub App',
+            where: '自动完成——向导会在浏览器中打开 GitHub',
+            notes: '只需点击 Create GitHub App；凭据会直接上传到 Cloudflare Worker Secrets',
+          },
+          {
+            input: 'Discord Bot Token（可选）',
+            where:
+              'Discord Developer Portal → Application → Bot → 开启 Message Content Intent → 复制 Token',
+            notes: '暂不接入 Discord 直接按回车跳过',
+          },
+        ],
+      },
+      pipeline: {
+        title: 'osdi setup 会依次执行',
+        stages: [
+          'S1 工具链',
+          'S2 校验 ID 与 Token',
+          'S3 Terraform',
+          'S4 数据库迁移',
+          'S5 GitHub App 与密钥',
+          'S6 上线检查',
+        ],
+      },
+      joinAdminTitle: '平台管理员 · 1 步',
+      joinAdminStep: {
+        step: '1',
+        title: '在宿主平台放行新组织',
+        body: '把新组织加入宿主 infra/main.tf 的 orgs = [...]，然后运行 mise run apply。',
+        commandLabel: '终端',
+        command: '# 在 infra/main.tf 的 orgs = [...] 中加入新组织\nmise run apply',
+      },
+      joinOrgTitle: '新组织维护者 · 3 步',
       joinSteps: [
         {
-          step: '1',
-          title: '生成 .osdi 仓库',
-          body: '运行交互式表单并选择接入已有服务器，填写平台地址——生成 YAML 配置、mise.toml 与工作流，不创建 infra/ 目录。',
-          commandLabel: '终端',
-          command: 'osdi init',
-        },
-        {
           step: '2',
-          title: '安装工具并预览差异',
-          body: '安装固定版本工具链，校验 YAML，并预览相对线上 GitHub 组织的变更差异。不会修改任何内容。',
+          title: '创建并推送公开的 <org>/.osdi 仓库',
+          body: '运行 osdi init 并选择接入已有服务器（Join existing server）——只生成 YAML，不创建 infra/ 目录；然后推送到公开的 <org>/.osdi 仓库。',
           commandLabel: '终端',
-          command: 'mise install && osdi validate && osdi plan --format md',
-          note: '配置只读的 OSDI_PLAN_TOKEN 仓库 Secret，即可在 PR 中自动贴出差异。',
+          command: `osdi init
+cd .osdi && git init && git add . && git commit -m "chore: init .osdi"
+git push -u origin main`,
+          extraLabel: '生成的目录结构',
+          extra: `.osdi/
+├── osdi.yaml · members.yaml · groups.yaml
+├── labels.yaml · sources.yaml · repos/core.yaml
+├── mise.toml
+└── .github/workflows/osdi-plan.yml`,
+          note: '仓库中只提交公开配置——只有 YAML，不包含 infra/ 目录。',
         },
         {
           step: '3',
-          title: '连接已有服务器',
-          body: '运行 osdi setup 并选择 Custom (Connect to existing server)，验证白名单成员资格、GitHub App 安装状态与 .osdi 同步状态。',
+          title: '连接到已有服务器',
+          body: '运行 osdi setup 并选择 Custom (Connect to existing server)。它会明确检查白名单成员资格、打印精确的 GitHub App 安装链接，并确认 .osdi 同步状态。',
           commandLabel: '终端',
-          command: 'osdi setup',
-          note: '在向导菜单中选择 Custom (Connect to existing server)，填写平台地址。',
-        },
-        {
-          step: '4',
-          title: '公开推送 .osdi 仓库',
-          body: '推送到 <org>/.osdi 的 main 分支。已安装的 GitHub App Webhook 会自动同步 YAML，无需推送 Action 或 OIDC。准备好后在本地运行 osdi apply，把治理变更应用到 GitHub。',
-          commandLabel: '终端',
-          command: 'git add . && git commit -m "chore: init .osdi" && git push -u origin main',
+          command: 'mise trust && mise install\nosdi setup',
+          note: '无需提供 Cloudflare 凭据——基础设施由宿主平台统一管理。',
         },
       ],
-      notesTitle: '日常运维与安全边界',
-      notes: [
+      day2Title: '日常运维',
+      day2: [
         {
-          title: '免费额度与安全边界',
-          body: '完全运行在 Cloudflare 免费额度内。使用只读 GitHub App 且自动忽略私有仓库；GitHub、Terraform state 与 D1 中都不存放云端密钥，云端也从不回写 GitHub。',
+          title: '升级到新版本',
+          body: '更新 infra/main.tf 中的固定版本号，然后重新应用并执行迁移。',
+          code: `# 修改 infra/main.tf 中的版本号后：
+mise run apply && mise run migrate`,
         },
         {
-          title: '团队远程 Terraform 状态（可选）',
-          body: '默认本地 state 开箱即用，且 tfstate 中零密钥。团队可随时迁移到 HCP Terraform（免费、无需绑卡）或 Cloudflare R2 / S3：',
+          title: '增删 Discord 或轮换密钥',
+          body: '重新运行 osdi setup。当部署已处于健康状态时，它会打开维护菜单，可添加或移除 Discord Bot、轮换 Ed25519 密钥或重新注册 GitHub App。',
+          code: 'osdi setup',
+        },
+        {
+          title: '导入历史数据（可选）',
+          body: '在 osdi setup 维护菜单中生成临时 OSDI_ADMIN_TOKEN，运行回填命令，然后通过同一菜单删除临时 Token。',
+          code: `osdi setup  # 维护菜单 → 生成临时 OSDI_ADMIN_TOKEN
+export OSDI_ADMIN_TOKEN=<token>
+osdi backfill --org acme-core --since 2025-01-01 --endpoint https://contrib.acme.dev
+osdi setup  # 维护菜单 → 删除临时 Token`,
+        },
+        {
+          title: '团队远程状态（可选）',
+          body: '本地 Terraform state 不含任何密钥，开箱即用。团队可随时迁移到 HCP Terraform（免费）或 S3/R2。',
           code: 'terraform -chdir=infra init -migrate-state',
         },
       ],
-      upgradeTitle: '后续升级版本',
-      upgradeBody:
-        '修改 infra/main.tf 中的版本号并重新应用 Terraform；仅当发布说明包含数据结构变更时再运行迁移。Cloudflare Worker Secrets 会保持不动。',
-      upgradeCode: `sed -i 's/v0\\.2\\.0/v0.3.0/' infra/main.tf
-terraform -chdir=infra init -upgrade
-mise run apply
-mise run migrate`,
-      backfillTitle: '导入历史数据（可选）',
-      backfillBody:
-        '默认从部署时刻开始采集。如需导入更早的 GitHub 或 Discord 记录，可在本地运行支持断点续传的回填命令：',
-      backfillCode: `osdi backfill --org acme-core --since 2025-01-01 --endpoint https://open.acme.dev
-osdi backfill --org acme-core --discord --since 2025-01-01`,
       footnote: '想查看全部命令参数或公开接口？请前往技术参考。',
     },
   },

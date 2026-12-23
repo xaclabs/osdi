@@ -263,7 +263,7 @@ func (m *Model) View() tea.View {
 	var lines []string
 	title := lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("6"))
 	selected := lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("2"))
-	dim := lipgloss.NewStyle().Faint(true)
+	dim := lipgloss.NewStyle().Foreground(lipgloss.Color("#CBD5E1"))
 	errStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("1")).Bold(true)
 
 	lines = append(lines, title.Render("OSDI Terminal Explorer"))

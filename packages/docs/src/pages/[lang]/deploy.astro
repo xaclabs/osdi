@@ -27,9 +27,9 @@ const d = t.deploy;
         <ul class="mt-3 grid gap-2 text-sm md:grid-cols-3">
           {
             d.prereqs.map((item, index) => (
-              <li class="flex gap-2 rounded-[4px] border-2 border-line bg-surface px-3 py-2">
-                <span class="font-mono text-xs font-bold text-[#6d28d9] dark:text-[var(--violet)]">0{index + 1}</span>
-                <span class="leading-snug">{item}</span>
+              <li class="flex min-w-0 gap-2 rounded-[4px] border-2 border-line bg-surface px-3 py-2">
+                <span class="shrink-0 font-mono text-xs font-bold text-[#6d28d9] dark:text-[var(--violet)]">0{index + 1}</span>
+                <span class="min-w-0 leading-snug">{item}</span>
               </li>
             ))
           }

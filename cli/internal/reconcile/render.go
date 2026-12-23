@@ -88,7 +88,7 @@ func RenderTree(p *Plan, color bool) string {
 		case RiskDestructive:
 			return lipgloss.NewStyle().Foreground(lipgloss.Color("1")).Bold(true)
 		default:
-			return lipgloss.NewStyle().Foreground(lipgloss.Color("8")).Faint(true)
+			return lipgloss.NewStyle().Foreground(lipgloss.Color("#CBD5E1"))
 		}
 	}
 	title := fmt.Sprintf("OSDI Plan: %s", p.Org)

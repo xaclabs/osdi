@@ -873,7 +873,7 @@
           "name": "osdi-version",
           "shorthand": "",
           "type": "string",
-          "default": "v0.2.0",
+          "default": "v0.2.1",
           "description": "OSDI release version for the Cloudflare Terraform module source",
           "inherited": false
         },
@@ -1450,7 +1450,7 @@
       "use": "setup",
       "category": "ops",
       "short": "Provision Cloudflare infrastructure or connect to an existing OSDI server",
-      "long": "Interactive v0.2.0 setup wizard with explicit, visible check-by-check reporting.\n\nChoose one of three modes:\n  - Self-hosted · Cloudflare: verifies the mise toolchain, collects zone_id,\n    cloudflare_account_id and a disposable 3-permission Cloudflare API Token,\n    runs Terraform apply and D1 migrations, registers a read-only GitHub App,\n    generates an Ed25519 signing key, optionally connects a Discord bot, and\n    pushes all secrets atomically to Cloudflare Worker Secrets.\n  - OSDI Cloud: managed hosting (coming soon).\n  - Custom · Connect to existing server: probes an existing OSDI server and\n    optionally exports credentials as JSON or env (0600 file).\n\nEvery probe and command prints an explicit [✓]/[✗]/[○]/[!] check line. The\nCloudflare API token and all collected secrets stay in Go process memory and are\nnever written to disk (except an explicitly requested 0600 export/backup).",
+      "long": "Interactive v0.2.1 setup wizard with explicit, visible check-by-check reporting.\n\nChoose one of three modes:\n  - Self-hosted · Cloudflare: verifies the mise toolchain, collects zone_id,\n    cloudflare_account_id and a disposable 3-permission Cloudflare API Token,\n    runs Terraform apply and D1 migrations, registers a read-only GitHub App,\n    generates an Ed25519 signing key, optionally connects a Discord bot, and\n    pushes all secrets atomically to Cloudflare Worker Secrets.\n  - OSDI Cloud: managed hosting (coming soon).\n  - Custom · Connect to existing server: probes an existing OSDI server and\n    optionally exports credentials as JSON or env (0600 file).\n\nEvery probe and command prints an explicit [✓]/[✗]/[○]/[!] check line. The\nCloudflare API token and all collected secrets stay in Go process memory and are\nnever written to disk (except an explicitly requested 0600 export/backup).",
       "safety": "network-write",
       "mode": "sandbox",
       "args": [],
