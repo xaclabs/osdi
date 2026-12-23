@@ -4,14 +4,22 @@ export class BudgetExhaustedError extends Error {
   }
 }
 
+export function defaultFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  return globalThis.fetch(input, init);
+}
+
 /** Strict outbound subrequest budget shared by all tasks in a single Cron invocation. */
 export class SubrequestBudget {
   private usedCount = 0;
+  private readonly fetchImpl: typeof fetch;
 
   constructor(
     readonly limit: number = 35,
-    private readonly fetchImpl: typeof fetch = fetch,
-  ) {}
+    fetchImpl: typeof fetch = defaultFetch,
+  ) {
+    this.fetchImpl = (input, init) =>
+      fetchImpl === globalThis.fetch ? globalThis.fetch(input, init) : fetchImpl(input, init);
+  }
 
   get used(): number {
     return this.usedCount;

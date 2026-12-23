@@ -1,5 +1,6 @@
 import type { Context } from 'hono';
 import { getConfig, isAllowedOrg, type OSDIEnv } from '../config';
+import { defaultFetch } from '../cron/budget';
 import { verifyGithubSignature } from '../lib/crypto';
 import { createEventSink, type OSDIEvent } from '../lib/events';
 import {
@@ -318,7 +319,7 @@ export async function handleGithubWebhook(c: Context<{ Bindings: OSDIEnv }>): Pr
     if (!/^[0-9a-fA-F]{40}$/.test(after) || /^0{40}$/.test(after)) {
       return c.json({ ok: true, ignored: true, reason: 'invalid_commit_sha' });
     }
-    const fetchImpl = env.OSDI_FETCH ?? fetch;
+    const fetchImpl = env.OSDI_FETCH ?? defaultFetch;
     const result = await syncOrgConfigFromGithub(env, org, after, {
       fetchImpl,
       now,
@@ -1342,7 +1343,7 @@ export async function handleGithubWebhook(c: Context<{ Bindings: OSDIEnv }>): Pr
     if (env.OSDI_FETCH || hasAppCreds) {
       try {
         const result = await syncLatestOrgConfigFromGithub(env, org, {
-          fetchImpl: env.OSDI_FETCH ?? fetch,
+          fetchImpl: env.OSDI_FETCH ?? defaultFetch,
           now,
           actor: 'github-installation',
         });

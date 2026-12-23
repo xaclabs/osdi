@@ -1,3 +1,5 @@
+import { defaultFetch } from '../cron/budget';
+
 /**
  * Single-subrequest fetcher for `<org>/.osdi` configuration tarballs.
  *
@@ -301,7 +303,7 @@ export async function fetchDotOsdiYamlFiles(
   sha: string,
   opts: FetchDotOsdiOptions = {},
 ): Promise<Record<string, string>> {
-  const fetchImpl = opts.fetchImpl ?? fetch;
+  const fetchImpl = opts.fetchImpl ?? defaultFetch;
   const url = `https://codeload.github.com/${encodeURIComponent(org)}/.osdi/tar.gz/${encodeURIComponent(sha)}`;
   const headers: Record<string, string> = {
     'User-Agent': 'osdi-worker',

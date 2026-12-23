@@ -1,4 +1,5 @@
 import { getConfig, isAllowedOrg, type OSDIEnv } from '../config';
+import { defaultFetch } from '../cron/budget';
 import { createGithubAppJwt } from './crypto';
 import { createEventSink } from './events';
 import { getSystemValue } from './secrets';
@@ -318,7 +319,7 @@ export async function getOrgInstallationToken(
   }
   if (!jwt) return null;
 
-  const fetchImpl = opts.fetchImpl ?? env.OSDI_FETCH ?? fetch;
+  const fetchImpl = opts.fetchImpl ?? env.OSDI_FETCH ?? defaultFetch;
   try {
     const response = await fetchImpl(
       `${GITHUB_API}/app/installations/${installation.installation_id}/access_tokens`,
@@ -370,7 +371,7 @@ export async function syncOrgConfigFromGithub(
   const normalizedOrg = org.trim().toLowerCase();
   const commitSha = sha.trim();
   const now = opts.now ?? Date.now();
-  const fetchImpl = opts.fetchImpl ?? env.OSDI_FETCH ?? fetch;
+  const fetchImpl = opts.fetchImpl ?? env.OSDI_FETCH ?? defaultFetch;
 
   if (!isAllowedOrg(config, normalizedOrg)) {
     return { ok: false, org: normalizedOrg, commit_sha: commitSha, error: 'org_not_allowed' };
@@ -426,7 +427,7 @@ export async function syncLatestOrgConfigFromGithub(
   const config = getConfig(env);
   const normalizedOrg = org.trim().toLowerCase();
   const now = opts.now ?? Date.now();
-  const fetchImpl = opts.fetchImpl ?? env.OSDI_FETCH ?? fetch;
+  const fetchImpl = opts.fetchImpl ?? env.OSDI_FETCH ?? defaultFetch;
 
   if (!isAllowedOrg(config, normalizedOrg)) {
     return { ok: false, org: normalizedOrg, commit_sha: '', error: 'org_not_allowed' };

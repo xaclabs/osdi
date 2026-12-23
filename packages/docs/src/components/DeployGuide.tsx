@@ -196,7 +196,12 @@ function SetupReference({
   table: {
     title: string;
     columns: { input: string; where: string; notes: string };
-    rows: { input: string; where: string; notes: string }[];
+    rows: {
+      input: string;
+      where?: string;
+      whereLink?: { label: string; href: string };
+      notes: string;
+    }[];
   };
   pipeline: { title: string; stages: string[] };
 }) {
@@ -235,6 +240,20 @@ function SetupReference({
                     {row.input}
                   </td>
                   <td className="border-r-2 border-line px-3 py-2.5 align-top leading-relaxed">
+                    {row.whereLink && (
+                      <a
+                        href={row.whereLink.href}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="font-semibold text-ink underline decoration-2 underline-offset-2 hover:text-[var(--violet)]"
+                      >
+                        {row.whereLink.label}{' '}
+                        <span aria-hidden="true" className="inline-block no-underline">
+                          ↗
+                        </span>
+                      </a>
+                    )}
+                    {row.whereLink && row.where && ' '}
                     {row.where}
                   </td>
                   <td className="px-3 py-2.5 align-top leading-relaxed text-ink-muted">

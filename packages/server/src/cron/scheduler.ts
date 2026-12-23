@@ -1,7 +1,7 @@
 import { getConfig, type OSDIConfig, type OSDIEnv } from '../config';
 import { syncOrgConfigFromGithub } from '../lib/org-sync';
 import { getSystemValue } from '../lib/secrets';
-import { BudgetExhaustedError, d1Changes, SubrequestBudget } from './budget';
+import { BudgetExhaustedError, d1Changes, defaultFetch, SubrequestBudget } from './budget';
 import { type DiscordSourceRow, syncDiscordGuildActive, syncDiscordGuildMeta } from './discord';
 import {
   createGithubAppJwtForEnv,
@@ -139,7 +139,7 @@ export async function runScheduled(
   options: { now?: number; fetchImpl?: typeof fetch; budgetLimit?: number } = {},
 ): Promise<ScheduledSummary> {
   const now = options.now ?? Date.now();
-  const fetchImpl = options.fetchImpl ?? env.OSDI_FETCH ?? fetch;
+  const fetchImpl = options.fetchImpl ?? env.OSDI_FETCH ?? defaultFetch;
   const budget = new SubrequestBudget(options.budgetLimit ?? 35, fetchImpl);
   const config = getConfig(env);
   const errors: Record<string, string> = {};

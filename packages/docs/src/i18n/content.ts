@@ -247,7 +247,12 @@ export interface DeployCopy {
     setupTable: {
       title: string;
       columns: { input: string; where: string; notes: string };
-      rows: { input: string; where: string; notes: string }[];
+      rows: {
+        input: string;
+        where?: string;
+        whereLink?: { label: string; href: string };
+        notes: string;
+      }[];
     };
     pipeline: {
       title: string;
@@ -924,7 +929,8 @@ git push -u origin main`,
         rows: [
           {
             input: 'Zone ID',
-            where: 'Cloudflare Dashboard → your domain → right sidebar API card (1st item)',
+            whereLink: { label: 'Cloudflare Dashboard', href: 'https://dash.cloudflare.com/' },
+            where: '→ your domain → right sidebar API card (1st item)',
             notes: '32-char ID',
           },
           {
@@ -946,8 +952,11 @@ git push -u origin main`,
           },
           {
             input: 'Discord Bot Token (optional)',
-            where:
-              'Discord Developer Portal → Application → Bot → enable Message Content Intent → Copy Token',
+            whereLink: {
+              label: 'Discord Developer Portal',
+              href: 'https://discord.com/developers/applications',
+            },
+            where: '→ Application → Bot → enable Message Content Intent → Copy Token',
             notes: 'Press Enter to skip if not connecting Discord yet',
           },
         ],
@@ -1761,7 +1770,8 @@ git push -u origin main`,
         rows: [
           {
             input: 'Zone ID',
-            where: 'Cloudflare Dashboard → 你的域名 → 右侧边栏 API 卡片（第 1 项）',
+            whereLink: { label: 'Cloudflare Dashboard', href: 'https://dash.cloudflare.com/' },
+            where: '→ 你的域名 → 右侧边栏 API 卡片（第 1 项）',
             notes: '32 位字符 ID',
           },
           {
@@ -1782,8 +1792,11 @@ git push -u origin main`,
           },
           {
             input: 'Discord Bot Token（可选）',
-            where:
-              'Discord Developer Portal → Application → Bot → 开启 Message Content Intent → 复制 Token',
+            whereLink: {
+              label: 'Discord Developer Portal',
+              href: 'https://discord.com/developers/applications',
+            },
+            where: '→ 创建应用 → Bot → 开启 Message Content Intent → 复制 Token',
             notes: '暂不接入 Discord 直接按回车跳过',
           },
         ],
