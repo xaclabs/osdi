@@ -1542,3 +1542,453 @@ func TestS4RetriesCloudflareEdgePropagationErrors(t *testing.T) {
 		}
 	}
 }
+
+func writeS6Health(w http.ResponseWriter, org, slug string, installed, synced bool, lastError *string) {
+	w.Header().Set("Content-Type", "application/json")
+	lastErrJSON := "null"
+	if lastError != nil {
+		data, _ := json.Marshal(strings.TrimSpace(*lastError))
+		lastErrJSON = string(data)
+	}
+	_, _ = fmt.Fprintf(w, `{
+		"ok": true, "site_name": "Acme Core", "d1": "ok",
+		"instance": {
+			"github_app_configured": true,
+			"github_app_valid": true,
+			"github_app_slug": %q,
+			"signing_key_configured": true,
+			"discord_bot_configured": false
+		},
+		"orgs": {
+			%q: {
+				"github_app_installed": %v,
+				"config_synced": %v,
+				"discord_sources": 0,
+				"last_error": %s
+			}
+		}
+	}`, slug, org, installed, synced, lastErrJSON)
+}
+
+func newS6GitHubServer(t *testing.T, org string) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/repos/"+org+"/.osdi" {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"full_name":"` + org + `/.osdi","private":false}`))
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func TestVerifyLiveGitHubAppIdempotentFastPath(t *testing.T) {
+	const org = "acme-core"
+	const slug = "osdi-demo"
+	healthSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v1/health":
+			writeS6Health(w, org, slug, true, true, nil)
+		case "/.well-known/osdi-pubkey.json":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"kty":"OKP","crv":"Ed25519","x":"AAAA"}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer healthSrv.Close()
+	githubSrv := newS6GitHubServer(t, org)
+
+	var out strings.Builder
+	prompter := &fakePrompter{}
+	opened := make([]string, 0)
+	rt := newCloudflareRuntime(CloudflareOptions{
+		Dir:           t.TempDir(),
+		Org:           org,
+		Out:           &out,
+		Err:           &out,
+		Prompter:      prompter,
+		GitHubAPIBase: githubSrv.URL,
+		OpenBrowser: func(u string) error {
+			opened = append(opened, u)
+			return nil
+		},
+	})
+
+	if err := rt.verifyLive(context.Background(), healthSrv.URL, credentialOutcome{githubSlug: slug}); err != nil {
+		t.Fatalf("verifyLive: %v\n%s", err, out.String())
+	}
+	text := out.String()
+	for _, want := range []string{
+		"[✓] GitHub App installed on " + org,
+		"[✓] " + org + "/.osdi config synced",
+		"installed & synced (" + slug + ")",
+	} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("fast-path output missing %q:\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, "Install GitHub App") {
+		t.Fatalf("fast path should not tell user to install again:\n%s", text)
+	}
+	if len(prompter.confirmCalls) != 0 {
+		t.Fatalf("fast path should not prompt, got %v", prompter.confirmCalls)
+	}
+	if len(opened) != 0 {
+		t.Fatalf("fast path should not open browser, got %v", opened)
+	}
+	for _, title := range prompter.spinnerCalls {
+		if strings.Contains(title, "Waiting for GitHub App installation") {
+			t.Fatalf("fast path should not start install polling spinner, got %v", prompter.spinnerCalls)
+		}
+	}
+}
+
+func TestVerifyLiveGitHubAppInteractiveTransitionsAndSummary(t *testing.T) {
+	const org = "acme-core"
+	const slug = "osdi-demo"
+	const installURL = "https://github.com/apps/" + slug + "/installations/new"
+
+	var mu sync.Mutex
+	healthCalls := 0
+	healthSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v1/health":
+			mu.Lock()
+			healthCalls++
+			call := healthCalls
+			mu.Unlock()
+			switch call {
+			case 1:
+				writeS6Health(w, org, slug, false, false, nil)
+			case 2:
+				writeS6Health(w, org, slug, true, false, nil)
+			default:
+				writeS6Health(w, org, slug, true, true, nil)
+			}
+		case "/.well-known/osdi-pubkey.json":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"kty":"OKP","crv":"Ed25519","x":"AAAA"}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer healthSrv.Close()
+	githubSrv := newS6GitHubServer(t, org)
+
+	var out strings.Builder
+	prompter := &fakePrompter{confirms: []bool{true, true}}
+	opened := make([]string, 0)
+	rt := newCloudflareRuntime(CloudflareOptions{
+		Dir:           t.TempDir(),
+		Org:           org,
+		Out:           &out,
+		Err:           &out,
+		Prompter:      prompter,
+		GitHubAPIBase: githubSrv.URL,
+		OpenBrowser: func(u string) error {
+			opened = append(opened, u)
+			return nil
+		},
+		InstallWaitMax: 2 * time.Second,
+		PollInterval:   time.Millisecond,
+		Sleep:          func(context.Context, time.Duration) error { return nil },
+	})
+
+	if err := rt.verifyLive(context.Background(), healthSrv.URL, credentialOutcome{githubSlug: slug}); err != nil {
+		t.Fatalf("verifyLive: %v\n%s", err, out.String())
+	}
+	text := out.String()
+	for _, want := range []string{
+		"[○] GitHub App installed on " + org + " — not installed yet",
+		"[○] " + org + "/.osdi config synced — waiting for initial sync",
+		"[✓] GitHub App installed on " + org,
+		"[✓] " + org + "/.osdi config synced",
+		"installed & synced (" + slug + ")",
+	} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("interactive output missing %q:\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, "Install GitHub App") {
+		t.Fatalf("summary card still asks to install after success:\n%s", text)
+	}
+	if len(opened) != 1 || opened[0] != installURL {
+		t.Fatalf("opened = %v, want [%s]", opened, installURL)
+	}
+	if len(prompter.confirmCalls) != 2 {
+		t.Fatalf("confirmCalls = %v, want 2", prompter.confirmCalls)
+	}
+	if prompter.confirmCalls[0] != "Open GitHub App installation page in your browser?" {
+		t.Fatalf("first confirm = %q", prompter.confirmCalls[0])
+	}
+	if prompter.confirmCalls[1] != "Wait and verify GitHub App installation & "+org+"/.osdi sync now?" {
+		t.Fatalf("second confirm = %q", prompter.confirmCalls[1])
+	}
+	waitSpinnerSeen := false
+	for _, title := range prompter.spinnerCalls {
+		if title == "Waiting for GitHub App installation & "+org+"/.osdi sync..." {
+			waitSpinnerSeen = true
+		}
+	}
+	if !waitSpinnerSeen {
+		t.Fatalf("missing install wait spinner, got %v", prompter.spinnerCalls)
+	}
+	mu.Lock()
+	calls := healthCalls
+	mu.Unlock()
+	if calls < 3 {
+		t.Fatalf("health calls = %d, want >= 3", calls)
+	}
+}
+
+func TestVerifyLiveGitHubAppDeclineAndTimeoutWarnWithoutFailing(t *testing.T) {
+	const org = "acme-core"
+	const slug = "osdi-demo"
+	const installURL = "https://github.com/apps/" + slug + "/installations/new"
+
+	newHealthServer := func(t *testing.T) *httptest.Server {
+		t.Helper()
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/api/v1/health":
+				writeS6Health(w, org, slug, false, false, nil)
+			case "/.well-known/osdi-pubkey.json":
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{"kty":"OKP","crv":"Ed25519","x":"AAAA"}`))
+			default:
+				http.NotFound(w, r)
+			}
+		}))
+		t.Cleanup(srv.Close)
+		return srv
+	}
+	githubSrv := newS6GitHubServer(t, org)
+
+	t.Run("declines wait", func(t *testing.T) {
+		healthSrv := newHealthServer(t)
+		var out strings.Builder
+		prompter := &fakePrompter{confirms: []bool{true, false}}
+		opened := make([]string, 0)
+		rt := newCloudflareRuntime(CloudflareOptions{
+			Dir:           t.TempDir(),
+			Org:           org,
+			Out:           &out,
+			Err:           &out,
+			Prompter:      prompter,
+			GitHubAPIBase: githubSrv.URL,
+			OpenBrowser: func(u string) error {
+				opened = append(opened, u)
+				return nil
+			},
+			InstallWaitMax: 2 * time.Second,
+			PollInterval:   time.Millisecond,
+			Sleep:          func(context.Context, time.Duration) error { return nil },
+		})
+		if err := rt.verifyLive(context.Background(), healthSrv.URL, credentialOutcome{githubSlug: slug}); err != nil {
+			t.Fatalf("decline should not fail verifyLive: %v\n%s", err, out.String())
+		}
+		text := out.String()
+		for _, want := range []string{
+			"[!] GitHub App installed on " + org,
+			"[!] " + org + "/.osdi config synced",
+			"Install GitHub App",
+			installURL,
+		} {
+			if !strings.Contains(text, want) {
+				t.Fatalf("decline output missing %q:\n%s", want, text)
+			}
+		}
+		if len(opened) != 1 || opened[0] != installURL {
+			t.Fatalf("opened = %v, want [%s]", opened, installURL)
+		}
+		if len(prompter.confirmCalls) != 2 {
+			t.Fatalf("confirmCalls = %v, want 2", prompter.confirmCalls)
+		}
+	})
+
+	t.Run("times out", func(t *testing.T) {
+		healthSrv := newHealthServer(t)
+		var out strings.Builder
+		prompter := &fakePrompter{confirms: []bool{true, true}}
+		rt := newCloudflareRuntime(CloudflareOptions{
+			Dir:            t.TempDir(),
+			Org:            org,
+			Out:            &out,
+			Err:            &out,
+			Prompter:       prompter,
+			GitHubAPIBase:  githubSrv.URL,
+			OpenBrowser:    func(string) error { return nil },
+			InstallWaitMax: 25 * time.Millisecond,
+			PollInterval:   5 * time.Millisecond,
+		})
+		if err := rt.verifyLive(context.Background(), healthSrv.URL, credentialOutcome{githubSlug: slug}); err != nil {
+			t.Fatalf("timeout should not fail verifyLive: %v\n%s", err, out.String())
+		}
+		text := out.String()
+		for _, want := range []string{
+			"[!] GitHub App installed on " + org,
+			"[!] " + org + "/.osdi config synced",
+			"Install GitHub App",
+			installURL,
+		} {
+			if !strings.Contains(text, want) {
+				t.Fatalf("timeout output missing %q:\n%s", want, text)
+			}
+		}
+	})
+}
+
+func TestVerifyLiveGitHubAppNonInteractiveCheckOnly(t *testing.T) {
+	const org = "acme-core"
+	const slug = "osdi-demo"
+	const installURL = "https://github.com/apps/" + slug + "/installations/new"
+
+	var mu sync.Mutex
+	healthCalls := 0
+	healthSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v1/health":
+			mu.Lock()
+			healthCalls++
+			mu.Unlock()
+			writeS6Health(w, org, slug, false, false, nil)
+		case "/.well-known/osdi-pubkey.json":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"kty":"OKP","crv":"Ed25519","x":"AAAA"}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer healthSrv.Close()
+	githubSrv := newS6GitHubServer(t, org)
+
+	var out strings.Builder
+	prompter := &fakePrompter{}
+	opened := make([]string, 0)
+	rt := newCloudflareRuntime(CloudflareOptions{
+		Dir:            t.TempDir(),
+		Org:            org,
+		NonInteractive: true,
+		Out:            &out,
+		Err:            &out,
+		Prompter:       prompter,
+		GitHubAPIBase:  githubSrv.URL,
+		OpenBrowser: func(u string) error {
+			opened = append(opened, u)
+			return nil
+		},
+		InstallWaitMax: 25 * time.Millisecond,
+		PollInterval:   5 * time.Millisecond,
+	})
+	if err := rt.verifyLive(context.Background(), healthSrv.URL, credentialOutcome{githubSlug: slug}); err != nil {
+		t.Fatalf("non-interactive verifyLive: %v\n%s", err, out.String())
+	}
+	text := out.String()
+	for _, want := range []string{
+		"[○] GitHub App installed on " + org + " — not installed yet",
+		"[○] " + org + "/.osdi config synced — waiting for initial sync",
+		"Install GitHub App",
+		installURL,
+	} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("non-interactive output missing %q:\n%s", want, text)
+		}
+	}
+	if len(prompter.confirmCalls) != 0 {
+		t.Fatalf("non-interactive should not prompt, got %v", prompter.confirmCalls)
+	}
+	if len(opened) != 0 {
+		t.Fatalf("non-interactive should not open browser, got %v", opened)
+	}
+	for _, title := range prompter.spinnerCalls {
+		if strings.Contains(title, "Waiting for GitHub App installation") {
+			t.Fatalf("non-interactive should not start install polling spinner, got %v", prompter.spinnerCalls)
+		}
+	}
+	mu.Lock()
+	calls := healthCalls
+	mu.Unlock()
+	if calls != 1 {
+		t.Fatalf("health calls = %d, want 1 (check only)", calls)
+	}
+}
+
+func TestRunCustomInteractiveGitHubAppInstallFlow(t *testing.T) {
+	const org = "acme-core"
+	const slug = "osdi-demo"
+	const installURL = "https://github.com/apps/" + slug + "/installations/new"
+
+	var mu sync.Mutex
+	healthCalls := 0
+	osdiSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/v1/health":
+			mu.Lock()
+			healthCalls++
+			call := healthCalls
+			mu.Unlock()
+			switch call {
+			case 1:
+				writeS6Health(w, org, slug, false, false, nil)
+			case 2:
+				writeS6Health(w, org, slug, true, false, nil)
+			default:
+				writeS6Health(w, org, slug, true, true, nil)
+			}
+		case "/api/v1/meta":
+			_, _ = fmt.Fprintf(w, `{"site_name":"Fixture OSDI","public_url":"https://fixture.example.dev","orgs":[{"github_org":%q,"commit_sha":"abc123","pushed_at":1700000000000}]}`, org)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer osdiSrv.Close()
+	githubSrv := newS6GitHubServer(t, org)
+
+	var out, errOut strings.Builder
+	prompter := &fakePrompter{confirms: []bool{true, true}}
+	opened := make([]string, 0)
+	err := RunCustom(context.Background(), CustomOptions{
+		Dir:           t.TempDir(),
+		Endpoint:      osdiSrv.URL,
+		Org:           org,
+		Out:           &out,
+		Err:           &errOut,
+		GitHubAPIBase: githubSrv.URL,
+		Prompter:      prompter,
+		OpenBrowser: func(u string) error {
+			opened = append(opened, u)
+			return nil
+		},
+		InstallWaitMax: 2 * time.Second,
+		Sleep:          func(context.Context, time.Duration) error { return nil },
+	})
+	if err != nil {
+		t.Fatalf("RunCustom interactive: %v\n%s\n%s", err, out.String(), errOut.String())
+	}
+	text := out.String()
+	for _, want := range []string{
+		"[✓] GitHub App installed on " + org,
+		"[✓] " + org + "/.osdi config synced",
+		"[✓] " + org + "/.osdi config synced & publicly visible on GitHub",
+	} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("custom interactive output missing %q:\n%s", want, text)
+		}
+	}
+	if len(opened) != 1 || opened[0] != installURL {
+		t.Fatalf("opened = %v, want [%s]", opened, installURL)
+	}
+	if len(prompter.confirmCalls) != 2 {
+		t.Fatalf("confirmCalls = %v, want 2", prompter.confirmCalls)
+	}
+	mu.Lock()
+	calls := healthCalls
+	mu.Unlock()
+	if calls < 3 {
+		t.Fatalf("health calls = %d, want >= 3", calls)
+	}
+}

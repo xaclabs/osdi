@@ -42,10 +42,11 @@ type CustomOptions struct {
 	GitHubAPIBase  string
 	DiscordAPIBase string
 
-	Prompter     ui.Prompter
-	OpenBrowser  func(string) error
-	ManifestFlow func(context.Context, ops.GitHubAppManifestOptions) (*ops.GitHubAppCredentials, error)
-	Sleep        func(context.Context, time.Duration) error
+	Prompter       ui.Prompter
+	OpenBrowser    func(string) error
+	ManifestFlow   func(context.Context, ops.GitHubAppManifestOptions) (*ops.GitHubAppCredentials, error)
+	Sleep          func(context.Context, time.Duration) error
+	InstallWaitMax time.Duration
 }
 
 type customRuntime struct {
@@ -84,7 +85,11 @@ func newCustomRuntime(opts CustomOptions) *customRuntime {
 		openBrowser:    opts.OpenBrowser,
 		manifestFlow:   opts.ManifestFlow,
 		sleepFn:        sleepFn,
+		installWaitMax: opts.InstallWaitMax,
 		discordAPIBase: strings.TrimRight(strings.TrimSpace(opts.DiscordAPIBase), "/"),
+	}
+	if rt.installWaitMax <= 0 {
+		rt.installWaitMax = 3 * time.Minute
 	}
 	if rt.discordAPIBase == "" {
 		rt.discordAPIBase = strings.TrimRight(strings.TrimSpace(getenv("DISCORD_API_BASE")), "/")
@@ -264,7 +269,12 @@ func RunCustom(ctx context.Context, opts CustomOptions) error {
 		slug = strings.TrimSpace(health.Instance.GitHubAppSlug)
 	}
 	installed := hasOrgHealth && orgHealth.GitHubAppInstalled
-	if installed {
+	if allowed && slug != "" {
+		health, _, _ = rt.verifyGitHubAppInstallation(ctx, endpoint, org, slug, health)
+		if health != nil {
+			orgHealth, hasOrgHealth = health.OrgHealth(org)
+		}
+	} else if installed {
 		cp.Pass(fmt.Sprintf("GitHub App installed on %s", org), "")
 	} else {
 		cp.Pending(fmt.Sprintf("GitHub App installed on %s", org), "not installed yet")
