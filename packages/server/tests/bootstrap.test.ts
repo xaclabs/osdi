@@ -20,7 +20,8 @@ const GITHUB_CREDENTIALS = {
 const UNMIGRATED_BODY = {
   ok: false,
   error: 'database_not_migrated',
-  message: 'D1 schema is not initialized. Run: wrangler d1 migrations apply osdi --remote',
+  message:
+    'D1 schema is not initialized. Run: mise run migrate (or cf d1 migrations apply <database_id> --dir <migrations_dir>)',
 };
 
 function adminHeaders(token = TEST_ADMIN_TOKEN): Record<string, string> {

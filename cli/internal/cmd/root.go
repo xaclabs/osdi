@@ -356,7 +356,7 @@ func newInitCmd() *cobra.Command {
 					opts.Backend = ""
 				}
 				if opts.OSDIVersion == "" {
-					opts.OSDIVersion = "v0.1.0"
+					opts.OSDIVersion = ops.DefaultOSDIVersion()
 				}
 				opts.DiscordGuildID, err = prompter.ask("Discord Guild ID (optional)", opts.DiscordGuildID)
 				if err != nil {
@@ -398,7 +398,7 @@ func newInitCmd() *cobra.Command {
 					}
 				}
 				if opts.OSDIVersion == "" {
-					opts.OSDIVersion = "v0.1.0"
+					opts.OSDIVersion = ops.DefaultOSDIVersion()
 				}
 			}
 
@@ -428,7 +428,7 @@ func newInitCmd() *cobra.Command {
 	cmd.Flags().String("deploy", "", "Deployment target: cloudflare or none (default: cloudflare, or none when --endpoint is given without --deploy)")
 	cmd.Flags().String("domain", "", "Custom domain for cloudflare deployments (default: open.<org>.dev)")
 	cmd.Flags().String("backend", "", "Terraform state backend: s3, hcp, or local (default: s3 for cloudflare)")
-	cmd.Flags().String("osdi-version", "v0.1.0", "OSDI release version for the Cloudflare Terraform module source")
+	cmd.Flags().String("osdi-version", ops.DefaultOSDIVersion(), "OSDI release version for the Cloudflare Terraform module source")
 	cmd.Flags().String("discord-guild-id", "", "Optional Discord Guild ID written into sources.yaml")
 	cmd.Flags().String("discord-channel-id", "", "Optional Discord Channel ID written into sources.yaml")
 	cmd.Flags().Bool("force", false, "Overwrite existing scaffold files")
@@ -536,7 +536,7 @@ func printInitNextSteps(out io.Writer, opts ops.InitOptions, styled bool) error 
 		default:
 			lines = append(lines, stepLine{format: "Create the gitignored %s for your S3-compatible state bucket, then run `terraform -chdir=%s init -backend-config=backend.hcl`.", args: []any{filepath.Join(opts.Dir, "infra", "backend.hcl"), filepath.Join(opts.Dir, "infra")}})
 		}
-		lines = append(lines, stepLine{format: "Run `terraform -chdir=%s apply`, then run `terraform -chdir=%s output -raw d1_wrangler_config > .d1.wrangler.toml && wrangler d1 migrations apply osdi --remote -c .d1.wrangler.toml` to initialize D1.", args: []any{filepath.Join(opts.Dir, "infra"), filepath.Join(opts.Dir, "infra")}})
+		lines = append(lines, stepLine{format: "Run `terraform -chdir=%s apply`, then run `mise run migrate` (explicit `cf d1 migrations apply`) to initialize D1.", args: []any{filepath.Join(opts.Dir, "infra")}})
 	}
 	lines = append(lines,
 		stepLine{format: "Preview governance changes with `osdi plan` (locally or in PRs) and apply them locally with `osdi apply`."},

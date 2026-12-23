@@ -394,7 +394,7 @@ func TestRunSetupDatabaseNotMigratedError(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected 503 error")
 	}
-	if !strings.Contains(err.Error(), "wrangler d1 migrations apply osdi --remote") {
+	if !strings.Contains(err.Error(), "cf d1 migrations apply") || !strings.Contains(err.Error(), "mise run migrate") {
 		t.Fatalf("503 error should mention migration command: %v", err)
 	}
 	if !strings.Contains(err.Error(), "database_not_migrated") {

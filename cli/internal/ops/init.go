@@ -10,6 +10,29 @@ import (
 
 const schemaDirective = "# yaml-language-server: $schema=https://osdi.xaclabs.dev/schemas/osdi-config.schema.json"
 
+var defaultOSDIVersion = "v0.1.1"
+
+// DefaultOSDIVersion returns the default OSDI release tag pinned by `osdi init`.
+func DefaultOSDIVersion() string {
+	return defaultOSDIVersion
+}
+
+// SetDefaultOSDIVersion overrides the default release tag when the CLI binary is
+// built with a release tag (e.g. via GoReleaser -X main.version=v0.1.1).
+func SetDefaultOSDIVersion(v string) {
+	v = strings.TrimSpace(v)
+	if v == "" || v == "dev" || strings.Contains(v, " ") {
+		return
+	}
+	if !strings.HasPrefix(v, "v") {
+		if v[0] < '0' || v[0] > '9' {
+			return
+		}
+		v = "v" + v
+	}
+	defaultOSDIVersion = v
+}
+
 // InitOptions controls the interactive/non-interactive project scaffold.
 type InitOptions struct {
 	Dir              string
@@ -146,7 +169,7 @@ func resolveInitOptions(opts InitOptions) (InitOptions, error) {
 
 	opts.OSDIVersion = strings.TrimSpace(opts.OSDIVersion)
 	if opts.OSDIVersion == "" {
-		opts.OSDIVersion = "v0.1.0"
+		opts.OSDIVersion = DefaultOSDIVersion()
 	}
 	opts.DiscordGuildID = strings.TrimSpace(opts.DiscordGuildID)
 	opts.DiscordChannelID = strings.TrimSpace(opts.DiscordChannelID)
@@ -183,7 +206,6 @@ backend.hcl
 .terraform/
 
 # Local runtime / tooling artifacts
-.d1.wrangler.toml
 .mise.local.toml
 `
 }
@@ -210,7 +232,7 @@ use_versions_host = false
 "github:xaclabs/osdi" = %q
 terraform = "1.17.3"
 node = "24"
-"npm:wrangler" = "latest"
+"npm:cf" = "latest"
 
 [tasks.validate]
 description = "Validate OSDI YAML configuration"
@@ -224,8 +246,12 @@ run = "terraform -chdir=infra plan"
 description = "Apply Terraform in infra/ (creates D1, deploys Worker + SPA, attaches domain and cron)"
 run = "terraform -chdir=infra apply"
 
+[tasks.migrate]
+description = "Apply D1 SQL migrations explicitly via Cloudflare CLI (cf)"
+run = 'cf d1 migrations apply "$(terraform -chdir=infra output -raw d1_database_id)" --dir "$(terraform -chdir=infra output -raw migrations_dir)"'
+
 # Backend note: %s
-# Deployment is owned by official Terraform + Wrangler, never by osdi/dx.
+# Deployment is owned by official Terraform + Cloudflare CLI (cf), never by osdi/dx.
 `, cliVer, backendHint)
 	}
 	return fmt.Sprintf(`[settings]
@@ -492,8 +518,12 @@ output "public_url" {
   value = module.osdi.public_url
 }
 
-output "d1_wrangler_config" {
-  value = module.osdi.d1_wrangler_config
+output "d1_database_id" {
+  value = module.osdi.d1_database_id
+}
+
+output "migrations_dir" {
+  value = module.osdi.migrations_dir
 }
 
 output "admin_token" {

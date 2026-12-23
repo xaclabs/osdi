@@ -300,7 +300,22 @@ export default function DeployGuide({ lang }: Props) {
                         >
                           i
                         </span>
-                        <span>{step.note}</span>
+                        <span>
+                          {step.note}
+                          {step.noteLink && (
+                            <>
+                              {' '}
+                              <a
+                                href={step.noteLink.href}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="font-semibold text-ink underline decoration-2 underline-offset-2 hover:text-[var(--violet)]"
+                              >
+                                {step.noteLink.label}
+                              </a>
+                            </>
+                          )}
+                        </span>
                       </p>
                     )}
                   </div>

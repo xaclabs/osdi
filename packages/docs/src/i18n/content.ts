@@ -212,6 +212,7 @@ export interface DeployStepCopy {
   extraLabel?: string;
   extra?: string;
   note?: string;
+  noteLink?: { label: string; href: string };
   backendSnippets?: Record<'s3' | 'hcp' | 'local', string>;
 }
 
@@ -890,7 +891,7 @@ links: [discord:1098/2201/887766, gh:acme-core/engine#58]
         {
           step: '2',
           title: 'Install pinned tools',
-          body: 'Install matching versions of osdi, Terraform, and Wrangler automatically.',
+          body: 'Install matching versions of osdi, Terraform, Node, and Cloudflare CLI (cf) automatically.',
           commandLabel: 'Terminal',
           command: 'mise install',
         },
@@ -899,9 +900,13 @@ links: [discord:1098/2201/887766, gh:acme-core/engine#58]
           title: 'Deploy to Cloudflare',
           body: 'Provision the database, Worker, web UI, custom domain, and scheduled sync in one apply.',
           commandLabel: 'Terminal',
-          command: 'cd infra && terraform init && terraform apply',
+          command: 'terraform -chdir=infra init && terraform -chdir=infra apply',
           backendSnippets: {
-            s3: `# infra/backend.hcl (gitignored)
+            s3: `# Optional: create a private R2 bucket and inspect IDs with cf
+cf auth login && cf accounts list && cf zones list
+cf r2 buckets create --name osdi-tfstate
+
+# infra/backend.hcl (gitignored)
 bucket   = "osdi-tfstate"
 key      = "acme-core/terraform.tfstate"
 region   = "auto"
@@ -909,9 +914,12 @@ endpoints = { s3 = "https://<ACCOUNT_ID>.r2.cloudflarestorage.com" }
 skip_credentials_validation = true
 skip_region_validation      = true
 skip_requesting_account_id  = true
+skip_metadata_api_check     = true
+skip_s3_checksum            = true
+use_path_style              = true
 
 # then run:
-terraform init -backend-config=backend.hcl && terraform apply`,
+terraform -chdir=infra init -backend-config=backend.hcl && terraform -chdir=infra apply`,
             hcp: `# infra/versions.tf (uncomment the cloud block)
 terraform {
   cloud {
@@ -923,31 +931,38 @@ terraform {
 }
 
 # then run:
-terraform init && terraform apply`,
+terraform -chdir=infra init && terraform -chdir=infra apply`,
             local: `# infra/versions.tf (default local backend)
 terraform {
   backend "local" {}
 }
 
-terraform init && terraform apply`,
+terraform -chdir=infra init && terraform -chdir=infra apply`,
           },
-          note: 'Export CLOUDFLARE_API_TOKEN and fill in infra/terraform.tfvars first.',
+          note: 'Export a disposable least-privilege CLOUDFLARE_API_TOKEN (D1 Edit, Workers Scripts Edit, Workers Routes Edit) and fill in infra/terraform.tfvars first.',
+          noteLink: {
+            label: 'Create pre-filled token in Cloudflare ↗',
+            href: 'https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=%5B%7B%22key%22%3A%22d1%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22workers_scripts%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22workers_routes%22%2C%22type%22%3A%22edit%22%7D%5D&name=osdi-deploy-temp',
+          },
         },
         {
           step: '4',
           title: 'Initialize the database',
-          body: 'Run database migrations explicitly from your machine (Wrangler backs up automatically first).',
+          body: 'Run database migrations explicitly from your machine via Cloudflare CLI (cf)—no temporary config file needed.',
           commandLabel: 'Terminal',
-          command:
-            'terraform output -raw d1_wrangler_config > .d1.wrangler.toml && wrangler d1 migrations apply osdi --remote -c .d1.wrangler.toml',
-          note: 'Run inside infra/. Keep .d1.wrangler.toml gitignored.',
+          command: 'mise run migrate',
+          extraLabel: 'Equivalent raw cf command',
+          extra: `cf d1 migrations apply "$(terraform -chdir=infra output -raw d1_database_id)" \\
+  --dir "$(terraform -chdir=infra output -raw migrations_dir)"`,
+          note: 'Explicit human-triggered migration; Cloudflare D1 Time Travel backs up automatically.',
         },
         {
           step: '5',
           title: 'Connect GitHub & Discord',
           body: 'Run the local setup wizard to create a read-only GitHub App and optionally connect a Discord bot.',
           commandLabel: 'Terminal',
-          command: 'export OSDI_ADMIN_TOKEN="$(terraform output -raw admin_token)" && osdi setup',
+          command:
+            'export OSDI_ADMIN_TOKEN="$(terraform -chdir=infra output -raw admin_token)" && osdi setup',
           extraLabel: 'Discord Bot permissions (optional)',
           extra: `Enable in Discord Developer Portal:
 ☑ MESSAGE CONTENT INTENT (required to read forum posts)
@@ -1004,9 +1019,9 @@ terraform init && terraform apply`,
       upgradeTitle: 'Upgrade to a new release',
       upgradeBody:
         'Update the pinned release version in infra/main.tf, re-apply Terraform, and run migrations if the release notes mention schema updates.',
-      upgradeCode: `sed -i 's/v0\\.1\\.0/v0.2.0/' infra/main.tf
+      upgradeCode: `sed -i 's/v0\\.1\\.1/v0.2.0/' infra/main.tf
 terraform -chdir=infra init -upgrade && terraform -chdir=infra apply
-terraform -chdir=infra output -raw d1_wrangler_config > .d1.wrangler.toml && wrangler d1 migrations apply osdi --remote -c .d1.wrangler.toml`,
+mise run migrate`,
       backfillTitle: 'Import historical activity (optional)',
       backfillBody:
         'Live sync starts at deploy time. Import earlier GitHub or Discord history locally with resumable checkpoints:',
@@ -1724,7 +1739,7 @@ links: [discord:1098/2201/887766, gh:acme-core/engine#58]
         {
           step: '2',
           title: '安装固定版本工具',
-          body: '自动安装匹配版本的 osdi、Terraform 与 Wrangler。',
+          body: '自动安装匹配版本的 osdi、Terraform、Node 与 Cloudflare CLI（cf）。',
           commandLabel: '终端',
           command: 'mise install',
         },
@@ -1733,9 +1748,13 @@ links: [discord:1098/2201/887766, gh:acme-core/engine#58]
           title: '部署到 Cloudflare',
           body: '一次 apply 自动创建数据库、部署服务与界面、绑定域名并开启定时同步。',
           commandLabel: '终端',
-          command: 'cd infra && terraform init && terraform apply',
+          command: 'terraform -chdir=infra init && terraform -chdir=infra apply',
           backendSnippets: {
-            s3: `# infra/backend.hcl（不提交到 Git）
+            s3: `# 可选：通过 cf 创建私有 R2 桶并查看 Account / Zone ID
+cf auth login && cf accounts list && cf zones list
+cf r2 buckets create --name osdi-tfstate
+
+# infra/backend.hcl（不提交到 Git）
 bucket   = "osdi-tfstate"
 key      = "acme-core/terraform.tfstate"
 region   = "auto"
@@ -1743,9 +1762,12 @@ endpoints = { s3 = "https://<ACCOUNT_ID>.r2.cloudflarestorage.com" }
 skip_credentials_validation = true
 skip_region_validation      = true
 skip_requesting_account_id  = true
+skip_metadata_api_check     = true
+skip_s3_checksum            = true
+use_path_style              = true
 
 # 然后运行：
-terraform init -backend-config=backend.hcl && terraform apply`,
+terraform -chdir=infra init -backend-config=backend.hcl && terraform -chdir=infra apply`,
             hcp: `# infra/versions.tf（取消 cloud 块注释）
 terraform {
   cloud {
@@ -1757,31 +1779,38 @@ terraform {
 }
 
 # 然后运行：
-terraform init && terraform apply`,
+terraform -chdir=infra init && terraform -chdir=infra apply`,
             local: `# infra/versions.tf（默认本地状态）
 terraform {
   backend "local" {}
 }
 
-terraform init && terraform apply`,
+terraform -chdir=infra init && terraform -chdir=infra apply`,
           },
-          note: '执行前先导出 CLOUDFLARE_API_TOKEN，并填写 infra/terraform.tfvars。',
+          note: '执行前先导出一次性最小权限 CLOUDFLARE_API_TOKEN（D1 Edit、Workers Scripts Edit、Workers Routes Edit）并填写 infra/terraform.tfvars，部署完即可销毁。',
+          noteLink: {
+            label: '在 Cloudflare 一键创建预填权限 Token ↗',
+            href: 'https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=%5B%7B%22key%22%3A%22d1%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22workers_scripts%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22workers_routes%22%2C%22type%22%3A%22edit%22%7D%5D&name=osdi-deploy-temp',
+          },
         },
         {
           step: '4',
           title: '初始化数据库',
-          body: '由维护者显式执行数据库建表迁移（Wrangler 会先自动备份）。',
+          body: '由维护者显式通过 Cloudflare CLI（cf）执行数据库建表迁移，无需生成临时配置文件。',
           commandLabel: '终端',
-          command:
-            'terraform output -raw d1_wrangler_config > .d1.wrangler.toml && wrangler d1 migrations apply osdi --remote -c .d1.wrangler.toml',
-          note: '在 infra/ 目录执行，.d1.wrangler.toml 请勿提交到 Git。',
+          command: 'mise run migrate',
+          extraLabel: '等价原始 cf 命令',
+          extra: `cf d1 migrations apply "$(terraform -chdir=infra output -raw d1_database_id)" \\
+  --dir "$(terraform -chdir=infra output -raw migrations_dir)"`,
+          note: '由人显式触发迁移；Cloudflare D1 Time Travel 会自动保留备份。',
         },
         {
           step: '5',
           title: '连接 GitHub 与 Discord',
           body: '运行本地向导，一键创建只读 GitHub App 并可选接入 Discord 论坛。',
           commandLabel: '终端',
-          command: 'export OSDI_ADMIN_TOKEN="$(terraform output -raw admin_token)" && osdi setup',
+          command:
+            'export OSDI_ADMIN_TOKEN="$(terraform -chdir=infra output -raw admin_token)" && osdi setup',
           extraLabel: 'Discord Bot 权限说明（可选）',
           extra: `在 Discord Developer Portal 开启：
 ☑ MESSAGE CONTENT INTENT（读取论坛帖子必需）
@@ -1838,9 +1867,9 @@ terraform init && terraform apply`,
       upgradeTitle: '后续升级版本',
       upgradeBody:
         '修改 infra/main.tf 中的版本号并重新 apply；仅当发布说明包含数据结构变更时才需再次运行迁移。',
-      upgradeCode: `sed -i 's/v0\\.1\\.0/v0.2.0/' infra/main.tf
+      upgradeCode: `sed -i 's/v0\\.1\\.1/v0.2.0/' infra/main.tf
 terraform -chdir=infra init -upgrade && terraform -chdir=infra apply
-terraform -chdir=infra output -raw d1_wrangler_config > .d1.wrangler.toml && wrangler d1 migrations apply osdi --remote -c .d1.wrangler.toml`,
+mise run migrate`,
       backfillTitle: '导入历史数据（可选）',
       backfillBody:
         '默认从部署时刻开始采集。如需导入更早的 GitHub 或 Discord 记录，可在本地运行支持断点续传的回填命令：',

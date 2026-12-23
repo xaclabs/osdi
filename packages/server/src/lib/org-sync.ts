@@ -412,3 +412,68 @@ export async function syncOrgConfigFromGithub(
     };
   }
 }
+
+/**
+ * Resolve the latest default-branch commit SHA of `<org>/.osdi` and sync it.
+ * Used on `installation.created` / `installation.unsuspend` webhooks so newly
+ * installed organizations see their config immediately without waiting for Cron.
+ */
+export async function syncLatestOrgConfigFromGithub(
+  env: OSDIEnv,
+  org: string,
+  opts: SyncOrgConfigOptions = {},
+): Promise<SyncOrgConfigResult> {
+  const config = getConfig(env);
+  const normalizedOrg = org.trim().toLowerCase();
+  const now = opts.now ?? Date.now();
+  const fetchImpl = opts.fetchImpl ?? env.OSDI_FETCH ?? fetch;
+
+  if (!isAllowedOrg(config, normalizedOrg)) {
+    return { ok: false, org: normalizedOrg, commit_sha: '', error: 'org_not_allowed' };
+  }
+
+  try {
+    const tokenCache = opts.tokenCache ?? new Map<string, string>();
+    const token = await getOrgInstallationToken(env, normalizedOrg, {
+      fetchImpl,
+      now,
+      jwt: opts.jwt,
+      tokenCache,
+    });
+    const headers: Record<string, string> = {
+      Accept: 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28',
+      'User-Agent': 'osdi-worker',
+    };
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const response = await fetchImpl(
+      `${GITHUB_API}/repos/${encodeURIComponent(normalizedOrg)}/.osdi/commits/HEAD`,
+      { method: 'GET', headers },
+    );
+    if (!response.ok) {
+      throw new Error(
+        `GitHub ${normalizedOrg}/.osdi commits request failed: HTTP ${response.status}`,
+      );
+    }
+    const body = (await response.json()) as { sha?: string };
+    const sha = typeof body.sha === 'string' ? body.sha.trim() : '';
+    if (!/^[0-9a-fA-F]{40}$/.test(sha) || /^0{40}$/.test(sha)) {
+      throw new Error(`GitHub ${normalizedOrg}/.osdi commits response missing valid sha`);
+    }
+    return await syncOrgConfigFromGithub(env, normalizedOrg, sha, {
+      ...opts,
+      fetchImpl,
+      now,
+      tokenCache,
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    await recordConfigSyncError(env, normalizedOrg, now, message);
+    return {
+      ok: false,
+      org: normalizedOrg,
+      commit_sha: '',
+      error: message,
+    };
+  }
+}

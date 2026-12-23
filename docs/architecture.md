@@ -718,15 +718,16 @@ module "osdi" {
 1. **`osdi init`**：交互式向导生成 `.osdi` YAML + `$schema`、`mise.toml`、GitHub Actions Workflows 与可选 `infra/` Terraform 目录。
 2. **`mise install`**：按 `mise.toml` 安装固定版本工具链。
 3. **单次 `terraform apply`**：`cd infra && export CLOUDFLARE_API_TOKEN="..." && terraform init && terraform apply` 拉取 GitHub Release Asset 中的自包含部署包 `osdi-cloudflare-vX.Y.Z.zip`（零源码 clone、零 Node/pnpm/Vite 构建）。
-4. **显式人工确认执行远端 D1 迁移**（Wrangler 确认提示 + D1 Time Travel 自动备份）：
+4. **显式人工触发远端 D1 迁移**（Cloudflare CLI `cf` + D1 Time Travel 自动备份，零临时配置文件）：
    ```bash
-   terraform output -raw d1_wrangler_config > .d1.wrangler.toml
-   wrangler d1 migrations apply osdi --remote -c .d1.wrangler.toml
+   mise run migrate
+   # 等价原始命令：
+   cf d1 migrations apply "$(terraform -chdir=infra output -raw d1_database_id)" \
+     --dir "$(terraform -chdir=infra output -raw migrations_dir)"
    ```
-   `d1_wrangler_config` 为非敏感 TOML（含 `database_name`、`database_id` 与 `migrations_dir`）。
 5. **本地 `127.0.0.1` 引导**：
    ```bash
-   export OSDI_ADMIN_TOKEN="$(terraform output -raw admin_token)"
+   export OSDI_ADMIN_TOKEN="$(terraform -chdir=infra output -raw admin_token)"
    osdi setup
    ```
    本地交互式浏览器流程完成 Public GitHub App Manifest 创建/安装与可选 Discord Bot Token 录入，随后以 Admin Token 调用 `POST /api/internal/bootstrap`，将凭据经 AES-256-GCM 加密写入 D1 `system_kv` 并自动生成 Ed25519 签名密钥对；**不存在公开 `/setup` 网页**。

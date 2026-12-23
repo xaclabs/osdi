@@ -349,7 +349,7 @@ func FetchBootstrapStatus(ctx context.Context, endpoint, token string, hc *http.
 		return nil, fmt.Errorf("fetch bootstrap status from %s: %w", targetURL, err)
 	}
 	if resp.Status == http.StatusServiceUnavailable {
-		return nil, fmt.Errorf("OSDI server returned 503 database_not_migrated: run `wrangler d1 migrations apply osdi --remote` first, then retry `osdi setup`")
+		return nil, fmt.Errorf("OSDI server returned 503 database_not_migrated: run `mise run migrate` (or `cf d1 migrations apply <database_id> --dir <migrations_dir>`) first, then retry `osdi setup`")
 	}
 	if resp.Status < 200 || resp.Status >= 300 {
 		err := httpx.StatusError("fetch bootstrap status failed", resp.Status, resp.Body)
@@ -393,7 +393,7 @@ func PostBootstrap(ctx context.Context, endpoint, token string, payload bootstra
 		return fmt.Errorf("post bootstrap configuration to %s: %w", targetURL, err)
 	}
 	if resp.Status == http.StatusServiceUnavailable {
-		return fmt.Errorf("OSDI server returned 503 database_not_migrated: run `wrangler d1 migrations apply osdi --remote` first, then retry `osdi setup`")
+		return fmt.Errorf("OSDI server returned 503 database_not_migrated: run `mise run migrate` (or `cf d1 migrations apply <database_id> --dir <migrations_dir>`) first, then retry `osdi setup`")
 	}
 	if resp.Status < 200 || resp.Status >= 300 {
 		return httpx.StatusError("bootstrap failed", resp.Status, resp.Body)

@@ -9,7 +9,7 @@ import {
   buildThreadUpsert,
 } from '../lib/ingest';
 import { type ExtractedLink, extractThreadLinks, mergeLinks } from '../lib/links';
-import { syncOrgConfigFromGithub } from '../lib/org-sync';
+import { syncLatestOrgConfigFromGithub, syncOrgConfigFromGithub } from '../lib/org-sync';
 import {
   addAvatarHint,
   createTouched,
@@ -1334,6 +1334,25 @@ export async function handleGithubWebhook(c: Context<{ Bindings: OSDIEnv }>): Pr
     await eventSink.emit(emittedEvents);
   }
 
+  let configSynced: boolean | undefined;
+  if (event === 'installation' && (action === 'created' || action === 'unsuspend')) {
+    const hasAppCreds =
+      Boolean(await getSystemValue(env, 'github_app_id')) &&
+      Boolean(await getSystemValue(env, 'github_app_private_key'));
+    if (env.OSDI_FETCH || hasAppCreds) {
+      try {
+        const result = await syncLatestOrgConfigFromGithub(env, org, {
+          fetchImpl: env.OSDI_FETCH ?? fetch,
+          now,
+          actor: 'github-installation',
+        });
+        configSynced = result.ok;
+      } catch {
+        configSynced = false;
+      }
+    }
+  }
+
   return c.json({
     ok: true,
     event,
@@ -1341,5 +1360,6 @@ export async function handleGithubWebhook(c: Context<{ Bindings: OSDIEnv }>): Pr
     org,
     ignored: false,
     statements: statementCount,
+    ...(configSynced !== undefined ? { config_synced: configSynced } : {}),
   });
 }

@@ -7,6 +7,7 @@ import (
 	"github.com/charmbracelet/fang"
 
 	"github.com/xaclabs/osdi/cli/internal/cmd"
+	"github.com/xaclabs/osdi/cli/internal/ops"
 )
 
 var (
@@ -15,6 +16,7 @@ var (
 )
 
 func main() {
+	ops.SetDefaultOSDIVersion(version)
 	root := cmd.NewRootCmd()
 	if err := fang.Execute(context.Background(), root, fang.WithVersion(version), fang.WithCommit(commit)); err != nil {
 		os.Exit(1)

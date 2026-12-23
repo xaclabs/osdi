@@ -19,7 +19,7 @@ output "d1_database_name" {
 }
 
 output "d1_database_id" {
-  description = "Cloudflare D1 database ID used by the OSDI Worker D1 binding and Wrangler migration commands."
+  description = "Cloudflare D1 database ID used by the OSDI Worker D1 binding and `cf d1 migrations apply`."
   value       = cloudflare_d1_database.osdi.id
 }
 
@@ -48,18 +48,4 @@ output "master_key" {
 output "migrations_dir" {
   description = "Absolute path to the bundled D1 migrations directory inside bundle_dir."
   value       = abspath("${local.bundle_dir}/migrations")
-}
-
-output "d1_wrangler_config" {
-  description = "Non-secret Wrangler TOML snippet for running `wrangler d1 migrations apply <db> --remote -c .d1.wrangler.toml`."
-  value       = <<-EOT
-    name = ${jsonencode(var.worker_name)}
-    compatibility_date = ${jsonencode(var.compatibility_date)}
-
-    [[d1_databases]]
-    binding = "DB"
-    database_name = ${jsonencode(var.d1_database_name)}
-    database_id = ${jsonencode(cloudflare_d1_database.osdi.id)}
-    migrations_dir = ${jsonencode(abspath("${local.bundle_dir}/migrations"))}
-  EOT
 }

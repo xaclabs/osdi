@@ -613,6 +613,63 @@ describe('push webhook org config sync', () => {
     expect(orgRes.status).toBe(200);
     expect(((await orgRes.json()) as { commit_sha: string }).commit_sha).toBe(SHA1);
   });
+
+  it('immediately syncs <org>/.osdi on installation.created and does not fail webhook if fetch errors', async () => {
+    const { d1, close } = createTestDb();
+    cleanups.push(close);
+    const tar = await buildOrgTarGz(readExampleYamlFiles(), SHA1);
+    const fetchImpl = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === 'https://api.github.com/repos/acme-core/.osdi/commits/HEAD') {
+        return new Response(JSON.stringify({ sha: SHA1 }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url === `https://codeload.github.com/acme-core/.osdi/tar.gz/${SHA1}`) {
+        return new Response(tar as unknown as BodyInit, { status: 200 });
+      }
+      throw new Error(`Unexpected fetch: ${url}`);
+    }) as unknown as typeof fetch;
+    const env = createTestEnv(d1, { OSDI_FETCH: fetchImpl });
+    const app = createApp();
+
+    const res = await postGithubWebhook(app, env, 'installation', {
+      action: 'created',
+      installation: {
+        id: 4242,
+        account: { id: 101, login: 'acme-core', type: 'Organization' },
+        created_at: '2026-09-01T00:00:00Z',
+      },
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { ok: boolean; config_synced?: boolean };
+    expect(body.ok).toBe(true);
+    expect(body.config_synced).toBe(true);
+
+    const cfg = await d1
+      .prepare('SELECT commit_sha FROM org_configs WHERE github_org = ?')
+      .bind('acme-core')
+      .first<{ commit_sha: string }>();
+    expect(cfg?.commit_sha).toBe(SHA1);
+
+    // If .osdi does not exist yet (404), installation webhook still returns 200 and records installation.
+    const failingFetch = (async () =>
+      new Response('Not Found', { status: 404 })) as unknown as typeof fetch;
+    const env2 = createTestEnv(d1, { OSDI_FETCH: failingFetch });
+    const res2 = await postGithubWebhook(app, env2, 'installation', {
+      action: 'unsuspend',
+      installation: {
+        id: 4242,
+        account: { id: 101, login: 'acme-core', type: 'Organization' },
+        created_at: '2026-09-01T00:00:00Z',
+      },
+    });
+    expect(res2.status).toBe(200);
+    const body2 = (await res2.json()) as { ok: boolean; config_synced?: boolean };
+    expect(body2.ok).toBe(true);
+    expect(body2.config_synced).toBe(false);
+  });
 });
 
 describe('fallback cron github:config:<org>', () => {

@@ -60,7 +60,7 @@ func TestScaffoldWithOptionsCloudflareBackends(t *testing.T) {
 				t.Fatalf("sources.yaml missing uncommented discord entry:\n%s", sourcesYAML)
 			}
 			mise, _ := os.ReadFile(filepath.Join(dir, "mise.toml"))
-			if !strings.Contains(string(mise), "use_versions_host = false") || !strings.Contains(string(mise), `node = "24"`) || !strings.Contains(string(mise), "terraform") || !strings.Contains(string(mise), "wrangler") || !strings.Contains(string(mise), "[tasks.validate]") {
+			if !strings.Contains(string(mise), "use_versions_host = false") || !strings.Contains(string(mise), `node = "24"`) || !strings.Contains(string(mise), "terraform") || !strings.Contains(string(mise), `"npm:cf"`) || !strings.Contains(string(mise), "[tasks.validate]") || !strings.Contains(string(mise), "[tasks.migrate]") {
 				t.Fatalf("mise.toml unexpected:\n%s", mise)
 			}
 			if _, err := os.Stat(filepath.Join(dir, ".github/workflows/osdi-push.yml")); !os.IsNotExist(err) {
@@ -101,7 +101,8 @@ func TestScaffoldWithOptionsCloudflareBackends(t *testing.T) {
 				`site_name             = "Demo Org"`,
 				`orgs                  = ["demo-org"]`,
 				`output "public_url"`,
-				`output "d1_wrangler_config"`,
+				`output "d1_database_id"`,
+				`output "migrations_dir"`,
 				`output "admin_token"`,
 			} {
 				if !strings.Contains(mainText, want) {
@@ -113,7 +114,7 @@ func TestScaffoldWithOptionsCloudflareBackends(t *testing.T) {
 				t.Fatalf("tfvars example unexpected:\n%s", tfvars)
 			}
 			gitignore, _ := os.ReadFile(filepath.Join(dir, ".gitignore"))
-			for _, want := range []string{"*.tfstate*", "*.tfvars", "backend.hcl", ".d1.wrangler.toml", ".terraform/", ".mise.local.toml"} {
+			for _, want := range []string{"*.tfstate*", "*.tfvars", "backend.hcl", ".terraform/", ".mise.local.toml"} {
 				if !strings.Contains(string(gitignore), want) {
 					t.Fatalf(".gitignore missing %q:\n%s", want, gitignore)
 				}
@@ -152,8 +153,8 @@ func TestScaffoldWithOptionsNoDeploy(t *testing.T) {
 			t.Fatalf("mise.toml missing %q:\n%s", want, miseText)
 		}
 	}
-	if strings.Contains(miseText, "terraform") || strings.Contains(miseText, "wrangler") {
-		t.Fatalf("deploy=none mise.toml should not couple to terraform/wrangler:\n%s", miseText)
+	if strings.Contains(miseText, "terraform") || strings.Contains(miseText, "npm:cf") || strings.Contains(miseText, "wrangler") {
+		t.Fatalf("deploy=none mise.toml should not couple to terraform/cf:\n%s", miseText)
 	}
 	osdiYAML, _ := os.ReadFile(filepath.Join(dir, "osdi.yaml"))
 	if !strings.Contains(string(osdiYAML), "osdi_endpoint: https://custom.example.dev") {

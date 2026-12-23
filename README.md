@@ -28,12 +28,11 @@ osdi init
 # 2. Install the pinned toolchain
 mise install
 # 3. Provision D1, Worker, custom domain, secrets, and cron via Terraform
-cd infra && terraform init && terraform apply
-# 4. Apply remote D1 migrations with explicit confirmation
-terraform output -raw d1_wrangler_config > .d1.wrangler.toml \
-  && wrangler d1 migrations apply osdi --remote -c .d1.wrangler.toml
+terraform -chdir=infra init && terraform -chdir=infra apply
+# 4. Apply remote D1 migrations explicitly via Cloudflare CLI (cf)
+mise run migrate
 # 5. Bootstrap the GitHub App (and optional Discord bot) from localhost
-export OSDI_ADMIN_TOKEN="$(terraform output -raw admin_token)" && osdi setup
+export OSDI_ADMIN_TOKEN="$(terraform -chdir=infra output -raw admin_token)" && osdi setup
 ```
 
 Full walkthrough and multi-org federation: [osdi.xaclabs.dev/en/deploy](https://osdi.xaclabs.dev/en/deploy).
