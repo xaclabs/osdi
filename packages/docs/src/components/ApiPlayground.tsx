@@ -33,7 +33,7 @@ interface Result {
 
 type CodeTab = 'curl' | 'fetch' | 'cli';
 
-const OPEN_BASE = 'https://foss.xaclabs.dev';
+const OPEN_BASE = 'https://contrib.xaclabs.dev';
 const LOCAL_BASE = 'http://localhost:8787';
 
 function normalizeBase(value: string): string {
