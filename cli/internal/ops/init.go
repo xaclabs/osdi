@@ -263,7 +263,7 @@ run = "terraform -chdir=infra apply"
 
 [tasks.migrate]
 description = "Apply D1 SQL migrations explicitly via Cloudflare CLI (cf)"
-run = 'cf d1 migrations apply "$(terraform -chdir=infra output -raw d1_database_id)" --dir "$(terraform -chdir=infra output -raw migrations_dir)"'
+run = 'CLOUDFLARE_ACCOUNT_ID="$(terraform -chdir=infra output -raw cloudflare_account_id)" cf d1 migrations apply "$(terraform -chdir=infra output -raw d1_database_id)" --dir "$(terraform -chdir=infra output -raw migrations_dir)"'
 
 # Backend note: %s
 # Deployment is owned by official Terraform + Cloudflare CLI (cf), never by osdi/dx.
@@ -523,6 +523,10 @@ module "osdi" {
   domain                = %s
   site_name             = %s
   orgs                  = [%s]
+}
+
+output "cloudflare_account_id" {
+  value = module.osdi.cloudflare_account_id
 }
 
 output "public_url" {

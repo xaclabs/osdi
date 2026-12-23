@@ -192,12 +192,12 @@ Terraform pulls the published GitHub Release asset `osdi-cloudflare-vX.Y.Z.zip` 
 
 ```bash
 mise run migrate
-# Equivalent raw command:
-cf d1 migrations apply "$(terraform -chdir=infra output -raw d1_database_id)" \
+# Equivalent raw command (reuses CLOUDFLARE_API_TOKEN; no cf auth login needed):
+CLOUDFLARE_ACCOUNT_ID="$(terraform -chdir=infra output -raw cloudflare_account_id)" cf d1 migrations apply "$(terraform -chdir=infra output -raw d1_database_id)" \
   --dir "$(terraform -chdir=infra output -raw migrations_dir)"
 ```
 
-No temporary config file is needed. Cloudflare D1 Time Travel provides automatic backups before migrations are applied.
+No temporary config file is needed. The `cf` CLI reads `CLOUDFLARE_API_TOKEN` directly, so no `cf auth login` is required. Cloudflare D1 Time Travel provides automatic backups before migrations are applied.
 
 ### 5. Bootstrap GitHub App + Discord locally with `osdi setup`
 

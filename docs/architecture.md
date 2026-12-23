@@ -721,8 +721,8 @@ module "osdi" {
 4. **显式人工触发远端 D1 迁移**（Cloudflare CLI `cf` + D1 Time Travel 自动备份，零临时配置文件）：
    ```bash
    mise run migrate
-   # 等价原始命令：
-   cf d1 migrations apply "$(terraform -chdir=infra output -raw d1_database_id)" \
+   # 等价原始命令（直接复用 CLOUDFLARE_API_TOKEN，无需 cf auth login）：
+   CLOUDFLARE_ACCOUNT_ID="$(terraform -chdir=infra output -raw cloudflare_account_id)" cf d1 migrations apply "$(terraform -chdir=infra output -raw d1_database_id)" \
      --dir "$(terraform -chdir=infra output -raw migrations_dir)"
    ```
 5. **本地 `127.0.0.1` 引导**：

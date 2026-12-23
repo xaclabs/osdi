@@ -902,10 +902,9 @@ links: [discord:1098/2201/887766, gh:acme-core/engine#58]
           commandLabel: 'Terminal',
           command: 'terraform -chdir=infra init && terraform -chdir=infra apply',
           backendSnippets: {
-            s3: `# Optional: create a private R2 bucket and inspect IDs with cf
-cf auth login && cf accounts list && cf zones list
-cf r2 buckets create --name osdi-tfstate
-
+            s3: `# Optional: create a private R2 bucket in the Cloudflare Dashboard and copy
+# Account ID / Zone ID (plus a bucket-scoped R2 S3 API token for
+# AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY)
 # infra/backend.hcl (gitignored)
 bucket   = "osdi-tfstate"
 key      = "acme-core/terraform.tfstate"
@@ -939,7 +938,7 @@ terraform {
 
 terraform -chdir=infra init && terraform -chdir=infra apply`,
           },
-          note: 'Export a disposable least-privilege CLOUDFLARE_API_TOKEN (D1 Edit, Workers Scripts Edit, Workers Routes Edit) and fill in infra/terraform.tfvars first.',
+          note: 'Export a disposable least-privilege CLOUDFLARE_API_TOKEN scoped to the target account and single zone (D1 Edit, Workers Scripts Edit, Workers Routes Edit) and fill in infra/terraform.tfvars first. Keep it exported: mise run migrate reuses the same CLOUDFLARE_API_TOKEN with no cf auth login required.',
           noteLink: {
             label: 'Create pre-filled token in Cloudflare ↗',
             href: 'https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=%5B%7B%22key%22%3A%22d1%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22workers_scripts%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22workers_routes%22%2C%22type%22%3A%22edit%22%7D%5D&name=osdi-deploy-temp',
@@ -952,9 +951,9 @@ terraform -chdir=infra init && terraform -chdir=infra apply`,
           commandLabel: 'Terminal',
           command: 'mise run migrate',
           extraLabel: 'Equivalent raw cf command',
-          extra: `cf d1 migrations apply "$(terraform -chdir=infra output -raw d1_database_id)" \\
+          extra: `CLOUDFLARE_ACCOUNT_ID="$(terraform -chdir=infra output -raw cloudflare_account_id)" cf d1 migrations apply "$(terraform -chdir=infra output -raw d1_database_id)" \\
   --dir "$(terraform -chdir=infra output -raw migrations_dir)"`,
-          note: 'Explicit human-triggered migration; Cloudflare D1 Time Travel backs up automatically.',
+          note: 'Explicit human-triggered migration; mise run migrate reuses CLOUDFLARE_API_TOKEN and automatically injects CLOUDFLARE_ACCOUNT_ID (safe even if cf is logged into another account or unauthenticated). Cloudflare D1 Time Travel backs up automatically.',
         },
         {
           step: '5',
@@ -1750,10 +1749,8 @@ links: [discord:1098/2201/887766, gh:acme-core/engine#58]
           commandLabel: '终端',
           command: 'terraform -chdir=infra init && terraform -chdir=infra apply',
           backendSnippets: {
-            s3: `# 可选：通过 cf 创建私有 R2 桶并查看 Account / Zone ID
-cf auth login && cf accounts list && cf zones list
-cf r2 buckets create --name osdi-tfstate
-
+            s3: `# 可选：在 Cloudflare Dashboard 创建私有 R2 桶，并复制 Account ID / Zone ID
+# （同时创建仅限该桶的 R2 S3 API Token 作为 AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY）
 # infra/backend.hcl（不提交到 Git）
 bucket   = "osdi-tfstate"
 key      = "acme-core/terraform.tfstate"
@@ -1787,7 +1784,7 @@ terraform {
 
 terraform -chdir=infra init && terraform -chdir=infra apply`,
           },
-          note: '执行前先导出一次性最小权限 CLOUDFLARE_API_TOKEN（D1 Edit、Workers Scripts Edit、Workers Routes Edit）并填写 infra/terraform.tfvars，部署完即可销毁。',
+          note: '执行前先导出一次性最小权限 CLOUDFLARE_API_TOKEN，作用域限定为目标账户与单个 Zone（D1 Edit、Workers Scripts Edit、Workers Routes Edit），并填写 infra/terraform.tfvars。请保持导出：mise run migrate 会复用同一个 CLOUDFLARE_API_TOKEN，无需 cf auth login；部署完即可销毁。',
           noteLink: {
             label: '在 Cloudflare 一键创建预填权限 Token ↗',
             href: 'https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=%5B%7B%22key%22%3A%22d1%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22workers_scripts%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22workers_routes%22%2C%22type%22%3A%22edit%22%7D%5D&name=osdi-deploy-temp',
@@ -1800,9 +1797,9 @@ terraform -chdir=infra init && terraform -chdir=infra apply`,
           commandLabel: '终端',
           command: 'mise run migrate',
           extraLabel: '等价原始 cf 命令',
-          extra: `cf d1 migrations apply "$(terraform -chdir=infra output -raw d1_database_id)" \\
+          extra: `CLOUDFLARE_ACCOUNT_ID="$(terraform -chdir=infra output -raw cloudflare_account_id)" cf d1 migrations apply "$(terraform -chdir=infra output -raw d1_database_id)" \\
   --dir "$(terraform -chdir=infra output -raw migrations_dir)"`,
-          note: '由人显式触发迁移；Cloudflare D1 Time Travel 会自动保留备份。',
+          note: '由人显式触发迁移；mise run migrate 复用 CLOUDFLARE_API_TOKEN 并自动注入 CLOUDFLARE_ACCOUNT_ID（即使 cf 已登录其他账户或未登录也安全）。Cloudflare D1 Time Travel 会自动保留备份。',
         },
         {
           step: '5',

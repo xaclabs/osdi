@@ -60,7 +60,7 @@ func TestScaffoldWithOptionsCloudflareBackends(t *testing.T) {
 				t.Fatalf("sources.yaml missing uncommented discord entry:\n%s", sourcesYAML)
 			}
 			mise, _ := os.ReadFile(filepath.Join(dir, "mise.toml"))
-			if !strings.Contains(string(mise), `[tools."http:osdi"]`) || !strings.Contains(string(mise), `node = "24"`) || !strings.Contains(string(mise), "terraform") || !strings.Contains(string(mise), `"npm:cf"`) || !strings.Contains(string(mise), "[tasks.validate]") || !strings.Contains(string(mise), "[tasks.migrate]") {
+			if !strings.Contains(string(mise), `[tools."http:osdi"]`) || !strings.Contains(string(mise), `node = "24"`) || !strings.Contains(string(mise), "terraform") || !strings.Contains(string(mise), `"npm:cf"`) || !strings.Contains(string(mise), "[tasks.validate]") || !strings.Contains(string(mise), "[tasks.migrate]") || !strings.Contains(string(mise), "CLOUDFLARE_ACCOUNT_ID") {
 				t.Fatalf("mise.toml unexpected:\n%s", mise)
 			}
 			if _, err := os.Stat(filepath.Join(dir, ".github/workflows/osdi-push.yml")); !os.IsNotExist(err) {
@@ -100,6 +100,7 @@ func TestScaffoldWithOptionsCloudflareBackends(t *testing.T) {
 				`domain                = "open.demo.dev"`,
 				`site_name             = "Demo Org"`,
 				`orgs                  = ["demo-org"]`,
+				`output "cloudflare_account_id"`,
 				`output "public_url"`,
 				`output "d1_database_id"`,
 				`output "migrations_dir"`,
