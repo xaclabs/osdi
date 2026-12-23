@@ -124,8 +124,21 @@ func TestRunGitHubAppManifestFlow(t *testing.T) {
 				t.Errorf("permission %s = %q, want %q", k, manifest.DefaultPermissions[k], v)
 			}
 		}
-		if !hasString(manifest.DefaultEvents, "push") || len(manifest.DefaultEvents) != 16 {
-			t.Errorf("events = %v", manifest.DefaultEvents)
+		for _, wantEvent := range []string{
+			"push", "issues", "pull_request", "discussion", "release",
+			"repository", "label", "team", "membership", "organization",
+		} {
+			if !hasString(manifest.DefaultEvents, wantEvent) {
+				t.Errorf("events missing %q: %v", wantEvent, manifest.DefaultEvents)
+			}
+		}
+		for _, unwantedEvent := range []string{"installation", "installation_repositories"} {
+			if hasString(manifest.DefaultEvents, unwantedEvent) {
+				t.Errorf("events must not list %q: %v", unwantedEvent, manifest.DefaultEvents)
+			}
+		}
+		if len(manifest.DefaultEvents) != 14 {
+			t.Errorf("events count = %d, want 14: %v", len(manifest.DefaultEvents), manifest.DefaultEvents)
 		}
 		parsedAction, err := url.Parse(actionURL)
 		if err != nil {

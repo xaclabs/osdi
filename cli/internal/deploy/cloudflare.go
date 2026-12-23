@@ -492,7 +492,7 @@ func (rt *cloudflareRuntime) promptCloudflareToken(accountID, zoneID string) (st
 	for {
 		token, err := rt.prompter.Input(
 			"Cloudflare API Token",
-			"Pre-filled with 3 minimal permissions scoped to your Account & Zone. Create token and paste below (hidden, never saved to disk).",
+			"Pre-filled with 3 minimal permissions scoped to your Account & Zone. Create token and paste below (hidden, never saved to disk). Keep the token tab open or run `export CLOUDFLARE_API_TOKEN=\"...\"` in this terminal until setup completes so re-running `osdi setup` during deployment does not require re-pasting it; revoke the token only after Step 3 verification succeeds.",
 			"Paste disposable token (hidden)",
 			"",
 			true,

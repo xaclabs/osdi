@@ -182,9 +182,10 @@ type GitHubHookAttrs struct {
 }
 
 // GitHubAppManifestEvents is the fixed read-only webhook event subscription.
+// installation and installation_repositories are delivered implicitly by GitHub
+// to every App and must NOT be listed in default_events (GitHub rejects them as
+// unsupported default events).
 var GitHubAppManifestEvents = []string{
-	"installation",
-	"installation_repositories",
 	"issues",
 	"issue_comment",
 	"pull_request",

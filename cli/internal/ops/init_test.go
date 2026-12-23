@@ -9,9 +9,9 @@ import (
 	osdiconfig "github.com/xaclabs/osdi/cli/internal/config"
 )
 
-func TestDefaultOSDIVersionV021(t *testing.T) {
-	if got := DefaultOSDIVersion(); got != "v0.2.1" {
-		t.Fatalf("DefaultOSDIVersion() = %q, want v0.2.1", got)
+func TestDefaultOSDIVersionV022(t *testing.T) {
+	if got := DefaultOSDIVersion(); got != "v0.2.2" {
+		t.Fatalf("DefaultOSDIVersion() = %q, want v0.2.2", got)
 	}
 }
 

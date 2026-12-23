@@ -873,7 +873,7 @@
           "name": "osdi-version",
           "shorthand": "",
           "type": "string",
-          "default": "v0.2.1",
+          "default": "v0.2.2",
           "description": "OSDI release version for the Cloudflare Terraform module source",
           "inherited": false
         },

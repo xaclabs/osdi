@@ -936,7 +936,7 @@ git push -u origin main`,
             input: 'Cloudflare API Token',
             where: 'Wizard opens a pre-filled Cloudflare URL scoped to your exact Account & Zone',
             notes:
-              '3 minimal permissions (D1: Edit, Workers Scripts: Edit, Workers Routes: Edit). Kept in memory only; revoke when done',
+              '3 minimal permissions (D1: Edit, Workers Scripts: Edit, Workers Routes: Edit). Kept in memory only—keep the token tab open or export CLOUDFLARE_API_TOKEN="..." in your current shell during deployment so retries do not require re-pasting, and revoke it in the Cloudflare Dashboard once Step 3 verification succeeds',
           },
           {
             input: 'GitHub App',
@@ -1773,7 +1773,7 @@ git push -u origin main`,
             input: 'Cloudflare API Token',
             where: '向导会打开预填权限的 Cloudflare 链接，范围限定到你的账号与域名',
             notes:
-              '仅需 3 项最小权限（D1: Edit、Workers Scripts: Edit、Workers Routes: Edit）。只保留在内存中，完成后请撤销',
+              '仅需 3 项最小权限（D1: Edit、Workers Scripts: Edit、Workers Routes: Edit）。只保留在内存中——部署期间请保持 Token 标签页打开，或在当前终端执行 export CLOUDFLARE_API_TOKEN="..." 以便重试时无需重新粘贴；第 3 步验证成功后再到 Cloudflare Dashboard 撤销该 Token',
           },
           {
             input: 'GitHub App',
