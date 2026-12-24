@@ -295,6 +295,9 @@ func (r *Runner) convertDiscordThread(src discordSource, th discordThread, messa
 			break
 		}
 	}
+	if starter != nil && (starter.Author.Bot || isBotLogin(starter.Author.Username)) {
+		return ThreadRecord{}, nil, false
+	}
 	filtered := make([]discordMessage, 0, len(messages))
 	for _, m := range messages {
 		if starter != nil && m.ID == starter.ID {
@@ -358,6 +361,9 @@ func (r *Runner) convertDiscordThread(src discordSource, th discordThread, messa
 	}
 	comments := make([]CommentRecord, 0, len(filtered))
 	for _, m := range filtered {
+		if m.Author.Bot || isBotLogin(m.Author.Username) {
+			continue
+		}
 		cBody := m.Content
 		cHash := ContentHash(cBody, m.Author.Username, m.Timestamp)
 		comments = append(comments, CommentRecord{

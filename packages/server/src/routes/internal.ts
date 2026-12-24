@@ -262,6 +262,25 @@ export async function handleInternalIngestBatch(
     });
   }
 
+  const droppedThreadUris = new Set(
+    batch.threads.filter((thread) => thread.is_bot).map((thread) => thread.uri.toLowerCase()),
+  );
+  const threads = batch.threads
+    .filter((thread) => !thread.is_bot)
+    .map((thread) => ({
+      ...thread,
+      comments: (thread.comments ?? []).filter((comment) => !comment.is_bot),
+    }));
+  const comments = batch.comments.filter(
+    (comment) =>
+      !comment.is_bot &&
+      !(comment.thread_uri && droppedThreadUris.has(comment.thread_uri.toLowerCase())),
+  );
+  const acceptedNestedCommentCount = threads.reduce(
+    (sum, thread) => sum + (thread.comments?.length ?? 0),
+    0,
+  );
+
   const statements: D1PreparedStatement[] = [];
   const touched: TouchedState = createTouched();
   const threadInfo = new Map<string, { org: string; repo: string | null }>();
@@ -302,7 +321,7 @@ export async function handleInternalIngestBatch(
     if (links.length > 0) statements.push(...buildLinkStatements(env.DB, links));
   };
 
-  for (const thread of batch.threads) {
+  for (const thread of threads) {
     const org = thread.github_org;
     if (!orgAllowed(org)) return c.json({ ok: false, error: 'org_not_allowed', org }, 403);
     const uri = thread.uri.toLowerCase();
@@ -380,7 +399,7 @@ export async function handleInternalIngestBatch(
     }
   }
 
-  for (const comment of batch.comments) {
+  for (const comment of comments) {
     if (!comment.thread_uri) {
       return c.json({ ok: false, error: 'missing_thread_uri' }, 400);
     }
@@ -418,8 +437,8 @@ export async function handleInternalIngestBatch(
   return c.json({
     ok: true,
     mode: 'ingest',
-    threads: batch.threads.length,
-    comments: nestedCommentCount + batch.comments.length,
+    threads: threads.length,
+    comments: acceptedNestedCommentCount + comments.length,
     recomputed: batch.recompute !== false,
   });
 }

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -33,6 +34,9 @@ type Config struct {
 	DiscordAPIURL         string
 	DiscordToken          string
 	HTTPClient            *http.Client
+	MaxRateLimitWait      time.Duration
+	SearchPaceDelay       time.Duration
+	Sleep                 func(context.Context, time.Duration) error
 }
 
 // ProgressEvent reports coarse progress for human/UI consumers.
@@ -57,6 +61,11 @@ type Runner struct {
 	endpointHTTP     *http.Client
 	cp               *Checkpoint
 	progress         func(ProgressEvent)
+	maxRateLimitWait time.Duration
+	searchPaceDelay  time.Duration
+	sleepFn          func(context.Context, time.Duration) error
+	sleep            func(context.Context, time.Duration) error
+	searchPages      int
 }
 
 // NewRunner validates config and resolves tokens/endpoints.
@@ -133,6 +142,17 @@ func NewRunner(cfg Config) (*Runner, error) {
 		githubHTTP:       makeClient(),
 		discordHTTP:      makeClient(),
 		endpointHTTP:     makeClient(),
+		maxRateLimitWait: 15 * time.Minute,
+		searchPaceDelay:  250 * time.Millisecond,
+	}
+	if cfg.MaxRateLimitWait > 0 {
+		r.maxRateLimitWait = cfg.MaxRateLimitWait
+	}
+	if cfg.SearchPaceDelay > 0 {
+		r.searchPaceDelay = cfg.SearchPaceDelay
+	}
+	if cfg.Sleep != nil {
+		r.sleepFn = cfg.Sleep
 	}
 
 	if cfg.Discord {
@@ -300,37 +320,91 @@ func sortedKeysSet(m map[string]bool) []string {
 	return out
 }
 
+func (r *Runner) sleepFor(ctx context.Context, delay time.Duration) error {
+	if delay <= 0 {
+		return nil
+	}
+	if r.sleepFn != nil {
+		return r.sleepFn(ctx, delay)
+	}
+	if r.sleep != nil {
+		return r.sleep(ctx, delay)
+	}
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
+}
+
+func parseRetryAfterDelay(value string, fallback time.Duration) time.Duration {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return fallback
+	}
+	if secs, err := strconv.ParseFloat(value, 64); err == nil && secs >= 0 {
+		return time.Duration(secs * float64(time.Second))
+	}
+	if when, err := http.ParseTime(value); err == nil {
+		if delay := time.Until(when); delay > 0 {
+			return delay
+		}
+		return 0
+	}
+	return fallback
+}
+
 func (r *Runner) postBatch(ctx context.Context, batch BatchRequest) error {
 	payload, err := json.Marshal(batch)
 	if err != nil {
 		return err
 	}
 	url := r.cfg.Endpoint + "/api/internal/ingest/batch"
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(payload))
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Authorization", "Bearer "+r.adminToken)
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", "osdi-cli-backfill")
-	resp, err := r.endpointHTTP.Do(req)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = resp.Body.Close() }()
-	data, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
-	if err != nil {
-		return err
-	}
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+	const maxAttempts = 4
+	for attempt := 0; ; attempt++ {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(payload))
+		if err != nil {
+			return err
+		}
+		req.Header.Set("Authorization", "Bearer "+r.adminToken)
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Accept", "application/json")
+		req.Header.Set("User-Agent", "osdi-cli-backfill")
+		resp, err := r.endpointHTTP.Do(req)
+		if err != nil {
+			return err
+		}
+		data, readErr := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+		_ = resp.Body.Close()
+		if readErr != nil {
+			return readErr
+		}
+		if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+			return nil
+		}
+		retryable := resp.StatusCode == http.StatusTooManyRequests ||
+			resp.StatusCode == http.StatusBadGateway ||
+			resp.StatusCode == http.StatusServiceUnavailable ||
+			resp.StatusCode == http.StatusGatewayTimeout
+		if retryable && attempt < maxAttempts-1 {
+			delay := parseRetryAfterDelay(
+				resp.Header.Get("Retry-After"),
+				time.Duration(1<<attempt)*time.Second,
+			)
+			if err := r.sleepFor(ctx, delay); err != nil {
+				return err
+			}
+			continue
+		}
 		msg := strings.TrimSpace(string(data))
 		if len(msg) > 300 {
 			msg = msg[:300]
 		}
 		return fmt.Errorf("ingest batch failed (%d): %s", resp.StatusCode, msg)
 	}
-	return nil
 }
 
 func (r *Runner) sendBatches(ctx context.Context, batches []BatchRequest) error {

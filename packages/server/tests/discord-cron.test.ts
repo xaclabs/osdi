@@ -410,4 +410,102 @@ describe('Cron P1 Discord Forum incremental sync', () => {
     expect(archived?.is_bot).toBe(1);
     expect(archived?.body).toBe('Real opening body');
   });
+
+  it('drops bot-authored Discord threads and bot replies at ingest', async () => {
+    const { d1, close } = createTestDb();
+    cleanups.push(close);
+    await seedDiscordSource(d1, { tags_map: {} });
+    const env = createTestEnv(d1, { DISCORD_BOT_TOKEN: 'discord-bot-token' });
+    const now = Date.parse('2026-06-06T00:05:00.000Z');
+    const activeThreads = [
+      {
+        id: '1001',
+        parent_id: '200',
+        name: 'Bot thread',
+        owner_id: '900',
+        last_message_id: '1001',
+        applied_tags: [],
+        thread_metadata: { archived: false },
+      },
+      {
+        id: '1005',
+        parent_id: '200',
+        name: 'Human thread',
+        owner_id: '555',
+        last_message_id: '1008',
+        applied_tags: [],
+        thread_metadata: { archived: false },
+      },
+    ];
+    const fetchImpl = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      const parsed = new URL(url);
+      if (url.startsWith('https://api.github.com/repos/') && url.endsWith('/.osdi/commits/main')) {
+        return new Response(null, { status: 304 });
+      }
+      if (url === 'https://discord.com/api/v10/guilds/900/threads/active') {
+        return json({ threads: activeThreads });
+      }
+      if (parsed.pathname === '/api/v10/channels/1001/messages') {
+        return json([
+          {
+            id: '1001',
+            content: 'Bot opening post',
+            timestamp: '2026-06-06T00:00:00.000Z',
+            author: { id: '900', username: 'helper-bot', bot: true },
+          },
+        ]);
+      }
+      if (parsed.pathname === '/api/v10/channels/1005/messages') {
+        return json([
+          {
+            id: '1005',
+            content: 'Human opening post',
+            timestamp: '2026-06-06T00:00:00.000Z',
+            author: { id: '555', username: 'alice', bot: false },
+          },
+          {
+            id: '1006',
+            content: 'Human reply',
+            timestamp: '2026-06-06T00:01:00.000Z',
+            author: { id: '556', username: 'bob', bot: false },
+          },
+          {
+            id: '1007',
+            content: 'Bot reply',
+            timestamp: '2026-06-06T00:02:00.000Z',
+            author: { id: '901', username: 'ci', bot: true },
+          },
+          {
+            id: '1008',
+            content: 'Bot login reply',
+            timestamp: '2026-06-06T00:03:00.000Z',
+            author: { id: '902', username: 'release[bot]', bot: false },
+          },
+        ]);
+      }
+      if (url === 'https://discord.com/api/v10/channels/200') {
+        return json({ id: '200', available_tags: [] });
+      }
+      if (url.startsWith('https://discord.com/api/v10/channels/200/threads/archived/public')) {
+        return json({ threads: [] });
+      }
+      throw new Error(`Unexpected fetch: ${url}`);
+    }) as unknown as typeof fetch;
+
+    const summary = await runScheduled(env, { now, fetchImpl });
+    expect(summary.errors).toEqual({});
+    const threads = await d1
+      .prepare('SELECT uri, title, comment_count FROM threads ORDER BY uri')
+      .all<{ uri: string; title: string; comment_count: number }>();
+    expect(threads.results).toEqual([
+      { uri: 'discord:1005', title: 'Human thread', comment_count: 1 },
+    ]);
+    const comments = await d1
+      .prepare('SELECT id, body, author_handle FROM thread_comments ORDER BY id')
+      .all<{ id: string; body: string; author_handle: string }>();
+    expect(comments.results).toEqual([
+      { id: 'discord-msg:1006', body: 'Human reply', author_handle: 'bob' },
+    ]);
+  });
 });

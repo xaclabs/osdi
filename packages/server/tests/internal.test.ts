@@ -420,4 +420,129 @@ describe('POST /api/internal/ingest/batch', () => {
     });
     expect(disallowed.status).toBe(403);
   });
+
+  it('drops bot-authored threads, nested comments, and top-level comments before DB writes', async () => {
+    const { d1, close } = createTestDb();
+    cleanups.push(close);
+    const env = createTestEnv(d1);
+    const app = createApp();
+    const res = await postBatch(env, app, {
+      recompute: false,
+      threads: [
+        {
+          uri: 'gh:acme-core/engine#200',
+          kind: 'issue',
+          github_org: 'acme-core',
+          repo_full_name: 'acme-core/engine',
+          title: 'Bot thread',
+          author_handle: 'dependabot[bot]',
+          author_github_login: 'dependabot[bot]',
+          is_bot: true,
+          created_at: t0,
+          updated_at: t0,
+          comments: [
+            {
+              id: 'gh-ic:2000',
+              kind: 'comment',
+              author_handle: 'dependabot[bot]',
+              author_github_login: 'dependabot[bot]',
+              is_bot: true,
+              body: 'Bot nested comment',
+              created_at: t0,
+              updated_at: t0,
+            },
+            {
+              id: 'gh-ic:2001',
+              kind: 'comment',
+              author_handle: 'alice',
+              author_github_login: 'alice',
+              is_bot: false,
+              body: 'Human on bot thread',
+              created_at: t0,
+              updated_at: t0,
+            },
+          ],
+        },
+        {
+          uri: 'gh:acme-core/engine#201',
+          kind: 'issue',
+          github_org: 'acme-core',
+          repo_full_name: 'acme-core/engine',
+          title: 'Human thread',
+          author_handle: 'alice',
+          author_github_login: 'alice',
+          is_bot: false,
+          created_at: t0,
+          updated_at: t0,
+          comments: [
+            {
+              id: 'gh-ic:2002',
+              kind: 'comment',
+              author_handle: 'dependabot[bot]',
+              author_github_login: 'dependabot[bot]',
+              is_bot: true,
+              body: 'Bot nested comment on human thread',
+              created_at: t0,
+              updated_at: t0,
+            },
+            {
+              id: 'gh-ic:2003',
+              kind: 'comment',
+              author_handle: 'bob',
+              author_github_login: 'bob',
+              is_bot: false,
+              body: 'Human nested comment',
+              created_at: t0,
+              updated_at: t0,
+            },
+          ],
+        },
+      ],
+      comments: [
+        {
+          id: 'gh-ic:2004',
+          thread_uri: 'gh:acme-core/engine#201',
+          kind: 'comment',
+          author_handle: 'dependabot[bot]',
+          author_github_login: 'dependabot[bot]',
+          is_bot: true,
+          body: 'Bot top-level comment',
+          created_at: t0,
+          updated_at: t0,
+        },
+        {
+          id: 'gh-ic:2005',
+          thread_uri: 'gh:acme-core/engine#201',
+          kind: 'comment',
+          author_handle: 'carol',
+          author_github_login: 'carol',
+          is_bot: false,
+          body: 'Human top-level comment',
+          created_at: t0,
+          updated_at: t0,
+        },
+        {
+          id: 'gh-ic:2006',
+          thread_uri: 'gh:acme-core/engine#200',
+          kind: 'comment',
+          author_handle: 'dave',
+          author_github_login: 'dave',
+          is_bot: false,
+          body: 'Human comment on dropped bot thread',
+          created_at: t0,
+          updated_at: t0,
+        },
+      ],
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { threads: number; comments: number };
+    expect(body.threads).toBe(1);
+    expect(body.comments).toBe(2);
+    const threads = await d1.prepare('SELECT uri FROM threads ORDER BY uri').all<{ uri: string }>();
+    expect(threads.results).toEqual([{ uri: 'gh:acme-core/engine#201' }]);
+    const comments = await d1
+      .prepare('SELECT id FROM thread_comments ORDER BY id')
+      .all<{ id: string }>();
+    expect(comments.results).toEqual([{ id: 'gh-ic:2003' }, { id: 'gh-ic:2005' }]);
+  });
 });

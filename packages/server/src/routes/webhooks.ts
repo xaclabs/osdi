@@ -533,7 +533,7 @@ export async function handleGithubWebhook(c: Context<{ Bindings: OSDIEnv }>): Pr
     return { uri, isPr, authorLogin: login };
   };
 
-  if (event === 'issues') {
+  if (event === 'issues' && !isBotUser(payload.issue?.user)) {
     const issue = payload.issue;
     const repo = repoFullNameFromPayload(payload, org);
     if (!repo || !issue) {
@@ -589,7 +589,7 @@ export async function handleGithubWebhook(c: Context<{ Bindings: OSDIEnv }>): Pr
     );
   }
 
-  if (event === 'issue_comment') {
+  if (event === 'issue_comment' && !isBotUser(payload.comment?.user)) {
     const issue = payload.issue;
     const comment = payload.comment;
     const repo = repoFullNameFromPayload(payload, org);
@@ -788,7 +788,7 @@ export async function handleGithubWebhook(c: Context<{ Bindings: OSDIEnv }>): Pr
     return uri;
   };
 
-  if (event === 'pull_request') {
+  if (event === 'pull_request' && !isBotUser(payload.pull_request?.user)) {
     const pr = payload.pull_request;
     const repo = repoFullNameFromPayload(payload, org);
     if (!repo || !pr) return c.json({ ok: true, ignored: 'missing_pull_request', event, delivery });
@@ -839,7 +839,7 @@ export async function handleGithubWebhook(c: Context<{ Bindings: OSDIEnv }>): Pr
     );
   }
 
-  if (event === 'pull_request_review') {
+  if (event === 'pull_request_review' && !isBotUser(payload.review?.user)) {
     const pr = payload.pull_request;
     const review = payload.review;
     const repo = repoFullNameFromPayload(payload, org);
@@ -927,7 +927,7 @@ export async function handleGithubWebhook(c: Context<{ Bindings: OSDIEnv }>): Pr
     );
   }
 
-  if (event === 'pull_request_review_comment') {
+  if (event === 'pull_request_review_comment' && !isBotUser(payload.comment?.user)) {
     const pr = payload.pull_request;
     const comment = payload.comment;
     const repo = repoFullNameFromPayload(payload, org);
@@ -1069,7 +1069,7 @@ export async function handleGithubWebhook(c: Context<{ Bindings: OSDIEnv }>): Pr
     return uri;
   };
 
-  if (event === 'discussion') {
+  if (event === 'discussion' && !isBotUser(payload.discussion?.user)) {
     const discussion = payload.discussion;
     const repo = repoFullNameFromPayload(payload, org);
     if (!repo || !discussion)
@@ -1100,7 +1100,12 @@ export async function handleGithubWebhook(c: Context<{ Bindings: OSDIEnv }>): Pr
       return c.json({ ok: true, event, delivery, org, uri });
     }
     const threadUri = await handleDiscussionParent(discussion, repo, touched, 0);
-    if ((action === 'answered' || action === 'unanswered') && payload.answer && payload.answer.id) {
+    if (
+      (action === 'answered' || action === 'unanswered') &&
+      payload.answer &&
+      payload.answer.id &&
+      !isBotUser(payload.answer?.user)
+    ) {
       const answer = payload.answer as JsonObject;
       const answerId = `gh-dc:${answer.id}`;
       const answerUser = answer.user;
@@ -1159,7 +1164,7 @@ export async function handleGithubWebhook(c: Context<{ Bindings: OSDIEnv }>): Pr
     );
   }
 
-  if (event === 'discussion_comment') {
+  if (event === 'discussion_comment' && !isBotUser(payload.comment?.user)) {
     const discussion = payload.discussion;
     const comment = payload.comment;
     const repo = repoFullNameFromPayload(payload, org);

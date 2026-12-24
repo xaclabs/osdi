@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	osdiconfig "github.com/xaclabs/osdi/cli/internal/config"
 )
@@ -924,5 +925,314 @@ func TestRunnerGraphQLRetries429(t *testing.T) {
 	}
 	if len(page.Threads) != 0 {
 		t.Fatalf("page = %+v", page)
+	}
+}
+
+func TestRunnerSkipsBotGitHubThreadsCommentsAndReviews(t *testing.T) {
+	ghSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Query string `json:"query"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		if strings.Contains(body.Query, "node(id: $id)") {
+			t.Errorf("bot threads must be skipped before paginating comments/reviews: %s", body.Query)
+			http.Error(w, "unexpected pagination", http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"data":{"search":{"issueCount":4,"pageInfo":{"hasNextPage":false,"endCursor":""},"nodes":[
+			{
+				"__typename":"Issue","id":"I_1","number":1,"title":"Human issue","body":"body","state":"OPEN",
+				"createdAt":"2025-02-01T10:00:00Z","updatedAt":"2025-02-02T10:00:00Z",
+				"url":"https://github.com/acme-core/engine/issues/1",
+				"author":{"__typename":"User","login":"Alice"},
+				"repository":{"name":"engine","nameWithOwner":"acme-core/engine","isPrivate":false},
+				"labels":{"nodes":[]},
+				"comments":{"pageInfo":{"hasNextPage":false,"endCursor":""},"nodes":[
+					{"id":"IC_bot1","body":"bot comment","createdAt":"2025-02-01T11:00:00Z","updatedAt":"2025-02-01T11:00:00Z","author":{"__typename":"Bot","login":"dependabot[bot]"}},
+					{"id":"IC_bot2","body":"bot login comment","createdAt":"2025-02-01T11:01:00Z","updatedAt":"2025-02-01T11:01:00Z","author":{"__typename":"User","login":"renovate[bot]"}},
+					{"id":"IC_human","body":"human comment","createdAt":"2025-02-01T11:02:00Z","updatedAt":"2025-02-01T11:02:00Z","author":{"__typename":"User","login":"Bob"}}
+				]}
+			},
+			{
+				"__typename":"Issue","id":"I_2","number":2,"title":"Bot issue","body":"bot","state":"OPEN",
+				"createdAt":"2025-02-01T10:00:00Z","updatedAt":"2025-02-02T10:00:00Z",
+				"url":"https://github.com/acme-core/engine/issues/2",
+				"author":{"__typename":"Bot","login":"dependabot[bot]"},
+				"repository":{"name":"engine","nameWithOwner":"acme-core/engine","isPrivate":false},
+				"labels":{"nodes":[]},
+				"comments":{"pageInfo":{"hasNextPage":true,"endCursor":"should-never-fetch"},"nodes":[]}
+			},
+			{
+				"__typename":"Issue","id":"I_3","number":3,"title":"Bot login issue","body":"bot","state":"OPEN",
+				"createdAt":"2025-02-01T10:00:00Z","updatedAt":"2025-02-02T10:00:00Z",
+				"url":"https://github.com/acme-core/engine/issues/3",
+				"author":{"__typename":"User","login":"codecov[bot]"},
+				"repository":{"name":"engine","nameWithOwner":"acme-core/engine","isPrivate":false},
+				"labels":{"nodes":[]},
+				"comments":{"pageInfo":{"hasNextPage":false,"endCursor":""},"nodes":[]}
+			},
+			{
+				"__typename":"PullRequest","id":"PR_4","number":4,"title":"Human PR","body":"pr","state":"MERGED",
+				"createdAt":"2025-02-01T10:00:00Z","updatedAt":"2025-02-02T10:00:00Z",
+				"mergedAt":"2025-02-02T10:00:00Z","merged":true,"isDraft":false,
+				"additions":3,"deletions":1,"changedFiles":1,"headRefName":"fix","baseRefName":"main",
+				"url":"https://github.com/acme-core/engine/pull/4",
+				"author":{"__typename":"User","login":"Carol"},
+				"repository":{"name":"engine","nameWithOwner":"acme-core/engine","isPrivate":false},
+				"labels":{"nodes":[]},
+				"comments":{"pageInfo":{"hasNextPage":false,"endCursor":""},"nodes":[]},
+				"reviews":{"pageInfo":{"hasNextPage":false,"endCursor":""},"nodes":[
+					{"id":"REV_bot","state":"COMMENTED","body":"bot review","createdAt":"2025-02-02T09:00:00Z","submittedAt":"2025-02-02T09:00:00Z","author":{"__typename":"Bot","login":"review-bot"}},
+					{"id":"REV_human","state":"APPROVED","body":"human review","createdAt":"2025-02-02T09:30:00Z","submittedAt":"2025-02-02T09:30:00Z","author":{"__typename":"User","login":"Dave"}}
+				]}
+			}
+		]}}}`))
+	}))
+	defer ghSrv.Close()
+
+	runner, err := NewRunner(Config{
+		Org: "acme-core", Endpoint: "http://127.0.0.1:1", Token: "admin", GitHubToken: "gh",
+		GitHubGraphQLEndpoint: ghSrv.URL, CheckpointPath: filepath.Join(t.TempDir(), "cp.json"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	runner.searchPaceDelay = 0
+	page, err := runner.fetchGitHubPage(context.Background(), "")
+	if err != nil {
+		t.Fatalf("fetchGitHubPage: %v", err)
+	}
+	if len(page.Threads) != 2 {
+		t.Fatalf("threads = %+v, want only human issue + human PR", page.Threads)
+	}
+	if page.Threads[0].URI != "gh:acme-core/engine#1" || page.Threads[1].URI != "gh:acme-core/engine#4" {
+		t.Fatalf("unexpected thread URIs: %+v", page.Threads)
+	}
+	if len(page.Comments) != 2 {
+		t.Fatalf("comments = %+v, want only human comment + human review", page.Comments)
+	}
+	for _, c := range page.Comments {
+		if c.IsBot {
+			t.Fatalf("bot comment was not dropped: %+v", c)
+		}
+	}
+}
+
+func TestConvertDiscordThreadSkipsBotAuthorAndReplies(t *testing.T) {
+	runner := &Runner{cfg: Config{Org: "acme-core"}}
+	src := discordSource{
+		source: osdiconfig.Source{Provider: "discord", SpaceID: "900", ChannelID: "200"},
+		key:    "discord:900:200",
+	}
+	botStarter := discordMessage{
+		ID: "100", Content: "bot post", Timestamp: "2025-03-01T10:00:00.000Z",
+		Author: discordAuthor{ID: "u1", Username: "helper-bot", Bot: true},
+	}
+	botThread := discordThread{ID: "100", Name: "Bot thread"}
+	if _, _, keep := runner.convertDiscordThread(src, botThread, []discordMessage{botStarter}, 0, false); keep {
+		t.Fatal("bot-authored Discord thread must be dropped")
+	}
+
+	humanStarter := discordMessage{
+		ID: "200", Content: "human post", Timestamp: "2025-03-01T10:00:00.000Z",
+		Author: discordAuthor{ID: "u2", Username: "alice", Bot: false},
+	}
+	humanReply := discordMessage{
+		ID: "201", Content: "human reply", Timestamp: "2025-03-01T10:01:00.000Z",
+		Author: discordAuthor{ID: "u3", Username: "bob", Bot: false},
+	}
+	botFlagReply := discordMessage{
+		ID: "202", Content: "bot flag reply", Timestamp: "2025-03-01T10:02:00.000Z",
+		Author: discordAuthor{ID: "u4", Username: "ci", Bot: true},
+	}
+	botLoginReply := discordMessage{
+		ID: "203", Content: "bot login reply", Timestamp: "2025-03-01T10:03:00.000Z",
+		Author: discordAuthor{ID: "u5", Username: "release[bot]", Bot: false},
+	}
+	thread, comments, keep := runner.convertDiscordThread(
+		src,
+		discordThread{ID: "200", Name: "Human thread"},
+		[]discordMessage{humanStarter, humanReply, botFlagReply, botLoginReply},
+		0,
+		false,
+	)
+	if !keep {
+		t.Fatal("human Discord thread should be kept")
+	}
+	if thread.IsBot || thread.Body != "human post" {
+		t.Fatalf("unexpected human thread: %+v", thread)
+	}
+	if len(comments) != 1 || comments[0].ID != "discord-msg:201" || comments[0].IsBot {
+		t.Fatalf("comments = %+v, want only human reply", comments)
+	}
+}
+
+func TestPostBatchRetriesTransientErrors(t *testing.T) {
+	var mu sync.Mutex
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		calls++
+		call := calls
+		mu.Unlock()
+		switch call {
+		case 1:
+			w.Header().Set("Retry-After", "2")
+			http.Error(w, "rate limited", http.StatusTooManyRequests)
+		case 2:
+			http.Error(w, "unavailable", http.StatusServiceUnavailable)
+		default:
+			_, _ = w.Write([]byte(`{"ok":true}`))
+		}
+	}))
+	defer srv.Close()
+
+	runner, err := NewRunner(Config{
+		Org: "acme-core", Endpoint: srv.URL, Token: "admin", GitHubToken: "gh",
+		CheckpointPath: filepath.Join(t.TempDir(), "cp.json"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var delays []time.Duration
+	runner.sleepFn = func(ctx context.Context, d time.Duration) error {
+		delays = append(delays, d)
+		return nil
+	}
+	if err := runner.postBatch(context.Background(), BatchRequest{
+		Org: "acme-core", Mode: "ingest", Recompute: false,
+	}); err != nil {
+		t.Fatalf("postBatch should retry 429/503 and succeed: %v", err)
+	}
+	mu.Lock()
+	gotCalls := calls
+	mu.Unlock()
+	if gotCalls != 3 {
+		t.Fatalf("calls = %d, want 3", gotCalls)
+	}
+	if len(delays) != 2 || delays[0] != 2*time.Second || delays[1] != 2*time.Second {
+		t.Fatalf("retry delays = %v, want [2s 2s]", delays)
+	}
+
+	// Persistent transient failures stop after 4 attempts.
+	var alwaysCalls int
+	alwaysSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		alwaysCalls++
+		http.Error(w, "bad gateway", http.StatusBadGateway)
+	}))
+	defer alwaysSrv.Close()
+	runner2, err := NewRunner(Config{
+		Org: "acme-core", Endpoint: alwaysSrv.URL, Token: "admin", GitHubToken: "gh",
+		CheckpointPath: filepath.Join(t.TempDir(), "cp2.json"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var delays2 []time.Duration
+	runner2.sleepFn = func(ctx context.Context, d time.Duration) error {
+		delays2 = append(delays2, d)
+		return nil
+	}
+	if err := runner2.postBatch(context.Background(), BatchRequest{Org: "acme-core", Mode: "ingest"}); err == nil {
+		t.Fatal("expected persistent 502 to fail after retries")
+	}
+	if alwaysCalls != 4 || len(delays2) != 3 {
+		t.Fatalf("persistent retry calls=%d delays=%v, want 4 calls / 3 delays", alwaysCalls, delays2)
+	}
+}
+
+func TestRunnerGraphQLRateLimitWaitHonorsResetBeyondSixtySeconds(t *testing.T) {
+	var attempts int
+	var mu sync.Mutex
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		attempts++
+		n := attempts
+		mu.Unlock()
+		if n == 1 {
+			w.Header().Set("X-RateLimit-Remaining", "0")
+			w.Header().Set("X-RateLimit-Reset", fmt.Sprintf("%d", time.Now().Add(120*time.Second).Unix()))
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = w.Write([]byte(`{"message":"rate limited"}`))
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"data":{"search":{"issueCount":0,"pageInfo":{"hasNextPage":false,"endCursor":""},"nodes":[]}}}`))
+	}))
+	defer srv.Close()
+
+	runner, err := NewRunner(Config{
+		Org: "acme-core", Endpoint: "http://127.0.0.1:1", Token: "admin", GitHubToken: "gh",
+		GitHubGraphQLEndpoint: srv.URL, CheckpointPath: filepath.Join(t.TempDir(), "cp.json"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	runner.searchPaceDelay = 0
+	runner.maxRateLimitWait = 15 * time.Minute
+	var delays []time.Duration
+	runner.sleepFn = func(ctx context.Context, d time.Duration) error {
+		delays = append(delays, d)
+		return nil
+	}
+	var events []ProgressEvent
+	runner.progress = func(ev ProgressEvent) {
+		events = append(events, ev)
+	}
+	if _, err := runner.fetchGitHubPage(context.Background(), ""); err != nil {
+		t.Fatalf("fetchGitHubPage: %v", err)
+	}
+	if len(delays) != 1 {
+		t.Fatalf("sleep delays = %v, want one rate-limit wait", delays)
+	}
+	if delays[0] <= 60*time.Second || delays[0] > 121*time.Second {
+		t.Fatalf("rate-limit wait = %s, want ~120s (not capped at 60s)", delays[0])
+	}
+	foundRateLimitStage := false
+	for _, ev := range events {
+		if ev.Stage == "rate_limit" {
+			foundRateLimitStage = true
+		}
+	}
+	if !foundRateLimitStage {
+		t.Fatalf("expected rate_limit progress event, got %+v", events)
+	}
+}
+
+func TestRunnerGraphQLWaitsWhenRemainingQuotaLow(t *testing.T) {
+	resetAt := time.Now().Add(180 * time.Second)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("X-RateLimit-Remaining", "10")
+		w.Header().Set("X-RateLimit-Reset", fmt.Sprintf("%d", resetAt.Unix()))
+		_, _ = w.Write([]byte(`{"data":{"search":{"issueCount":0,"pageInfo":{"hasNextPage":false,"endCursor":""},"nodes":[]}}}`))
+	}))
+	defer srv.Close()
+	runner, err := NewRunner(Config{
+		Org: "acme-core", Endpoint: "http://127.0.0.1:1", Token: "admin", GitHubToken: "gh",
+		GitHubGraphQLEndpoint: srv.URL, CheckpointPath: filepath.Join(t.TempDir(), "cp.json"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	runner.searchPaceDelay = 0
+	var delays []time.Duration
+	runner.sleepFn = func(ctx context.Context, d time.Duration) error {
+		delays = append(delays, d)
+		return nil
+	}
+	var events []ProgressEvent
+	runner.progress = func(ev ProgressEvent) {
+		events = append(events, ev)
+	}
+	if _, err := runner.fetchGitHubPage(context.Background(), ""); err != nil {
+		t.Fatalf("fetchGitHubPage: %v", err)
+	}
+	if len(delays) != 1 || delays[0] <= 60*time.Second || delays[0] > 181*time.Second {
+		t.Fatalf("low-quota wait delays = %v, want ~180s", delays)
+	}
+	if len(events) == 0 || events[0].Stage != "rate_limit" {
+		t.Fatalf("expected rate_limit progress event, got %+v", events)
 	}
 }

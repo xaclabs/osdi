@@ -37,7 +37,7 @@ const TONE_BANNER: Record<string, string> = {
 function webhookStatus(
   timestamp: number | null,
   t: TranslateFn,
-): { tone: 'emerald' | 'amber' | 'slate'; label: string } {
+): { tone: 'emerald' | 'slate'; label: string } {
   if (!timestamp) {
     return { tone: 'slate', label: t('status.webhook.never') };
   }
@@ -45,10 +45,7 @@ function webhookStatus(
   if (age < 15 * 60_000) {
     return { tone: 'emerald', label: t('status.webhook.live') };
   }
-  if (age < 60 * 60_000) {
-    return { tone: 'amber', label: t('status.webhook.delayed') };
-  }
-  return { tone: 'amber', label: t('status.webhook.stale') };
+  return { tone: 'slate', label: t('status.webhook.quiet') };
 }
 
 export function StatusPage() {
@@ -189,19 +186,13 @@ export function StatusPage() {
                             'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium',
                             webhook.tone === 'emerald'
                               ? 'border-line-soft bg-signal-soft text-signal-ink'
-                              : webhook.tone === 'amber'
-                                ? 'border-line-soft bg-coral-soft text-coral-ink'
-                                : 'border-line-soft bg-surface-2 text-muted',
+                              : 'border-line-soft bg-surface-2 text-muted',
                           )}
                         >
                           <span
                             className={cn(
                               'h-1.5 w-1.5 rounded-full',
-                              webhook.tone === 'emerald'
-                                ? 'bg-signal osdi-live-dot'
-                                : webhook.tone === 'amber'
-                                  ? 'bg-coral'
-                                  : 'bg-muted',
+                              webhook.tone === 'emerald' ? 'bg-signal osdi-live-dot' : 'bg-muted',
                             )}
                           />
                           {webhook.label}
