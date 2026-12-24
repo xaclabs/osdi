@@ -55,6 +55,9 @@ describe('Org Pulse dashboard', () => {
     }
     expect(screen.getByText('v1.0.0')).toBeInTheDocument();
     expect(screen.getByText('v1.0.0 — Initial stable release')).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Highlights: streaming scheduler, faster queue recovery\./),
+    ).not.toBeInTheDocument();
 
     expect(
       screen.getByRole('button', { name: '2026-07-01: 16 contributions' }),

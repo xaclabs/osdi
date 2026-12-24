@@ -1,9 +1,8 @@
 import { ExternalLink, Tag as TagIcon } from 'lucide-react';
 import { useLocale } from '../i18n/LocaleContext';
-import { formatDate, formatRelativeTime, truncate } from '../lib/format';
+import { formatDate, formatRelativeTime } from '../lib/format';
 import type { ReleaseItem } from '../lib/types';
 import { safeExternalUrl } from '../lib/url';
-import { stripMarkdown } from './MarkdownContent';
 import { EmptyState, Panel, PanelHeader } from './States';
 
 export function ReleasesTimeline({ releases }: { releases: ReleaseItem[] }) {
@@ -74,11 +73,6 @@ export function ReleasesTimeline({ releases }: { releases: ReleaseItem[] }) {
                       </>
                     ) : null}
                   </div>
-                  {release.body ? (
-                    <p className="mt-1.5 break-words text-xs leading-relaxed text-muted [overflow-wrap:anywhere]">
-                      {truncate(stripMarkdown(release.body), 180)}
-                    </p>
-                  ) : null}
                 </div>
               </li>
             );

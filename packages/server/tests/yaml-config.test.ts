@@ -549,10 +549,12 @@ describe('push webhook org config sync', () => {
 
     const events = await d1
       .prepare(
-        "SELECT event_type FROM events WHERE event_type = 'config.synced' AND github_org = 'acme-core'",
+        "SELECT event_type, summary, payload_json FROM events WHERE event_type = 'config.synced' AND github_org = 'acme-core'",
       )
-      .all();
+      .all<{ event_type: string; summary: string; payload_json: string }>();
     expect(events.results).toHaveLength(1);
+    expect(events.results[0].summary).toBe('Configuration synced for acme-core at 1111111');
+    expect(JSON.parse(events.results[0].payload_json).commit_sha).toBe(SHA1);
   });
 
   it('preserves the previous healthy config and records last_error when YAML validation fails', async () => {

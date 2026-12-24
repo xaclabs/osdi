@@ -92,11 +92,28 @@ const methodAccentColor: Record<string, string> = {
   PATCH: 'var(--coral)',
   DELETE: 'var(--coral)',
 };
+const hasToc = toc.length > 0;
+const layoutContainerClass =
+  section === 'api'
+    ? 'w-full max-w-none px-4 py-6 sm:px-6 lg:px-8 lg:py-8'
+    : 'neo-container py-8 lg:py-10';
+const gridClass = [
+  'grid gap-8',
+  section === 'api' ? 'lg:grid-cols-[260px_minmax(0,1fr)]' : 'lg:grid-cols-[235px_minmax(0,1fr)]',
+  hasToc
+    ? section === 'api'
+      ? '2xl:grid-cols-[260px_minmax(0,1fr)_200px]'
+      : 'xl:grid-cols-[235px_minmax(0,1fr)_190px]'
+    : '',
+]
+  .filter(Boolean)
+  .join(' ');
+const tocAsideClass = section === 'api' ? 'hidden 2xl:block' : 'hidden xl:block';
 ---
 
-<SiteLayout title={pageTitle} description={description} lang={lang}>
-  <div class="neo-container py-8 lg:py-10">
-    <div class="grid gap-8 lg:grid-cols-[235px_minmax(0,1fr)] xl:grid-cols-[235px_minmax(0,1fr)_190px]">
+<SiteLayout title={pageTitle} description={description} lang={lang} fullWidth={section === 'api'}>
+  <div class={layoutContainerClass}>
+    <div class={gridClass}>
       <aside class="min-w-0">
         <div class="lg:sticky lg:top-24">
           <div class="hidden lg:block">
@@ -185,7 +202,7 @@ const methodAccentColor: Record<string, string> = {
             </div>
           )}
 
-          <div class="neo-prose">
+          <div class={section === 'api' ? 'neo-prose neo-prose-wide w-full max-w-none' : 'neo-prose'}>
             <Content />
           </div>
         </article>
@@ -200,8 +217,8 @@ const methodAccentColor: Record<string, string> = {
         </div>
       </div>
 
-      {toc.length > 0 && (
-        <aside class="hidden xl:block">
+      {hasToc && (
+        <aside class={tocAsideClass}>
           <div class="sticky top-24 max-h-[calc(100vh-7.5rem)] overflow-y-auto overscroll-contain">
             <p class="neo-label">{t.reference.tocTitle}</p>
             <nav class="mt-2.5 space-y-1 border-l-2 border-line" aria-label={t.reference.tocTitle}>
