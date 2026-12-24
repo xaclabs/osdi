@@ -329,216 +329,222 @@ export default function ApiPlayground({ lang, method, path, params, responseType
         </span>
       </div>
 
-      <div className="space-y-5 p-4 sm:p-5">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <label htmlFor="api-playground-base" className="neo-label">
-              {t.baseLabel}
-            </label>
-            <div className="flex flex-wrap gap-1.5">
-              <button
-                type="button"
-                onClick={() => setBaseUrl(OPEN_BASE)}
-                className={`rounded-[3px] border-2 border-line px-2 py-0.5 font-mono text-[0.62rem] font-semibold transition-colors ${
-                  activeBase === OPEN_BASE
-                    ? 'bg-ink text-paper'
-                    : 'bg-surface hover:bg-[var(--surface-muted)]'
-                }`}
-              >
-                {t.presetOpen}
-              </button>
-              <button
-                type="button"
-                onClick={() => setBaseUrl(LOCAL_BASE)}
-                className={`rounded-[3px] border-2 border-line px-2 py-0.5 font-mono text-[0.62rem] font-semibold transition-colors ${
-                  activeBase === LOCAL_BASE
-                    ? 'bg-ink text-paper'
-                    : 'bg-surface hover:bg-[var(--surface-muted)]'
-                }`}
-              >
-                {t.presetLocal}
-              </button>
-            </div>
-          </div>
-          <input
-            id="api-playground-base"
-            type="url"
-            className="neo-input mt-1.5"
-            value={baseUrl}
-            onChange={(event) => {
-              setBaseUrl(event.target.value);
-              setBaseFromQuery(false);
-            }}
-            placeholder={t.customLabel}
-            spellCheck={false}
-            autoComplete="off"
-          />
-          {baseFromQuery && (
-            <p className="mt-1.5 inline-flex items-center gap-1.5 rounded-[3px] border-2 border-line bg-[var(--green)] px-2 py-0.5 font-mono text-[0.62rem] font-bold text-[#0d0d0d]">
-              ✓ {t.baseFromQuery}
-            </p>
-          )}
-        </div>
-
-        {params.length > 0 ? (
-          <div className="space-y-4">
-            {pathParams.length > 0 && (
-              <div>
-                <p className="neo-label">{t.pathParamsLabel}</p>
-                <div className="mt-2 grid gap-3 sm:grid-cols-2">
-                  {pathParams.map((param) => renderParamField(param, 'path'))}
-                </div>
-              </div>
-            )}
-            {queryParams.length > 0 && (
-              <div>
-                <p className="neo-label">{t.queryParamsLabel}</p>
-                <div className="mt-2 grid gap-3 sm:grid-cols-2">
-                  {queryParams.map((param) => renderParamField(param, 'query'))}
-                </div>
-              </div>
-            )}
-          </div>
-        ) : (
-          <p className="text-xs text-ink-muted">{t.noParams}</p>
-        )}
-
-        <div className="min-w-0 overflow-hidden rounded-[4px] border-2 border-line">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-line bg-[var(--surface-muted)] px-3 py-1.5">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="neo-label mr-1">{t.examplesLabel}</span>
-              {(
-                [
-                  ['curl', t.tabCurl],
-                  ['fetch', t.tabFetch],
-                  ['cli', t.tabCli],
-                ] as Array<[CodeTab, string]>
-              ).map(([id, label]) => (
+      <div className="grid gap-5 p-4 sm:p-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] xl:items-start">
+        <div className="min-w-0 space-y-5">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label htmlFor="api-playground-base" className="neo-label">
+                {t.baseLabel}
+              </label>
+              <div className="flex flex-wrap gap-1.5">
                 <button
-                  key={id}
                   type="button"
-                  onClick={() => setCodeTab(id)}
-                  className={`rounded-[3px] border-2 border-line px-2 py-0.5 font-mono text-[0.64rem] font-bold transition-colors ${
-                    codeTab === id
+                  onClick={() => setBaseUrl(OPEN_BASE)}
+                  className={`rounded-[3px] border-2 border-line px-2 py-0.5 font-mono text-[0.62rem] font-semibold transition-colors ${
+                    activeBase === OPEN_BASE
                       ? 'bg-ink text-paper'
-                      : 'bg-surface text-ink hover:bg-[var(--surface-muted)]'
+                      : 'bg-surface hover:bg-[var(--surface-muted)]'
                   }`}
-                  aria-pressed={codeTab === id}
                 >
-                  {label}
+                  {t.presetOpen}
                 </button>
-              ))}
+                <button
+                  type="button"
+                  onClick={() => setBaseUrl(LOCAL_BASE)}
+                  className={`rounded-[3px] border-2 border-line px-2 py-0.5 font-mono text-[0.62rem] font-semibold transition-colors ${
+                    activeBase === LOCAL_BASE
+                      ? 'bg-ink text-paper'
+                      : 'bg-surface hover:bg-[var(--surface-muted)]'
+                  }`}
+                >
+                  {t.presetLocal}
+                </button>
+              </div>
             </div>
-            <button
-              type="button"
-              onClick={() => copyText(snippets[codeTab], 'snippet')}
-              className="rounded-[3px] border-2 border-line bg-surface px-2 py-0.5 font-mono text-[0.64rem] font-bold hover:bg-[var(--surface-muted)]"
-            >
-              {copied === 'snippet' ? `✓ ${t.copied}` : t.copy}
-            </button>
+            <input
+              id="api-playground-base"
+              type="url"
+              className="neo-input mt-1.5"
+              value={baseUrl}
+              onChange={(event) => {
+                setBaseUrl(event.target.value);
+                setBaseFromQuery(false);
+              }}
+              placeholder={t.customLabel}
+              spellCheck={false}
+              autoComplete="off"
+            />
+            {baseFromQuery && (
+              <p className="mt-1.5 inline-flex items-center gap-1.5 rounded-[3px] border-2 border-line bg-[var(--green)] px-2 py-0.5 font-mono text-[0.62rem] font-bold text-[#0d0d0d]">
+                ✓ {t.baseFromQuery}
+              </p>
+            )}
           </div>
-          <pre className="max-h-[240px] overflow-auto bg-[var(--code-bg)] px-3.5 py-3 font-mono text-[0.7rem] leading-[1.65] text-[var(--code-ink)]">
-            {snippets[codeTab]}
-          </pre>
-        </div>
 
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              onClick={sendRequest}
-              disabled={loading}
-              className="neo-btn neo-btn-primary shrink-0"
-            >
-              {loading ? t.sending : t.send}
-            </button>
-            <code className="min-w-0 flex-1 basis-[220px] overflow-x-auto whitespace-pre rounded-[3px] border-2 border-line bg-[var(--surface-muted)] px-2.5 py-1.5 font-mono text-[0.68rem] text-ink">
-              {requestUrl}
-            </code>
-          </div>
-        </div>
-
-        <div className="overflow-hidden rounded-[4px] border-2 border-line">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-line bg-[var(--surface-muted)] px-3 py-1.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="neo-label">{t.response}</span>
-              {result && (
-                <>
-                  <span
-                    className={`rounded-[3px] border-2 border-line px-1.5 py-0.5 font-mono text-[0.64rem] font-bold text-[#0d0d0d] ${
-                      result.ok ? 'bg-[var(--green)]' : 'bg-[var(--coral)]'
-                    }`}
-                  >
-                    {result.status} {result.statusText}
-                  </span>
-                  <span className="font-mono text-[0.64rem] text-ink-muted">
-                    {result.durationMs} ms
-                  </span>
-                </>
+          {params.length > 0 ? (
+            <div className="space-y-4">
+              {pathParams.length > 0 && (
+                <div>
+                  <p className="neo-label">{t.pathParamsLabel}</p>
+                  <div className="mt-2 grid gap-3 sm:grid-cols-2">
+                    {pathParams.map((param) => renderParamField(param, 'path'))}
+                  </div>
+                </div>
               )}
-              {isSvgResult && (
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => setSvgView('preview')}
-                    className={`rounded-[3px] border-2 border-line px-2 py-0.5 font-mono text-[0.62rem] font-bold ${
-                      svgView === 'preview' ? 'bg-ink text-paper' : 'bg-surface'
-                    }`}
-                  >
-                    {t.preview}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSvgView('raw')}
-                    className={`rounded-[3px] border-2 border-line px-2 py-0.5 font-mono text-[0.62rem] font-bold ${
-                      svgView === 'raw' ? 'bg-ink text-paper' : 'bg-surface'
-                    }`}
-                  >
-                    {t.raw}
-                  </button>
+              {queryParams.length > 0 && (
+                <div>
+                  <p className="neo-label">{t.queryParamsLabel}</p>
+                  <div className="mt-2 grid gap-3 sm:grid-cols-2">
+                    {queryParams.map((param) => renderParamField(param, 'query'))}
+                  </div>
                 </div>
               )}
             </div>
-            {result && (
+          ) : (
+            <p className="text-xs text-ink-muted">{t.noParams}</p>
+          )}
+
+          <div className="min-w-0 overflow-hidden rounded-[4px] border-2 border-line">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-line bg-[var(--surface-muted)] px-3 py-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="neo-label mr-1">{t.examplesLabel}</span>
+                {(
+                  [
+                    ['curl', t.tabCurl],
+                    ['fetch', t.tabFetch],
+                    ['cli', t.tabCli],
+                  ] as Array<[CodeTab, string]>
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setCodeTab(id)}
+                    className={`rounded-[3px] border-2 border-line px-2 py-0.5 font-mono text-[0.64rem] font-bold transition-colors ${
+                      codeTab === id
+                        ? 'bg-ink text-paper'
+                        : 'bg-surface text-ink hover:bg-[var(--surface-muted)]'
+                    }`}
+                    aria-pressed={codeTab === id}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
               <button
                 type="button"
-                onClick={() => copyText(result.body, 'response')}
+                onClick={() => copyText(snippets[codeTab], 'snippet')}
                 className="rounded-[3px] border-2 border-line bg-surface px-2 py-0.5 font-mono text-[0.64rem] font-bold hover:bg-[var(--surface-muted)]"
               >
-                {copied === 'response' ? `✓ ${t.copied}` : t.copy}
+                {copied === 'snippet' ? `✓ ${t.copied}` : t.copy}
               </button>
-            )}
+            </div>
+            <pre className="max-h-[240px] overflow-auto bg-[var(--code-bg)] px-3.5 py-3 font-mono text-[0.7rem] leading-[1.65] text-[var(--code-ink)]">
+              {snippets[codeTab]}
+            </pre>
           </div>
-          <div
-            className="min-h-[110px]"
-            style={{ background: 'var(--code-bg)', color: 'var(--code-ink)' }}
-          >
-            {error ? (
-              <p className="px-3.5 py-4 font-mono text-[0.72rem] leading-relaxed text-[var(--coral)]">
-                {error}
-              </p>
-            ) : result ? (
-              isSvgResult && svgView === 'preview' ? (
-                <div className="flex items-center justify-center p-4">
-                  <img
-                    src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(result.body)}`}
-                    alt="SVG response preview"
-                    className="max-h-[360px] max-w-full rounded-[4px] bg-white"
-                  />
-                </div>
-              ) : (
-                <pre className="max-h-[380px] overflow-auto whitespace-pre-wrap break-words px-3.5 py-3 font-mono text-[0.72rem] leading-[1.6]">
-                  {result.body}
-                </pre>
-              )
-            ) : (
-              <p className="px-3.5 py-4 font-mono text-[0.72rem] leading-relaxed text-[#9ca3af]">
-                {t.empty}
-              </p>
-            )}
+
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={sendRequest}
+                disabled={loading}
+                className="neo-btn neo-btn-primary shrink-0"
+              >
+                {loading ? t.sending : t.send}
+              </button>
+              <code className="min-w-0 flex-1 basis-[220px] overflow-x-auto whitespace-pre rounded-[3px] border-2 border-line bg-[var(--surface-muted)] px-2.5 py-1.5 font-mono text-[0.68rem] text-ink">
+                {requestUrl}
+              </code>
+            </div>
           </div>
         </div>
-        <p className="font-mono text-[0.66rem] leading-relaxed text-ink-muted">{t.note}</p>
+
+        <div className="min-w-0">
+          <div className="overflow-hidden rounded-[4px] border-2 border-line">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-line bg-[var(--surface-muted)] px-3 py-1.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="neo-label">{t.response}</span>
+                {result && (
+                  <>
+                    <span
+                      className={`rounded-[3px] border-2 border-line px-1.5 py-0.5 font-mono text-[0.64rem] font-bold text-[#0d0d0d] ${
+                        result.ok ? 'bg-[var(--green)]' : 'bg-[var(--coral)]'
+                      }`}
+                    >
+                      {result.status} {result.statusText}
+                    </span>
+                    <span className="font-mono text-[0.64rem] text-ink-muted">
+                      {result.durationMs} ms
+                    </span>
+                  </>
+                )}
+                {isSvgResult && (
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setSvgView('preview')}
+                      className={`rounded-[3px] border-2 border-line px-2 py-0.5 font-mono text-[0.62rem] font-bold ${
+                        svgView === 'preview' ? 'bg-ink text-paper' : 'bg-surface'
+                      }`}
+                    >
+                      {t.preview}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSvgView('raw')}
+                      className={`rounded-[3px] border-2 border-line px-2 py-0.5 font-mono text-[0.62rem] font-bold ${
+                        svgView === 'raw' ? 'bg-ink text-paper' : 'bg-surface'
+                      }`}
+                    >
+                      {t.raw}
+                    </button>
+                  </div>
+                )}
+              </div>
+              {result && (
+                <button
+                  type="button"
+                  onClick={() => copyText(result.body, 'response')}
+                  className="rounded-[3px] border-2 border-line bg-surface px-2 py-0.5 font-mono text-[0.64rem] font-bold hover:bg-[var(--surface-muted)]"
+                >
+                  {copied === 'response' ? `✓ ${t.copied}` : t.copy}
+                </button>
+              )}
+            </div>
+            <div
+              className="min-h-[110px]"
+              style={{ background: 'var(--code-bg)', color: 'var(--code-ink)' }}
+            >
+              {error ? (
+                <p className="px-3.5 py-4 font-mono text-[0.72rem] leading-relaxed text-[var(--coral)]">
+                  {error}
+                </p>
+              ) : result ? (
+                isSvgResult && svgView === 'preview' ? (
+                  <div className="flex items-center justify-center p-4">
+                    <img
+                      src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(result.body)}`}
+                      alt="SVG response preview"
+                      className="max-h-[360px] max-w-full rounded-[4px] bg-white"
+                    />
+                  </div>
+                ) : (
+                  <pre className="max-h-[380px] overflow-auto whitespace-pre-wrap break-words px-3.5 py-3 font-mono text-[0.72rem] leading-[1.6]">
+                    {result.body}
+                  </pre>
+                )
+              ) : (
+                <p className="px-3.5 py-4 font-mono text-[0.72rem] leading-relaxed text-[#9ca3af]">
+                  {t.empty}
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+        <p className="font-mono text-[0.66rem] leading-relaxed text-ink-muted xl:col-span-2">
+          {t.note}
+        </p>
       </div>
     </section>
   );

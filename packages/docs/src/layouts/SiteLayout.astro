@@ -7,13 +7,17 @@ interface Props {
   title: string;
   description?: string;
   lang?: Lang;
+  fullWidth?: boolean;
 }
 
 const {
   title,
   description = 'OSDI — Open-Source Developer Infrastructure',
   lang = 'en',
+  fullWidth = false,
 } = Astro.props;
+
+const containerClass = fullWidth ? 'w-full max-w-none px-4 sm:px-6 lg:px-8' : 'neo-container';
 
 const t = getContent(lang);
 const pathname = Astro.url.pathname;
@@ -75,7 +79,7 @@ const isActive = (key: string) => {
     </a>
 
     <header class="sticky top-0 z-50 border-b-2 border-line bg-paper">
-      <div class="neo-container flex h-16 items-center justify-between gap-3">
+      <div class:list={[containerClass, 'flex h-16 items-center justify-between gap-3']}>
         <a href={homeHref} class="group flex shrink-0 items-center gap-2.5 text-ink" aria-label="OSDI home">
           <OsdiMark size={32} class="shrink-0" />
           <span class="flex items-baseline gap-1.5">
@@ -170,7 +174,7 @@ const isActive = (key: string) => {
       </div>
 
       <nav class="border-t-2 border-line lg:hidden" aria-label="Primary mobile">
-        <div class="neo-container flex items-center gap-1.5 overflow-x-auto py-2 sm:gap-2">
+        <div class:list={[containerClass, 'flex items-center gap-1.5 overflow-x-auto py-2 sm:gap-2']}>
           {
             navItems.map((item) => (
               <a
@@ -194,7 +198,7 @@ const isActive = (key: string) => {
     </main>
 
     <footer class="mt-20 border-t-2 border-line bg-surface-muted">
-      <div class="neo-container grid gap-10 py-12 md:grid-cols-[1.5fr_1fr_1fr]">
+      <div class:list={[containerClass, 'grid gap-10 py-12 md:grid-cols-[1.5fr_1fr_1fr]']}>
         <div>
           <a href={homeHref} class="inline-flex items-center gap-2.5 text-ink">
             <OsdiMark size={34} />
@@ -241,7 +245,12 @@ const isActive = (key: string) => {
         </div>
       </div>
       <div class="border-t-2 border-line">
-        <div class="neo-container flex flex-col gap-1 py-4 font-mono text-[0.68rem] text-ink-muted sm:flex-row sm:items-center sm:justify-between">
+        <div
+          class:list={[
+            containerClass,
+            'flex flex-col gap-1 py-4 font-mono text-[0.68rem] text-ink-muted sm:flex-row sm:items-center sm:justify-between',
+          ]}
+        >
           <span>{t.footer.copyright}</span>
           <span>osdi.xaclabs.dev</span>
         </div>

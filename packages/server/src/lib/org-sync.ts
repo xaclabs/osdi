@@ -229,7 +229,7 @@ export async function applyOrgConfig(
     repoFullName: `${targetOrg}/.osdi`,
     actor: opts.actor ?? 'github-sync',
     targetUri: `${targetOrg}/.osdi@${config.commit_sha}`,
-    summary: `Configuration synced for ${targetOrg} at ${config.commit_sha}`,
+    summary: `Configuration synced for ${targetOrg} at ${config.commit_sha.slice(0, 7)}`,
     payload: {
       commit_sha: config.commit_sha,
       schema_version: config.schema_version,

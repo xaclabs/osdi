@@ -217,7 +217,7 @@ describe('Explore page', () => {
     });
   });
 
-  it('renders Markdown in the thread drawer and strips it from Explore card excerpts', async () => {
+  it('renders Markdown in the thread drawer and omits body excerpts from Explore cards', async () => {
     const markdownBody = [
       '## Release Notes',
       '',
@@ -297,10 +297,17 @@ describe('Explore page', () => {
     expect(within(dialog).queryByText(/## Release Notes/)).not.toBeInTheDocument();
     expect(within(dialog).queryByText(/```/)).not.toBeInTheDocument();
 
+    const cardTitle = screen.getByRole('heading', { level: 3, name: 'Markdown rich thread' });
+    const card = cardTitle.closest('li');
+    expect(card).not.toBeNull();
+    expect(within(card!).queryByText(/Release Notes/)).not.toBeInTheDocument();
+    expect(within(card!).queryByText(/item one/)).not.toBeInTheDocument();
+    expect(within(card!).queryByText(/pnpm test/)).not.toBeInTheDocument();
+    expect(within(dialog).getByText('item one')).toBeInTheDocument();
+    expect(within(dialog).getByText('pnpm test')).toBeInTheDocument();
     expect(
-      screen.getByText(/Release Notes item one item two Run pnpm test before shipping\./),
-    ).toBeInTheDocument();
-    expect(screen.queryByText(/# Release Notes/)).not.toBeInTheDocument();
+      screen.queryByText(/Release Notes item one item two Run pnpm test before shipping\./),
+    ).not.toBeInTheDocument();
   });
 
   it('opens a thread from the list and closes the drawer with Escape', async () => {

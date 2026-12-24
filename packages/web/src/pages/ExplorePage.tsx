@@ -12,7 +12,6 @@ import {
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { KindBadge, LabelChip, StateBadge } from '../components/Badges';
-import { stripMarkdown } from '../components/MarkdownContent';
 import { EmptyState, ErrorState, PageHeader, Panel, SkeletonBlock } from '../components/States';
 import { ThreadDetailDrawer } from '../components/ThreadDetailDrawer';
 import { useOrg } from '../context/OrgContext';
@@ -459,7 +458,6 @@ function ThreadCard({
   onOpen: () => void;
 }) {
   const { t, locale } = useLocale();
-  const excerpt = stripMarkdown(thread.body);
   const updatedTitle = safeIsoTimestamp(thread.updated_at);
   const externalUrl = safeExternalUrl(thread.url);
   return (
@@ -494,11 +492,6 @@ function ThreadCard({
         <h3 className="mt-2 break-words text-sm font-semibold leading-snug text-ink transition group-hover:text-violet-ink [overflow-wrap:anywhere] sm:text-[15px]">
           {thread.title}
         </h3>
-        {excerpt ? (
-          <p className="mt-1.5 break-words text-xs leading-relaxed text-muted [overflow-wrap:anywhere]">
-            {truncate(excerpt, 210)}
-          </p>
-        ) : null}
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <span className="text-[11px] text-muted">@{thread.author_handle}</span>
           {thread.is_bot ? (

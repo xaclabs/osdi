@@ -455,6 +455,19 @@
   overflow-wrap: break-word;
 }
 
+.neo-prose-wide {
+  width: 100%;
+  max-width: none;
+}
+
+.neo-prose-wide .neo-table-wrap {
+  width: 100%;
+}
+
+.neo-prose-wide td:last-child {
+  max-width: none;
+}
+
 .neo-prose .neo-table-wrap tr {
   border-bottom: 0;
 }
