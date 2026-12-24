@@ -237,6 +237,64 @@ func TestScaffoldWithOptionsNoDeploy(t *testing.T) {
 	}
 }
 
+func TestScaffoldWithOptionsDefaultsToOSDICloud(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "demo-org", ".osdi")
+	created, err := ScaffoldWithOptions(InitOptions{
+		Dir: dir,
+		Org: "demo-org",
+	})
+	if err != nil {
+		t.Fatalf("ScaffoldWithOptions: %v", err)
+	}
+	if len(created) != 9 {
+		t.Fatalf("expected 9 YAML-only files, got %d: %v", len(created), created)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "infra")); !os.IsNotExist(err) {
+		t.Fatalf("infra dir should not exist by default: %v", err)
+	}
+	osdiYAML, err := os.ReadFile(filepath.Join(dir, "osdi.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(osdiYAML), "osdi_endpoint: https://demo-org.osdi.cloud") {
+		t.Fatalf("default endpoint should be OSDI Cloud:\n%s", osdiYAML)
+	}
+	mise, err := os.ReadFile(filepath.Join(dir, "mise.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	miseText := string(mise)
+	if strings.Contains(miseText, "terraform") || strings.Contains(miseText, "npm:cf") {
+		t.Fatalf("default mise.toml should not couple to terraform/cf:\n%s", miseText)
+	}
+	planYML, err := os.ReadFile(filepath.Join(dir, ".github/workflows/osdi-plan.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	planText := string(planYML)
+	if !strings.Contains(planText, `run_plan: "false"`) {
+		t.Fatalf("default workflow should validate with run_plan=false:\n%s", planText)
+	}
+	for _, line := range strings.Split(planText, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "#") {
+			continue
+		}
+		if strings.Contains(trimmed, "secrets.") {
+			t.Fatalf("default workflow must be zero-secret, found: %q", line)
+		}
+		if strings.Contains(trimmed, "head.repo.full_name") {
+			t.Fatalf("validate job must run on all PRs without a head-repo filter: %q", line)
+		}
+		if trimmed == "plan:" {
+			t.Fatalf("optional plan job must be commented out by default:\n%s", planText)
+		}
+	}
+	if _, err := osdiconfig.CompileDir(dir, osdiconfig.CompileOptions{CommitSHA: "abc"}); err != nil {
+		t.Fatalf("scaffold YAML does not compile: %v", err)
+	}
+}
+
 func TestScaffoldWithOptionsValidation(t *testing.T) {
 	if _, err := ScaffoldWithOptions(InitOptions{Org: "bad org!"}); err == nil {
 		t.Fatal("expected invalid org error")

@@ -14,13 +14,13 @@ osdi init [org] [flags]
 | Flag | Shorthand | Default | Description |
 | --- | --- | --- | --- |
 | `--backend` |  | `""` | Terraform state backend: s3, hcp, or local (default: local for cloudflare) |
-| `--deploy` |  | `""` | Deployment target: cloudflare or none (default: cloudflare, or none when --endpoint is given without --deploy) |
+| `--deploy` |  | `""` | Deployment target: none (default, OSDI Cloud / YAML only) or cloudflare (self-hosted) |
 | `--dir` |  | `""` | Target directory (default: `./<org>/.osdi`) |
 | `--discord-channel-id` |  | `""` | Optional Discord Channel ID written into sources.yaml |
 | `--discord-guild-id` |  | `""` | Optional Discord Guild ID written into sources.yaml |
 | `--display-name` |  | `""` | Human-readable organization display name (default: org) |
 | `--domain` |  | `""` | Custom domain for cloudflare deployments (default: contrib.&lt;org&gt;.dev) |
-| `--endpoint` |  | `""` | Public OSDI endpoint URL (default: `https://<domain>` for cloudflare, else https://osdi.example.com) |
+| `--endpoint` |  | `""` | Public OSDI endpoint URL (default: `https://<org>.osdi.cloud`, or `https://<domain>` for cloudflare) |
 | `--force` |  | `false` | Overwrite existing scaffold files |
 | `--non-interactive` |  | `false` | Disable interactive prompts and use flags/defaults |
 | `--org` |  | `""` | GitHub organization name |

@@ -290,11 +290,7 @@ func newInitCmd() *cobra.Command {
 					return fmt.Errorf("organization name is required: osdi init <org>")
 				}
 				if opts.Deploy == "" {
-					if opts.Endpoint != "" {
-						opts.Deploy = "none"
-					} else {
-						opts.Deploy = "cloudflare"
-					}
+					opts.Deploy = "none"
 				}
 				if opts.Deploy != "none" && opts.Deploy != "cloudflare" {
 					return fmt.Errorf("invalid --deploy %q (expected none or cloudflare)", opts.Deploy)
@@ -309,7 +305,7 @@ func newInitCmd() *cobra.Command {
 					if opts.Deploy == "cloudflare" {
 						opts.Endpoint = "https://" + opts.Domain
 					} else {
-						opts.Endpoint = "https://osdi.example.com"
+						opts.Endpoint = "https://" + opts.Org + ".osdi.cloud"
 					}
 				}
 				if opts.OSDIVersion == "" {
@@ -339,8 +335,8 @@ func newInitCmd() *cobra.Command {
 	cmd.Flags().String("dir", "", "Target directory (default: ./<org>/.osdi)")
 	cmd.Flags().String("display-name", "", "Human-readable organization display name (default: org)")
 	cmd.Flags().String("website", "", "Organization website URL (default: https://github.com/<org>)")
-	cmd.Flags().String("endpoint", "", "Public OSDI endpoint URL (default: https://<domain> for cloudflare, else https://osdi.example.com)")
-	cmd.Flags().String("deploy", "", "Deployment target: cloudflare or none (default: cloudflare, or none when --endpoint is given without --deploy)")
+	cmd.Flags().String("endpoint", "", "Public OSDI endpoint URL (default: https://<org>.osdi.cloud, or https://<domain> for cloudflare)")
+	cmd.Flags().String("deploy", "", "Deployment target: none (default, OSDI Cloud / YAML only) or cloudflare (self-hosted)")
 	cmd.Flags().String("domain", "", "Custom domain for cloudflare deployments (default: contrib.<org>.dev)")
 	cmd.Flags().String("backend", "", "Terraform state backend: s3, hcp, or local (default: local for cloudflare)")
 	cmd.Flags().String("osdi-version", ops.DefaultOSDIVersion(), "OSDI release version for the Cloudflare Terraform module source")
@@ -359,9 +355,17 @@ func printInitNextSteps(out io.Writer, opts ops.InitOptions, styled bool) error 
 	if _, err := fmt.Fprintf(out, "\n%s\n", heading); err != nil {
 		return err
 	}
-	steps := []string{
-		"Review the generated public YAML, commit them, and push to your <org>/.osdi repository main branch (make it Public on GitHub; OSDI syncs them automatically via push webhooks).",
-		"Run `osdi setup` to configure credentials and finish deployment.",
+	var steps []string
+	if opts.Deploy == "cloudflare" {
+		steps = []string{
+			"Review the generated public YAML, commit them, and push to your <org>/.osdi repository main branch (make it Public on GitHub; OSDI syncs them automatically via push webhooks).",
+			"Run `osdi setup` to configure credentials and finish deployment.",
+		}
+	} else {
+		steps = []string{
+			"Review the generated public YAML, commit, and push to your `<org>/.osdi` repository `main` branch (make it Public on GitHub; zero repository secrets required).",
+			"Connect your organization in OSDI Cloud (`https://app.osdi.cloud`) — or point your existing OSDI hub at `<org>/.osdi`.",
+		}
 	}
 	for i, step := range steps {
 		line := fmt.Sprintf("%d. %s", i+1, step)

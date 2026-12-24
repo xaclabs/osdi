@@ -39,14 +39,32 @@ func TestScaffoldFilesAndCompile(t *testing.T) {
 	if !strings.Contains(planText, "xaclabs/osdi/actions/osdi-plan@v1") {
 		t.Fatalf("plan workflow should use the v1 xaclabs osdi-plan action:\n%s", planYML)
 	}
-	if !strings.Contains(planText, "plan_token: ${{ secrets.OSDI_PLAN_TOKEN }}") {
-		t.Fatalf("plan workflow must use an org plan token secret:\n%s", planYML)
+	if !strings.Contains(planText, `run_plan: "false"`) {
+		t.Fatalf("validate job should run with run_plan=false:\n%s", planYML)
+	}
+	if !strings.Contains(planText, "#         plan_token: ${{ secrets.OSDI_PLAN_TOKEN }}") {
+		t.Fatalf("optional plan job should document the OSDI_PLAN_TOKEN secret in comments:\n%s", planYML)
 	}
 	if strings.Contains(planText, "plan_token: ${{ github.token }}") || strings.Contains(planText, "plan_token: ${{ secrets.GITHUB_TOKEN }}") || strings.Contains(planText, "GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}") {
 		t.Fatalf("plan workflow must not pass repo-scoped GITHUB_TOKEN as org plan token:\n%s", planYML)
 	}
 	if !strings.Contains(planText, `go-version: "1.26"`) {
 		t.Fatalf("source fallback should target Go 1.26:\n%s", planYML)
+	}
+	for _, line := range strings.Split(planText, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "#") {
+			continue
+		}
+		if strings.Contains(trimmed, "secrets.") {
+			t.Fatalf("default workflow must pass with zero GitHub Secrets, found: %q", line)
+		}
+		if strings.Contains(trimmed, "head.repo.full_name") {
+			t.Fatalf("validate job must run on all PRs without a head-repo filter: %q", line)
+		}
+		if trimmed == "plan:" {
+			t.Fatalf("optional plan job must be commented out by default:\n%s", planYML)
+		}
 	}
 	gitignore, _ := os.ReadFile(filepath.Join(dir, ".gitignore"))
 	if strings.Contains(string(gitignore), "manifest.ir.json") {
