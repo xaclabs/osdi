@@ -379,6 +379,7 @@ export async function syncGithubReconcile(params: {
 
   for (const issue of list) {
     if (issue?.repository?.private === true) continue;
+    if (isBotUser(issue.user)) continue;
     const number = Number(issue.number);
     if (!Number.isFinite(number)) continue;
     const kind = issue.pull_request ? 'pr' : 'issue';

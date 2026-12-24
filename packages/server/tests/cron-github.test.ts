@@ -519,4 +519,81 @@ describe('Cron P2 GitHub installation self-heal + ETag catch-up + rate limit gua
     expect(exhausted.cursor).toBe(prevCursor);
     expect(exhausted.etag).toBe('"old-etag"');
   });
+
+  it('drops bot-authored issues and PRs before fetching PR details or upserting threads', async () => {
+    const { d1, close } = createTestDb();
+    cleanups.push(close);
+    const now = Date.parse('2026-06-10T00:00:00.000Z');
+    const env = createTestEnv(d1);
+    await d1
+      .prepare(
+        `INSERT INTO github_installations (github_org, installation_id, account_id, suspended_at, installed_at, updated_at)
+         VALUES ('acme-core', 777, 99, NULL, ?, ?)`,
+      )
+      .bind(now, now)
+      .run();
+    const config = parseConfig(baseConfigInput());
+    let pullCalls = 0;
+    const fetchImpl = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === 'https://api.github.com/app/installations/777/access_tokens') {
+        return json({ token: 'installation-token' }, 201, { 'x-ratelimit-remaining': '4500' });
+      }
+      if (url.startsWith('https://api.github.com/repos/acme-core/engine/issues?')) {
+        return json(
+          [
+            {
+              number: 1,
+              title: 'Bot issue',
+              state: 'open',
+              user: { login: 'dependabot[bot]', type: 'Bot' },
+              created_at: iso(now - 1000),
+              updated_at: iso(now - 1000),
+            },
+            {
+              number: 2,
+              title: 'Human issue',
+              state: 'open',
+              user: { login: 'alice', type: 'User' },
+              created_at: iso(now - 1000),
+              updated_at: iso(now - 1000),
+            },
+            {
+              number: 3,
+              title: 'Bot PR',
+              state: 'open',
+              pull_request: { url: 'https://api.github.com/repos/acme-core/engine/pulls/3' },
+              user: { login: 'renovate[bot]', type: 'Bot' },
+              created_at: iso(now - 1000),
+              updated_at: iso(now - 1000),
+            },
+          ],
+          200,
+          { etag: '"issues-etag"', 'x-ratelimit-remaining': '4200' },
+        );
+      }
+      if (url.includes('/pulls/')) {
+        pullCalls++;
+        return json({}, 200);
+      }
+      throw new Error(`Unexpected fetch: ${url}`);
+    }) as unknown as typeof fetch;
+
+    const result = await syncGithubReconcile({
+      env,
+      config,
+      jwt: 'test-jwt',
+      org: 'acme-core',
+      repoFullName: 'acme-core/engine',
+      budget: new SubrequestBudget(10, fetchImpl),
+      now,
+    });
+    expect(result.status).toBe('ok');
+    expect(result.processed).toBe(1);
+    expect(pullCalls).toBe(0);
+    const rows = await d1
+      .prepare('SELECT uri, title FROM threads ORDER BY uri')
+      .all<{ uri: string; title: string }>();
+    expect(rows.results).toEqual([{ uri: 'gh:acme-core/engine#2', title: 'Human issue' }]);
+  });
 });

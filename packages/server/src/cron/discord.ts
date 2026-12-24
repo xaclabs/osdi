@@ -272,6 +272,10 @@ export async function syncDiscordGuildActive(params: {
       (thread.owner_id ? `discord-user-${String(thread.owner_id)}` : 'discord-user');
     const openingAuthorBot =
       opening?.author?.bot === true || isBotLogin(opening?.author?.username as string | undefined);
+    if (openingAuthorBot) {
+      result.skippedThreads++;
+      continue;
+    }
     const state =
       thread.thread_metadata && (thread.thread_metadata as Record<string, unknown>).archived
         ? 'archived'
@@ -345,6 +349,7 @@ export async function syncDiscordGuildActive(params: {
         (typeof author.global_name === 'string' && author.global_name) ||
         (typeof author.id === 'string' ? `discord-user-${author.id}` : 'discord-user');
       const content = typeof message.content === 'string' ? message.content : '';
+      if (author.bot === true || isBotLogin(authorHandle)) continue;
       statements.push(
         await buildCommentUpsert(env.DB, {
           id: `discord-msg:${messageId}`,

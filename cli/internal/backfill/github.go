@@ -310,7 +310,7 @@ func (r *Runner) githubGraphQL(ctx context.Context, query string, variables map[
 		if resp.StatusCode == http.StatusTooManyRequests ||
 			(resp.StatusCode == http.StatusForbidden && (resp.Header.Get("Retry-After") != "" || resp.Header.Get("X-RateLimit-Remaining") == "0" || strings.Contains(strings.ToLower(string(data)), "rate limit"))) {
 			if attempt < maxAttempts-1 {
-				if err := waitGraphQLRetry(ctx, resp, attempt); err != nil {
+				if err := r.waitGraphQLRetry(ctx, resp, attempt); err != nil {
 					return err
 				}
 				continue
@@ -333,7 +333,7 @@ func (r *Runner) githubGraphQL(ctx context.Context, query string, variables map[
 				}
 			}
 			if rateLimited && attempt < maxAttempts-1 {
-				if err := waitGraphQLRetry(ctx, resp, attempt); err != nil {
+				if err := r.waitGraphQLRetry(ctx, resp, attempt); err != nil {
 					return err
 				}
 				continue
@@ -349,16 +349,55 @@ func (r *Runner) githubGraphQL(ctx context.Context, query string, variables map[
 				return err
 			}
 		}
+		if err := r.waitForLowQuota(ctx, resp); err != nil {
+			return err
+		}
 		return nil
 	}
 }
 
-func waitGraphQLRetry(ctx context.Context, resp *http.Response, attempt int) error {
+func (r *Runner) rateLimitWaitCap() time.Duration {
+	if r.maxRateLimitWait > 0 {
+		return r.maxRateLimitWait
+	}
+	return 15 * time.Minute
+}
+
+func (r *Runner) waitForLowQuota(ctx context.Context, resp *http.Response) error {
+	remainingHeader := strings.TrimSpace(resp.Header.Get("X-RateLimit-Remaining"))
+	if remainingHeader == "" {
+		return nil
+	}
+	remaining, err := strconv.Atoi(remainingHeader)
+	if err != nil || remaining > 25 {
+		return nil
+	}
+	resetHeader := strings.TrimSpace(resp.Header.Get("X-RateLimit-Reset"))
+	if resetHeader == "" {
+		return nil
+	}
+	resetEpoch, err := strconv.ParseInt(resetHeader, 10, 64)
+	if err != nil {
+		return nil
+	}
+	delay := time.Until(time.Unix(resetEpoch, 0))
+	if delay <= 0 {
+		return nil
+	}
+	if cap := r.rateLimitWaitCap(); delay > cap {
+		delay = cap
+	}
+	r.emit(ProgressEvent{
+		Stage:   "rate_limit",
+		Message: fmt.Sprintf("GitHub GraphQL rate limit is low (%d remaining); waiting %s until reset", remaining, delay.Round(time.Second)),
+	})
+	return r.sleepFor(ctx, delay)
+}
+
+func (r *Runner) waitGraphQLRetry(ctx context.Context, resp *http.Response, attempt int) error {
 	delay := time.Duration(1<<attempt) * time.Second
 	if retryAfter := strings.TrimSpace(resp.Header.Get("Retry-After")); retryAfter != "" {
-		if secs, err := strconv.ParseFloat(retryAfter, 64); err == nil && secs >= 0 {
-			delay = time.Duration(secs * float64(time.Second))
-		}
+		delay = parseRetryAfterDelay(retryAfter, delay)
 	} else if reset := strings.TrimSpace(resp.Header.Get("X-RateLimit-Reset")); reset != "" {
 		if epoch, err := strconv.ParseInt(reset, 10, 64); err == nil {
 			if d := time.Until(time.Unix(epoch, 0)); d > 0 {
@@ -368,23 +407,26 @@ func waitGraphQLRetry(ctx context.Context, resp *http.Response, attempt int) err
 			}
 		}
 	}
-	if delay > 60*time.Second {
-		delay = 60 * time.Second
+	if maxWait := r.rateLimitWaitCap(); delay > maxWait {
+		delay = maxWait
 	}
 	if delay <= 0 {
 		return nil
 	}
-	timer := time.NewTimer(delay)
-	defer timer.Stop()
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-timer.C:
-		return nil
-	}
+	r.emit(ProgressEvent{
+		Stage:   "rate_limit",
+		Message: fmt.Sprintf("GitHub GraphQL rate limited; waiting %s before retry", delay.Round(time.Second)),
+	})
+	return r.sleepFor(ctx, delay)
 }
 
 func (r *Runner) fetchSearchPage(ctx context.Context, queryTemplate, qualifier, cursor string, discussion bool) (*githubPage, error) {
+	if r.searchPages > 0 && r.searchPaceDelay > 0 {
+		if err := r.sleepFor(ctx, r.searchPaceDelay); err != nil {
+			return nil, err
+		}
+	}
+	r.searchPages++
 	variables := map[string]any{
 		"q":      qualifier,
 		"cursor": nil,
@@ -403,7 +445,7 @@ func (r *Runner) fetchSearchPage(ctx context.Context, queryTemplate, qualifier, 
 	}
 	for i := range decoded.Data.Search.Nodes {
 		node := decoded.Data.Search.Nodes[i]
-		if node.Repository.IsPrivate {
+		if node.Repository.IsPrivate || isBotAuthor(node.Author) {
 			continue
 		}
 		if err := r.paginateNode(ctx, &node); err != nil {
@@ -525,6 +567,9 @@ func (r *Runner) convertGitHubNode(n gqlNode, discussion bool) (ThreadRecord, []
 	}
 	comments := make([]CommentRecord, 0, len(n.Comments.Nodes)+len(n.Reviews.Nodes))
 	for _, c := range n.Comments.Nodes {
+		if isBotAuthor(c.Author) {
+			continue
+		}
 		cAuthor := ""
 		if c.Author != nil {
 			cAuthor = strings.ToLower(strings.TrimSpace(c.Author.Login))
@@ -558,6 +603,9 @@ func (r *Runner) convertGitHubNode(n gqlNode, discussion bool) (ThreadRecord, []
 		})
 	}
 	for _, rv := range n.Reviews.Nodes {
+		if isBotAuthor(rv.Author) {
+			continue
+		}
 		rAuthor := ""
 		if rv.Author != nil {
 			rAuthor = strings.ToLower(strings.TrimSpace(rv.Author.Login))

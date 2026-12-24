@@ -209,7 +209,7 @@ describe('POST /webhooks/github', () => {
     expect(orphanCheck?.c).toBe(0);
   });
 
-  it('marks bots, excludes bot comments from TTFR, and excludes bots from default leaderboards', async () => {
+  it('drops bot comments at ingest, excludes them from TTFR, and never stores bot contributors', async () => {
     const { d1, close } = createTestDb();
     cleanups.push(close);
     const env = createTestEnv(d1);
@@ -284,7 +284,17 @@ describe('POST /webhooks/github', () => {
       .prepare('SELECT is_bot FROM thread_comments WHERE id = ?')
       .bind('gh-ic:7001')
       .first<{ is_bot: number }>();
-    expect(botRow?.is_bot).toBe(1);
+    expect(botRow).toBeNull();
+    const humanRow = await d1
+      .prepare('SELECT * FROM thread_comments WHERE id = ?')
+      .bind('gh-ic:7002')
+      .first<Record<string, any>>();
+    expect(humanRow?.author_github_login).toBe('bob');
+    const commentCount = await d1
+      .prepare('SELECT comment_count FROM threads WHERE uri = ?')
+      .bind('gh:acme-core/engine#70')
+      .first<{ comment_count: number }>();
+    expect(commentCount?.comment_count).toBe(1);
     const prRow = await d1
       .prepare('SELECT * FROM pr_details WHERE thread_uri = ?')
       .bind('gh:acme-core/engine#70')
@@ -299,7 +309,7 @@ describe('POST /webhooks/github', () => {
       .prepare('SELECT * FROM contributor_stats WHERE github_login = ? AND github_org = ?')
       .bind('dependabot[bot]', 'acme-core')
       .first<Record<string, any>>();
-    expect(botStats?.is_bot).toBe(1);
+    expect(botStats).toBeNull();
 
     const leaderboardRes = await app.request(
       '/api/v1/contributors?org=acme-core',
@@ -323,7 +333,187 @@ describe('POST /webhooks/github', () => {
     const withBots = (await withBotsRes.json()) as {
       contributors: Array<{ github_login: string }>;
     };
-    expect(withBots.contributors.map((c) => c.github_login)).toContain('dependabot[bot]');
+    expect(withBots.contributors.map((c) => c.github_login)).not.toContain('dependabot[bot]');
+  });
+
+  it('drops bot-authored threads, comments, reviews, and discussion answers at ingest while recording heartbeat', async () => {
+    const { d1, close } = createTestDb();
+    cleanups.push(close);
+    const env = createTestEnv(d1);
+    const app = createApp();
+    const now = Date.parse('2026-02-02T08:00:00.000Z');
+    const botUser = { login: 'dependabot[bot]', type: 'Bot' };
+    const makeIssue = (number: number, user: Record<string, any>) => ({
+      number,
+      title: `Issue ${number}`,
+      body: 'body',
+      state: 'open',
+      labels: [],
+      user,
+      created_at: iso(now),
+      updated_at: iso(now),
+      html_url: `https://github.com/Acme-Core/Engine/issues/${number}`,
+    });
+    const makePr = (number: number, user: Record<string, any>) => ({
+      number,
+      title: `PR ${number}`,
+      body: 'body',
+      state: 'open',
+      draft: false,
+      merged: false,
+      merged_at: null,
+      additions: 1,
+      deletions: 0,
+      changed_files: 1,
+      labels: [],
+      user,
+      created_at: iso(now),
+      updated_at: iso(now),
+      html_url: `https://github.com/Acme-Core/Engine/pull/${number}`,
+    });
+    const makeDiscussion = (number: number, user: Record<string, any>) => ({
+      number,
+      title: `Discussion ${number}`,
+      body: 'body',
+      state: 'open',
+      category: { slug: 'general' },
+      labels: [],
+      user,
+      created_at: iso(now),
+      updated_at: iso(now),
+      html_url: `https://github.com/Acme-Core/Engine/discussions/${number}`,
+    });
+
+    // Bot-authored issue/PR/discussion threads are dropped, but the heartbeat still advances.
+    expect(
+      (
+        await postWebhook(app, env, 'issues', {
+          action: 'opened',
+          ...orgRepo(),
+          issue: makeIssue(1, botUser),
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await postWebhook(app, env, 'pull_request', {
+          action: 'opened',
+          ...orgRepo(),
+          pull_request: makePr(2, botUser),
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await postWebhook(app, env, 'discussion', {
+          action: 'created',
+          ...orgRepo(),
+          discussion: makeDiscussion(3, botUser),
+        })
+      ).status,
+    ).toBe(200);
+    expect((await d1.prepare('SELECT COUNT(*) AS c FROM threads').first<{ c: number }>())?.c).toBe(
+      0,
+    );
+    expect(
+      (await d1.prepare('SELECT COUNT(*) AS c FROM pr_details').first<{ c: number }>())?.c,
+    ).toBe(0);
+    const heartbeat = await d1
+      .prepare("SELECT value FROM system_kv WHERE key = 'webhook_last_received_at'")
+      .first<{ value: string }>();
+    expect(Number(heartbeat?.value)).toBeGreaterThan(0);
+
+    // Human-authored parent threads.
+    const humanUser = { login: 'Alice', type: 'User' };
+    await postWebhook(app, env, 'issues', {
+      action: 'opened',
+      ...orgRepo(),
+      issue: makeIssue(10, humanUser),
+    });
+    await postWebhook(app, env, 'pull_request', {
+      action: 'opened',
+      ...orgRepo(),
+      pull_request: makePr(20, humanUser),
+    });
+    await postWebhook(app, env, 'discussion', {
+      action: 'created',
+      ...orgRepo(),
+      discussion: makeDiscussion(30, humanUser),
+    });
+
+    // Bot-authored comments/reviews/answers are dropped.
+    await postWebhook(app, env, 'issue_comment', {
+      action: 'created',
+      ...orgRepo(),
+      issue: makeIssue(10, humanUser),
+      comment: {
+        id: 1001,
+        body: 'bot issue comment',
+        user: botUser,
+        created_at: iso(now + 1000),
+        updated_at: iso(now + 1000),
+      },
+    });
+    await postWebhook(app, env, 'pull_request_review', {
+      action: 'submitted',
+      ...orgRepo(),
+      pull_request: makePr(20, humanUser),
+      review: {
+        id: 2001,
+        state: 'approved',
+        body: 'bot review',
+        user: botUser,
+        submitted_at: iso(now + 2000),
+      },
+    });
+    await postWebhook(app, env, 'pull_request_review_comment', {
+      action: 'created',
+      ...orgRepo(),
+      pull_request: makePr(20, humanUser),
+      comment: {
+        id: 2002,
+        body: 'bot review comment',
+        user: botUser,
+        created_at: iso(now + 3000),
+        updated_at: iso(now + 3000),
+      },
+    });
+    await postWebhook(app, env, 'discussion_comment', {
+      action: 'created',
+      ...orgRepo(),
+      discussion: makeDiscussion(30, humanUser),
+      comment: {
+        id: 3001,
+        body: 'bot discussion comment',
+        user: botUser,
+        created_at: iso(now + 4000),
+        updated_at: iso(now + 4000),
+      },
+    });
+    await postWebhook(app, env, 'discussion', {
+      action: 'answered',
+      ...orgRepo(),
+      discussion: makeDiscussion(30, humanUser),
+      answer: {
+        id: 3002,
+        body: 'bot answer',
+        user: botUser,
+        created_at: iso(now + 5000),
+        updated_at: iso(now + 5000),
+      },
+    });
+
+    const threadUris = await d1
+      .prepare('SELECT uri FROM threads ORDER BY uri')
+      .all<{ uri: string }>();
+    expect(threadUris.results).toEqual([
+      { uri: 'disc:acme-core/engine#30' },
+      { uri: 'gh:acme-core/engine#10' },
+      { uri: 'gh:acme-core/engine#20' },
+    ]);
+    expect(
+      (await d1.prepare('SELECT COUNT(*) AS c FROM thread_comments').first<{ c: number }>())?.c,
+    ).toBe(0);
   });
 
   it('recomputes contributor_stats and activity_rollups idempotently on duplicate webhooks', async () => {
