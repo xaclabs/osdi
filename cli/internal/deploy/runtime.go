@@ -50,13 +50,14 @@ type runtime struct {
 	githubAPIBase     string
 	discordAPIBase    string
 
-	retryDelay    time.Duration
-	healthWaitMax time.Duration
-	verifyWaitMax time.Duration
-	pollInterval  time.Duration
-	backupPath    string
-	defaults      ops.ProjectDefaults
-	cp            *ui.CheckPrinter
+	retryDelay     time.Duration
+	healthWaitMax  time.Duration
+	verifyWaitMax  time.Duration
+	installWaitMax time.Duration
+	pollInterval   time.Duration
+	backupPath     string
+	defaults       ops.ProjectDefaults
+	cp             *ui.CheckPrinter
 }
 
 func defaultExec(in io.Reader, out, errOut io.Writer) ExecFunc {

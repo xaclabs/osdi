@@ -55,11 +55,12 @@ type CloudflareOptions struct {
 	ManifestFlow func(context.Context, ops.GitHubAppManifestOptions) (*ops.GitHubAppCredentials, error)
 	Sleep        func(context.Context, time.Duration) error
 
-	RetryDelay    time.Duration
-	HealthWaitMax time.Duration
-	VerifyWaitMax time.Duration
-	PollInterval  time.Duration
-	BackupPath    string
+	RetryDelay     time.Duration
+	HealthWaitMax  time.Duration
+	VerifyWaitMax  time.Duration
+	InstallWaitMax time.Duration
+	PollInterval   time.Duration
+	BackupPath     string
 }
 
 type cloudflareRuntime struct {
@@ -103,8 +104,12 @@ func newCloudflareRuntime(opts CloudflareOptions) *cloudflareRuntime {
 		retryDelay:        opts.RetryDelay,
 		healthWaitMax:     healthWait,
 		verifyWaitMax:     verifyWait,
+		installWaitMax:    opts.InstallWaitMax,
 		pollInterval:      poll,
 		backupPath:        strings.TrimSpace(opts.BackupPath),
+	}
+	if rt.installWaitMax <= 0 {
+		rt.installWaitMax = 3 * time.Minute
 	}
 	if rt.cloudflareAPIBase == "" {
 		rt.cloudflareAPIBase = strings.TrimRight(strings.TrimSpace(getenv("CLOUDFLARE_API_BASE")), "/")
@@ -159,7 +164,7 @@ func RunCloudflare(ctx context.Context, opts CloudflareOptions) error {
 		"S3 Terraform",
 		"S4 Migrations",
 		"S5 Credentials",
-		"S6 Live Verify",
+		"S6 App & Verify",
 	}))
 	_, _ = fmt.Fprintln(rt.out)
 
@@ -1523,7 +1528,7 @@ func healthReady(h *ops.HealthStatus, skipGitHub bool) bool {
 
 func (rt *cloudflareRuntime) verifyLive(ctx context.Context, publicURL string, outcome credentialOutcome) error {
 	cp := rt.cp
-	rt.section("S6 · Live verification")
+	rt.section("S6 · App & Verify")
 	var lastHealth *ops.HealthStatus
 	var lastJWK *ops.PublicJWK
 	var lastErr error
@@ -1620,11 +1625,23 @@ func (rt *cloudflareRuntime) verifyLive(ctx context.Context, publicURL string, o
 	if lastHealth != nil && strings.TrimSpace(lastHealth.Instance.GitHubAppSlug) != "" {
 		slug = strings.TrimSpace(lastHealth.Instance.GitHubAppSlug)
 	}
+	installed, synced := false, false
+	if !rt.skipGitHub && strings.TrimSpace(rt.org) != "" && slug != "" {
+		latest, appInstalled, appSynced := rt.verifyGitHubAppInstallation(ctx, publicURL, rt.org, slug, lastHealth)
+		if latest != nil {
+			lastHealth = latest
+		}
+		installed, synced = appInstalled, appSynced
+	}
 	fields := []ui.CardField{
 		{Label: "Live URL", Value: publicURL},
 	}
 	if slug != "" {
-		fields = append(fields, ui.CardField{Label: "Install GitHub App", Value: "https://github.com/apps/" + slug + "/installations/new"})
+		if installed && synced {
+			fields = append(fields, ui.CardField{Label: "GitHub App", Value: fmt.Sprintf("installed & synced (%s)", slug)})
+		} else {
+			fields = append(fields, ui.CardField{Label: "Install GitHub App", Value: "https://github.com/apps/" + slug + "/installations/new"})
+		}
 	} else {
 		fields = append(fields, ui.CardField{Label: "Install GitHub App", Value: "register with `osdi setup`"})
 	}
