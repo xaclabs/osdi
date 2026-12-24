@@ -301,6 +301,19 @@ export async function getOrgInstallationToken(
   const cached = opts.tokenCache?.get(orgKey);
   if (cached) return cached;
 
+  if (env.OSDI_GET_GITHUB_TOKEN) {
+    try {
+      const provided = await env.OSDI_GET_GITHUB_TOKEN(orgKey);
+      if (typeof provided === 'string' && provided.trim().length > 0) {
+        const token = provided.trim();
+        opts.tokenCache?.set(orgKey, token);
+        return token;
+      }
+    } catch {
+      // Fall through to the standard GitHub App installation token path.
+    }
+  }
+
   const installation = await env.DB.prepare(
     'SELECT installation_id FROM github_installations WHERE github_org = ? AND suspended_at IS NULL',
   )

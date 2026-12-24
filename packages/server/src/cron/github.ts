@@ -222,7 +222,7 @@ export interface GithubReconcileResult {
 export async function syncGithubReconcile(params: {
   env: OSDIEnv;
   config: OSDIConfig;
-  jwt: string;
+  jwt?: string | null;
   org: string;
   repoFullName: string;
   cursor?: string | null;
@@ -233,51 +233,42 @@ export async function syncGithubReconcile(params: {
 }): Promise<GithubReconcileResult> {
   const { env, jwt, org, repoFullName, cursor, etag, budget, now, tokenCache } = params;
   const repo = repoFullName.toLowerCase();
-  const installation = await env.DB.prepare(
-    'SELECT installation_id FROM github_installations WHERE github_org = ? AND suspended_at IS NULL',
-  )
-    .bind(org.toLowerCase())
-    .first<{ installation_id: number }>();
-  if (!installation) {
-    return {
-      status: 'skipped',
-      etag: etag ?? null,
-      cursor: cursor ?? null,
-      processed: 0,
-      rateLimited: false,
-      resetAt: null,
-    };
-  }
-
   const orgKey = org.toLowerCase();
-  const cachedToken = tokenCache?.get(orgKey);
-  if (!cachedToken && !budget.canSpend(2)) {
-    return {
-      status: 'skipped',
-      etag: etag ?? null,
-      cursor: cursor ?? null,
-      processed: 0,
-      rateLimited: false,
-      resetAt: null,
-    };
-  }
-  if (cachedToken && !budget.canSpend(1)) {
-    return {
-      status: 'skipped',
-      etag: etag ?? null,
-      cursor: cursor ?? null,
-      processed: 0,
-      rateLimited: false,
-      resetAt: null,
-    };
-  }
-
-  let accessToken = cachedToken ?? '';
-  let tokenRate: { rateLimited: boolean; resetAt: number | null } = {
+  const skipped = (): GithubReconcileResult => ({
+    status: 'skipped',
+    etag: etag ?? null,
+    cursor: cursor ?? null,
+    processed: 0,
     rateLimited: false,
     resetAt: null,
-  };
+  });
+
+  let cachedToken = tokenCache?.get(orgKey) ?? '';
+  if (!cachedToken && env.OSDI_GET_GITHUB_TOKEN) {
+    try {
+      const provided = await env.OSDI_GET_GITHUB_TOKEN(orgKey);
+      if (typeof provided === 'string' && provided.trim().length > 0) {
+        cachedToken = provided.trim();
+        tokenCache?.set(orgKey, cachedToken);
+      }
+    } catch {
+      // Fall back to the standard GitHub App installation token path.
+    }
+  }
+
+  if (!cachedToken && !budget.canSpend(2)) return skipped();
+  if (cachedToken && !budget.canSpend(1)) return skipped();
+
+  let accessToken = cachedToken;
   if (!cachedToken) {
+    if (!jwt) return skipped();
+    const installation = await env.DB.prepare(
+      'SELECT installation_id FROM github_installations WHERE github_org = ? AND suspended_at IS NULL',
+    )
+      .bind(orgKey)
+      .first<{ installation_id: number }>();
+    if (!installation) return skipped();
+
     let tokenResponse: Response;
     try {
       tokenResponse = await budget.fetch(
@@ -286,23 +277,16 @@ export async function syncGithubReconcile(params: {
       );
     } catch (error) {
       if (error instanceof BudgetExhaustedError) {
-        return {
-          status: 'skipped',
-          etag: etag ?? null,
-          cursor: cursor ?? null,
-          processed: 0,
-          rateLimited: false,
-          resetAt: null,
-        };
+        return skipped();
       }
       throw error;
     }
-    tokenRate = inspectRateLimit(tokenResponse, now);
+    const rate = inspectRateLimit(tokenResponse, now);
     if (!tokenResponse.ok) {
       throw new GithubHttpError(
         `GitHub installation token request failed: HTTP ${tokenResponse.status}`,
         tokenResponse.status,
-        tokenRate.resetAt,
+        rate.resetAt,
       );
     }
     const tokenBody = (await tokenResponse.json()) as { token?: string };
@@ -311,14 +295,14 @@ export async function syncGithubReconcile(params: {
     }
     accessToken = tokenBody.token;
     tokenCache?.set(orgKey, accessToken);
-    if (tokenRate.rateLimited) {
+    if (rate.rateLimited) {
       return {
         status: 'rate_limited',
         etag: etag ?? null,
         cursor: cursor ?? null,
         processed: 0,
         rateLimited: true,
-        resetAt: tokenRate.resetAt,
+        resetAt: rate.resetAt,
       };
     }
   }

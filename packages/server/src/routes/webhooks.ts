@@ -245,23 +245,33 @@ export async function handleGithubWebhook(c: Context<{ Bindings: OSDIEnv }>): Pr
   const env = c.env;
   const config = getConfig(env);
   const rawBody = new Uint8Array(await c.req.arrayBuffer());
-  const signature = c.req.header('x-hub-signature-256');
-  const webhookSecret = await getSystemValue(env, 'github_webhook_secret');
-  if (!webhookSecret) {
-    return c.json({ ok: false, error: 'webhook_secret_not_configured' }, 500);
-  }
-  if (!(await verifyGithubSignature(webhookSecret, rawBody, signature))) {
-    return c.json({ ok: false, error: 'invalid_signature' }, 401);
+  if (env.OSDI_TRUSTED_INTERNAL_WEBHOOK !== true) {
+    const signature = c.req.header('x-hub-signature-256');
+    const webhookSecret = await getSystemValue(env, 'github_webhook_secret');
+    if (!webhookSecret) {
+      return c.json({ ok: false, error: 'webhook_secret_not_configured' }, 500);
+    }
+    if (!(await verifyGithubSignature(webhookSecret, rawBody, signature))) {
+      return c.json({ ok: false, error: 'invalid_signature' }, 401);
+    }
   }
 
   let payload: JsonObject;
   try {
-    payload = JSON.parse(new TextDecoder().decode(rawBody)) as JsonObject;
+    const parsed: unknown = JSON.parse(new TextDecoder().decode(rawBody));
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return c.json({ ok: false, error: 'invalid_json' }, 400);
+    }
+    payload = parsed as JsonObject;
   } catch {
     return c.json({ ok: false, error: 'invalid_json' }, 400);
   }
 
-  const event = (c.req.header('x-github-event') ?? '').toLowerCase();
+  const rawEvent = c.req.header('x-github-event');
+  if (!rawEvent?.trim()) {
+    return c.json({ ok: false, error: 'missing_event' }, 400);
+  }
+  const event = rawEvent.trim().toLowerCase();
   const delivery = c.req.header('x-github-delivery') ?? crypto.randomUUID();
   const now = Date.now();
 
@@ -1345,7 +1355,7 @@ export async function handleGithubWebhook(c: Context<{ Bindings: OSDIEnv }>): Pr
     const hasAppCreds =
       Boolean(await getSystemValue(env, 'github_app_id')) &&
       Boolean(await getSystemValue(env, 'github_app_private_key'));
-    if (env.OSDI_FETCH || hasAppCreds) {
+    if (env.OSDI_GET_GITHUB_TOKEN || env.OSDI_FETCH || hasAppCreds) {
       try {
         const result = await syncLatestOrgConfigFromGithub(env, org, {
           fetchImpl: env.OSDI_FETCH ?? defaultFetch,

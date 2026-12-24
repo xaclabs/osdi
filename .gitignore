@@ -28,3 +28,6 @@ cli/bin/
 *.tfstate.*
 *.tfvars
 !*.tfvars.example
+
+# GitHub Packages packager output
+.github-packages-dist/

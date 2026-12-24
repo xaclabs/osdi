@@ -1,7 +1,7 @@
 import type { Context } from 'hono';
 import { z } from 'zod';
 import { getConfig, isAllowedOrg, type OSDIEnv } from '../config';
-import { verifyAdminToken } from '../lib/auth';
+import { authenticateInternal, type InternalAuth } from '../lib/auth';
 import {
   buildCommentUpsert,
   buildLinkStatements,
@@ -174,13 +174,14 @@ const BatchSchema = z
   })
   .passthrough();
 
-async function requireAdminAuth(
+async function authenticateInternalRequest(
   c: Context<{ Bindings: OSDIEnv }>,
   env: OSDIEnv,
-): Promise<Response | null> {
-  const ok = await verifyAdminToken(c.req.header('authorization'), env.OSDI_ADMIN_TOKEN);
-  if (!ok) return c.json({ ok: false, error: 'unauthorized' }, 401);
-  return null;
+  config: ReturnType<typeof getConfig>,
+): Promise<InternalAuth | null> {
+  const auth = await authenticateInternal(c.req.raw, env, config, env.OSDI_FETCH);
+  if (!auth) return null;
+  return auth;
 }
 
 export async function handleInternalIngestBatch(
@@ -188,8 +189,15 @@ export async function handleInternalIngestBatch(
 ): Promise<Response> {
   const env = c.env;
   const config = getConfig(env);
-  const authError = await requireAdminAuth(c, env);
-  if (authError) return authError;
+  const auth = await authenticateInternalRequest(c, env, config);
+  if (!auth) return c.json({ ok: false, error: 'unauthorized' }, 401);
+
+  const scopedOrgs: string[] | null =
+    auth.kind === 'github_oidc'
+      ? [auth.org.toLowerCase()]
+      : auth.kind === 'cloud' && auth.allowedOrgs
+        ? auth.allowedOrgs.map((org) => org.trim().toLowerCase()).filter(Boolean)
+        : null;
 
   let rawBody: unknown;
   try {
@@ -209,7 +217,15 @@ export async function handleInternalIngestBatch(
     return c.json({ ok: false, error: 'too_many_comments', max: 100 }, 400);
   }
 
-  const orgAllowed = (org: string): boolean => isAllowedOrg(config, org);
+  const orgAllowed = (org: string): boolean => {
+    const normalized = org.toLowerCase();
+    if (!isAllowedOrg(config, normalized)) return false;
+    if (scopedOrgs && !scopedOrgs.includes(normalized)) return false;
+    return true;
+  };
+  const scopedConfigOrgs = scopedOrgs
+    ? config.orgs.filter((org) => scopedOrgs.includes(org))
+    : config.orgs;
   const now = Date.now();
 
   if (batch.mode === 'recompute') {
@@ -226,6 +242,17 @@ export async function handleInternalIngestBatch(
     ) {
       if (targets.threads.length > 0) {
         const normalizedThreads = Array.from(new Set(targets.threads.map((u) => u.toLowerCase())));
+        const placeholders = normalizedThreads.map(() => '?').join(',');
+        const threadRows = await env.DB.prepare(
+          `SELECT uri, github_org FROM threads WHERE uri IN (${placeholders})`,
+        )
+          .bind(...normalizedThreads)
+          .all<{ uri: string; github_org: string }>();
+        for (const row of threadRows.results ?? []) {
+          if (!orgAllowed(row.github_org)) {
+            return c.json({ ok: false, error: 'org_not_allowed' }, 403);
+          }
+        }
         await recomputeThreadCounters(env.DB, normalizedThreads);
         threadsRecomputed = normalizedThreads.length;
       }
@@ -244,7 +271,7 @@ export async function handleInternalIngestBatch(
         rollupsRecomputed++;
       }
     } else {
-      const orgs = batch.org ? [batch.org] : config.orgs;
+      const orgs = batch.org ? [batch.org] : scopedConfigOrgs;
       const touched = await collectAllBuckets(env.DB, orgs);
       await recomputeTouched(env.DB, touched, now);
       threadsRecomputed = touched.threads.size;
