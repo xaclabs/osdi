@@ -1,6 +1,17 @@
-import { createApp } from './app';
-import type { OSDIEnv } from './config';
+import { createApp, getOpenAPIDocument } from './app';
+import type { OSDIConfig, OSDIEnv } from './config';
 import { runScheduled } from './cron/scheduler';
+import { authenticateInternal, type InternalAuth, verifyAdminToken } from './lib/auth';
+import { type VerifiedGithubOidc, verifyGithubActionsOidcToken } from './lib/oidc';
+import {
+  applyOrgConfig,
+  syncLatestOrgConfigFromGithub,
+  syncOrgConfigFromGithub,
+} from './lib/org-sync';
+import { compileYamlConfig } from './lib/yaml-config';
+import { MIGRATIONS, type MigrationEntry } from './migrations';
+import { handleInternalIngestBatch } from './routes/internal';
+import { handleGithubWebhook } from './routes/webhooks';
 
 const app = createApp();
 
@@ -25,4 +36,19 @@ export default {
   },
 } satisfies ExportedHandler<OSDIEnv>;
 
-export { createApp };
+export type { InternalAuth, MigrationEntry, OSDIConfig, OSDIEnv, VerifiedGithubOidc };
+export {
+  applyOrgConfig,
+  authenticateInternal,
+  compileYamlConfig,
+  createApp,
+  getOpenAPIDocument,
+  handleGithubWebhook,
+  handleInternalIngestBatch,
+  MIGRATIONS,
+  runScheduled,
+  syncLatestOrgConfigFromGithub,
+  syncOrgConfigFromGithub,
+  verifyAdminToken,
+  verifyGithubActionsOidcToken,
+};

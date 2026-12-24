@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { InternalAuth } from './lib/auth';
 
 export type EventMode = 'off' | 'governance' | 'all';
 
@@ -40,6 +41,19 @@ export interface OSDIEnv {
 
   // Optional injection points used by tests / isolates
   OSDI_FETCH?: typeof fetch;
+
+  // Optional Cloud extension seams. Self-hosted instances leave these unset.
+  /** Resolve a short-lived GitHub installation token scoped strictly to `org`. */
+  OSDI_GET_GITHUB_TOKEN?: (org: string) => Promise<string | null>;
+  /** Trust X-Hub-Signature-256 verification already performed by an upstream edge ingress worker. */
+  OSDI_TRUSTED_INTERNAL_WEBHOOK?: boolean;
+  /** Override internal write authentication (for example Cloud PAT or OIDC validation). */
+  OSDI_AUTHENTICATE_INTERNAL?: (
+    request: Request,
+    config: OSDIConfig,
+  ) => Promise<InternalAuth | null>;
+  /** Reserved flag for Zero-Config onboarding when `<org>/.osdi` does not exist yet. */
+  OSDI_ZERO_CONFIG_FALLBACK?: boolean;
 }
 
 const configCache = new WeakMap<object, OSDIConfig>();

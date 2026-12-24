@@ -310,9 +310,11 @@ async function runP2Github(
         }
       }
     }
+  }
 
-    if (p2PausedUntil && p2PausedUntil > now) return;
+  if (p2PausedUntil && p2PausedUntil > now) return;
 
+  if (jwt || env.OSDI_GET_GITHUB_TOKEN) {
     const reconcileRows = await env.DB.prepare(
       `SELECT * FROM sync_tasks
        WHERE priority = 2 AND task_key LIKE 'gh:reconcile:%'
@@ -321,8 +323,9 @@ async function runP2Github(
     )
       .bind(now, now)
       .all<TaskRow>();
+    const reconcileBudgetFloor = env.OSDI_GET_GITHUB_TOKEN ? 1 : 3;
     for (const candidate of reconcileRows.results ?? []) {
-      if (!budget.canSpend(3)) break;
+      if (!budget.canSpend(reconcileBudgetFloor)) break;
       const row = await acquireTask(env.DB, candidate.task_key, now);
       if (!row) continue;
       markRun();
@@ -422,7 +425,18 @@ async function runP2Github(
         });
         continue;
       }
-      const cachedToken = installationTokenCache.get(org);
+      let cachedToken = installationTokenCache.get(org);
+      if (!cachedToken && env.OSDI_GET_GITHUB_TOKEN) {
+        try {
+          const provided = await env.OSDI_GET_GITHUB_TOKEN(org);
+          if (typeof provided === 'string' && provided.trim().length > 0) {
+            cachedToken = provided.trim();
+            installationTokenCache.set(org, cachedToken);
+          }
+        } catch {
+          // Fall back to unauthenticated public reads when the token hook fails.
+        }
+      }
       const headers: Record<string, string> = {
         Accept: 'application/vnd.github+json',
         'X-GitHub-Api-Version': '2022-11-28',
