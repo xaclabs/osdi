@@ -650,7 +650,7 @@ Profile: https://contrib.xaclabs.dev/c/alice-gh`,
       'One focused file per concern, backed by JSON Schema autocomplete so typos are caught in your editor.',
     yamlSchemaNote: 'Add one header line for instant editor autocomplete and validation:',
     yamlSchemaLine:
-      '# yaml-language-server: $schema=https://osdi.xaclabs.dev/schemas/osdi-config.schema.json',
+      '# yaml-language-server: $schema=https://osdi.cloud/schemas/osdi-config.schema.json',
     yamlSchemaLink: 'Download JSON Schema',
     yamlExplorer: {
       filesLabel: 'Governance YAML files',
@@ -1507,7 +1507,7 @@ Profile: https://contrib.xaclabs.dev/c/alice-gh`,
     yamlBody: '每个文件只管一件事，自带编辑器自动补全与严格校验，拼写错误立刻暴露。',
     yamlSchemaNote: '文件首行加上这句注释，主流编辑器即可获得自动补全与报错提示：',
     yamlSchemaLine:
-      '# yaml-language-server: $schema=https://osdi.xaclabs.dev/schemas/osdi-config.schema.json',
+      '# yaml-language-server: $schema=https://osdi.cloud/schemas/osdi-config.schema.json',
     yamlSchemaLink: '下载 JSON Schema',
     yamlExplorer: {
       filesLabel: '治理 YAML 文件',

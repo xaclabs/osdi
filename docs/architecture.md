@@ -140,11 +140,11 @@ OSDI 仅支持 **1 个 Public GitHub App**（归属生态主 Org 或独立账号
 
 ### 4.2 YAML + JSON Schema 语法规范
 
-所有 YAML 文件均以 `# yaml-language-server: $schema=https://osdi.xaclabs.dev/schemas/osdi-config.schema.json` 引入 IDE 自动补全与字段校验；Go CLI 同时强制严格 `KnownFields`（未知字段直接报错）。静态 Schema 文件随文档站发布在 `packages/docs/public/schemas/osdi-config.schema.json`。
+所有 YAML 文件均以 `# yaml-language-server: $schema=https://osdi.cloud/schemas/osdi-config.schema.json` 引入 IDE 自动补全与字段校验；Go CLI 同时强制严格 `KnownFields`（未知字段直接报错）。静态 Schema 文件随文档站发布在 `packages/docs/public/schemas/osdi-config.schema.json`。
 
 ```yaml
 # osdi.yaml
-# yaml-language-server: $schema=https://osdi.xaclabs.dev/schemas/osdi-config.schema.json
+# yaml-language-server: $schema=https://osdi.cloud/schemas/osdi-config.schema.json
 organization:
   github_org: acme-core
   display_name: Acme Core
@@ -172,7 +172,7 @@ organization:
 
 # sources.yaml —— 平台无关的可扩展外部采集源（只读）
 # 统一使用 space_id（Discord Guild ID / Slack Workspace ID）+ channel_id，跨平台零字段分裂！
-# yaml-language-server: $schema=https://osdi.xaclabs.dev/schemas/osdi-config.schema.json
+# yaml-language-server: $schema=https://osdi.cloud/schemas/osdi-config.schema.json
 sources:
   - provider: discord
     name: help-and-feedback
@@ -190,7 +190,7 @@ sources:
 #   group: sig-runtime
 
 # members.yaml —— GitHub 为核心治理身份，其余社区平台通过可扩展 identities 映射绑定
-# yaml-language-server: $schema=https://osdi.xaclabs.dev/schemas/osdi-config.schema.json
+# yaml-language-server: $schema=https://osdi.cloud/schemas/osdi-config.schema.json
 members:
   alice:
     name: Alice Chen
@@ -202,7 +202,7 @@ members:
       # slack: U01234567 # 未来按需直接追加，零 Schema 破坏
 
 # groups.yaml
-# yaml-language-server: $schema=https://osdi.xaclabs.dev/schemas/osdi-config.schema.json
+# yaml-language-server: $schema=https://osdi.cloud/schemas/osdi-config.schema.json
 groups:
   sig-runtime:
     kind: sig # committee | sig | wg | team
@@ -216,7 +216,7 @@ groups:
       parent_team: engineering # 可选嵌套父团队
 
 # labels.yaml
-# yaml-language-server: $schema=https://osdi.xaclabs.dev/schemas/osdi-config.schema.json
+# yaml-language-server: $schema=https://osdi.cloud/schemas/osdi-config.schema.json
 label_sets:
   standard:
     bug:
@@ -230,7 +230,7 @@ label_sets:
       description: Good for newcomers
 
 # repos/core.yaml —— 自动继承 organization.repo_defaults，仅需声明差异项
-# yaml-language-server: $schema=https://osdi.xaclabs.dev/schemas/osdi-config.schema.json
+# yaml-language-server: $schema=https://osdi.cloud/schemas/osdi-config.schema.json
 repos:
   engine:
     description: Core execution engine

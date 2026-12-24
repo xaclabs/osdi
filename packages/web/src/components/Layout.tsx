@@ -44,7 +44,7 @@ export function Layout() {
   const [theme, setTheme] = useState<Theme>(() => readStoredTheme());
   const siteName = meta?.site_name ?? 'OSDI';
   const baseOrigin = typeof window !== 'undefined' ? window.location.origin : '';
-  const apiDocsHref = `https://osdi.xaclabs.dev/${locale}/reference/api/${baseOrigin ? `?base=${encodeURIComponent(baseOrigin)}` : ''}`;
+  const apiDocsHref = `https://osdi.cloud/${locale}/reference/api/${baseOrigin ? `?base=${encodeURIComponent(baseOrigin)}` : ''}`;
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark');

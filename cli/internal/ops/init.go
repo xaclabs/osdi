@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-const schemaDirective = "# yaml-language-server: $schema=https://osdi.xaclabs.dev/schemas/osdi-config.schema.json"
+const schemaDirective = "# yaml-language-server: $schema=https://osdi.cloud/schemas/osdi-config.schema.json"
 
 var defaultOSDIVersion = "v0.3.0"
 

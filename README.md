@@ -8,7 +8,7 @@
 
 Git-governed org config, unified community search, and verifiable contributor credentials.
 
-[Website (osdi.xaclabs.dev)](https://osdi.xaclabs.dev) · [Live Platform (contrib.xaclabs.dev)](https://contrib.xaclabs.dev) · [Live Config (xaclabs/.osdi)](https://github.com/xaclabs/.osdi) · [API & CLI Reference](https://osdi.xaclabs.dev/en/reference)
+[Website (osdi.cloud)](https://osdi.cloud) · [Live Platform (contrib.xaclabs.dev)](https://contrib.xaclabs.dev) · [Live Config (xaclabs/.osdi)](https://github.com/xaclabs/.osdi) · [API & CLI Reference](https://osdi.cloud/en/reference)
 
 ## Pillars
 
@@ -34,7 +34,7 @@ osdi setup
 
 `osdi setup` lets you choose Self-hosted, OSDI Cloud, or Custom, installs the pinned toolchain via `mise`, collects `zone_id`, `cloudflare_account_id`, and a disposable 3-permission Cloudflare API Token, runs `terraform apply`, applies D1 migrations with `cf`, registers the read-only GitHub App, generates the Ed25519 keypair, optionally connects a Discord bot, and pushes all secrets atomically to Cloudflare Worker Secrets — every check is printed as it runs. Default local Terraform state works out of the box; teams can migrate to HCP Terraform or R2/S3 anytime later. Prefer running the provisioning steps yourself? Use the escape hatches `mise run apply` and `mise run migrate`.
 
-Full walkthrough and multi-org federation: [osdi.xaclabs.dev/en/deploy](https://osdi.xaclabs.dev/en/deploy).
+Full walkthrough and multi-org federation: [osdi.cloud/en/deploy](https://osdi.cloud/en/deploy).
 
 ## CLI Snapshot
 

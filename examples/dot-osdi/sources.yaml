@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=https://osdi.xaclabs.dev/schemas/osdi-config.schema.json
+# yaml-language-server: $schema=https://osdi.cloud/schemas/osdi-config.schema.json
 # Read-only external collection sources (Discord now; Slack extension path shown below).
 # All providers use space_id + channel_id for a uniform cross-platform schema.
 
