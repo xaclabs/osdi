@@ -10,8 +10,8 @@ import (
 )
 
 func TestDefaultOSDIVersionV023(t *testing.T) {
-	if got := DefaultOSDIVersion(); got != "v0.2.4" {
-		t.Fatalf("DefaultOSDIVersion() = %q, want v0.2.4", got)
+	if got := DefaultOSDIVersion(); got != "v0.3.0" {
+		t.Fatalf("DefaultOSDIVersion() = %q, want v0.3.0", got)
 	}
 }
 
