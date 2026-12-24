@@ -12,6 +12,7 @@ import {
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { KindBadge, LabelChip, StateBadge } from '../components/Badges';
+import { stripMarkdown } from '../components/MarkdownContent';
 import { EmptyState, ErrorState, PageHeader, Panel, SkeletonBlock } from '../components/States';
 import { ThreadDetailDrawer } from '../components/ThreadDetailDrawer';
 import { useOrg } from '../context/OrgContext';
@@ -458,7 +459,7 @@ function ThreadCard({
   onOpen: () => void;
 }) {
   const { t, locale } = useLocale();
-  const excerpt = thread.body.replace(/\s+/g, ' ').trim();
+  const excerpt = stripMarkdown(thread.body);
   const updatedTitle = safeIsoTimestamp(thread.updated_at);
   const externalUrl = safeExternalUrl(thread.url);
   return (

@@ -37,6 +37,7 @@ import {
   StateBadge,
 } from '../components/Badges';
 import { ContributorRadar } from '../components/ContributorRadar';
+import { stripMarkdown } from '../components/MarkdownContent';
 import {
   EmptyState,
   ErrorState,
@@ -1583,7 +1584,7 @@ export function ContributorProofPage() {
                         </div>
                         {comment.body ? (
                           <p className="mt-1.5 text-xs leading-relaxed text-ink transition group-hover:text-violet-ink">
-                            {truncate(comment.body.replace(/\s+/g, ' ').trim(), 130)}
+                            {truncate(stripMarkdown(comment.body), 130)}
                           </p>
                         ) : null}
                         <div className="mt-1.5 flex flex-wrap items-center gap-x-2 text-[10px] text-muted">

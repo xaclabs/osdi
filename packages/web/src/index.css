@@ -352,6 +352,27 @@ body {
   overflow-wrap: anywhere;
 }
 
+.osdi-markdown > :first-child {
+  margin-top: 0;
+}
+
+.osdi-markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.osdi-markdown ul.contains-task-list {
+  list-style: none;
+  padding-left: 0;
+}
+
+.osdi-markdown li.task-list-item {
+  list-style: none;
+}
+
+.osdi-markdown tbody tr:last-child td {
+  border-bottom-width: 0;
+}
+
 details > summary {
   list-style: none;
 }
