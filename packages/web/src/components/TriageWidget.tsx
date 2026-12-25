@@ -13,6 +13,7 @@ import type { MessageKey } from '../i18n/messages';
 import { formatRelativeTime, truncate } from '../lib/format';
 import type { Thread, TriageResponse } from '../lib/types';
 import { safeExternalUrl } from '../lib/url';
+import { StateBadge } from './Badges';
 import { ErrorState, LoadingState, Panel, PanelHeader } from './States';
 
 interface TriageSection {
@@ -83,6 +84,7 @@ function TriageItem({
           {truncate(thread.title, 90)}
         </div>
         <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted">
+          <StateBadge state={thread.state} />
           <span>@{thread.author_handle}</span>
           {thread.repo_full_name ? (
             <>

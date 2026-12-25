@@ -30,6 +30,14 @@
   --color-danger-soft: var(--osdi-danger-soft);
   --color-amber: var(--osdi-amber);
   --color-amber-soft: var(--osdi-amber-soft);
+  --color-state-open: var(--osdi-state-open);
+  --color-state-open-soft: var(--osdi-state-open-soft);
+  --color-state-merged: var(--osdi-state-merged);
+  --color-state-merged-soft: var(--osdi-state-merged-soft);
+  --color-state-closed: var(--osdi-state-closed);
+  --color-state-closed-soft: var(--osdi-state-closed-soft);
+  --color-state-draft: var(--osdi-state-draft);
+  --color-state-draft-soft: var(--osdi-state-draft-soft);
   --shadow-brutal: 4px 4px 0 var(--osdi-shadow);
   --shadow-brutal-sm: 2px 2px 0 var(--osdi-shadow);
 }
@@ -59,6 +67,15 @@
   --osdi-danger-soft: #fef1f1;
   --osdi-amber: #c2410c;
   --osdi-amber-soft: #fff4ea;
+  /* GitHub-aligned thread state semantics; all ink/fill pairs meet WCAG AA. */
+  --osdi-state-open: #1a7f37;
+  --osdi-state-open-soft: #dafbe1;
+  --osdi-state-merged: #8250df;
+  --osdi-state-merged-soft: #fbefff;
+  --osdi-state-closed: #cf222e;
+  --osdi-state-closed-soft: #ffebe9;
+  --osdi-state-draft: #57606a;
+  --osdi-state-draft-soft: #f6f8fa;
   --osdi-cell-border: #dedad1;
   --osdi-shadow: #000000;
   --osdi-bg: #ffffff;
@@ -154,6 +171,14 @@ html.dark {
   --osdi-danger-soft: rgba(248, 113, 113, 0.12);
   --osdi-amber: #fdba74;
   --osdi-amber-soft: rgba(251, 146, 60, 0.14);
+  --osdi-state-open: #3fb950;
+  --osdi-state-open-soft: rgba(46, 160, 67, 0.12);
+  --osdi-state-merged: #a371f7;
+  --osdi-state-merged-soft: rgba(163, 113, 247, 0.1);
+  --osdi-state-closed: #f85149;
+  --osdi-state-closed-soft: rgba(248, 81, 73, 0.1);
+  --osdi-state-draft: #8b949e;
+  --osdi-state-draft-soft: rgba(110, 118, 129, 0.12);
   --osdi-cell-border: #454545;
   --osdi-shadow: #8b5cf6;
   --osdi-bg: #0d0d0d;

@@ -1,7 +1,14 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { Thread, ThreadComment } from '../lib/types';
-import { contextFor, metaFixture, prThread, sigDxGroup, threadsFixture } from '../test/fixtures';
+import {
+  contextFor,
+  issueThread,
+  metaFixture,
+  prThread,
+  sigDxGroup,
+  threadsFixture,
+} from '../test/fixtures';
 import { fetchUrls, installFetchMock, jsonResponse, renderApp } from '../test/utils';
 
 function exploreHandler(url: URL) {
@@ -308,6 +315,113 @@ describe('Explore page', () => {
     expect(
       screen.queryByText(/Release Notes item one item two Run pnpm test before shipping\./),
     ).not.toBeInTheDocument();
+  });
+
+  it('aligns open, merged, closed, and draft state colors with GitHub semantics in cards and the drawer', async () => {
+    const stateThreads: Thread[] = [
+      {
+        ...prThread,
+        uri: 'gh:acme-core/engine#21',
+        number: 21,
+        title: 'Open green PR',
+        state: 'open',
+      },
+      {
+        ...prThread,
+        uri: 'gh:acme-core/engine#22',
+        number: 22,
+        title: 'Merged purple PR',
+        state: 'merged',
+      },
+      {
+        ...issueThread,
+        uri: 'gh:acme-core/engine#23',
+        number: 23,
+        title: 'Closed red issue',
+        state: 'closed',
+      },
+      {
+        ...prThread,
+        uri: 'gh:acme-core/engine#24',
+        number: 24,
+        title: 'Draft slate PR',
+        state: 'draft',
+      },
+    ];
+
+    installFetchMock({
+      handler: (url) => {
+        switch (url.pathname) {
+          case '/api/v1/meta':
+            return metaFixture;
+          case '/api/v1/threads':
+            return { ...threadsFixture, threads: stateThreads, total: stateThreads.length };
+          case '/api/v1/context': {
+            const uri = url.searchParams.get('uri') ?? '';
+            const thread = stateThreads.find((item) => item.uri === uri);
+            if (thread) {
+              return {
+                thread,
+                comments: [],
+                links: { outbound: [], inbound: [] },
+                responsible_groups: [sigDxGroup],
+              };
+            }
+            return contextFor(uri) ?? jsonResponse({ error: 'thread_not_found' }, 404);
+          }
+          default:
+            return undefined;
+        }
+      },
+    });
+
+    renderApp('/explore');
+    expect(await screen.findByText('Open green PR')).toBeInTheDocument();
+
+    const stateBadge = (title: string, state: string): Element => {
+      const card = screen.getByText(title).closest('li');
+      expect(card).not.toBeNull();
+      const badge = card?.querySelector(`[data-state="${state}"]`);
+      expect(badge).not.toBeNull();
+      return badge as Element;
+    };
+
+    const openBadge = stateBadge('Open green PR', 'open');
+    const mergedBadge = stateBadge('Merged purple PR', 'merged');
+    const closedBadge = stateBadge('Closed red issue', 'closed');
+    const draftBadge = stateBadge('Draft slate PR', 'draft');
+
+    expect(openBadge).toHaveClass('border-state-open', 'bg-state-open-soft', 'text-state-open');
+    expect(mergedBadge).toHaveClass(
+      'border-state-merged',
+      'bg-state-merged-soft',
+      'text-state-merged',
+    );
+    expect(closedBadge).toHaveClass(
+      'border-state-closed',
+      'bg-state-closed-soft',
+      'text-state-closed',
+    );
+    expect(draftBadge).toHaveClass('border-state-draft', 'bg-state-draft-soft', 'text-state-draft');
+    expect(
+      new Set([
+        openBadge.className,
+        mergedBadge.className,
+        closedBadge.className,
+        draftBadge.className,
+      ]).size,
+    ).toBe(4);
+
+    fireEvent.click(screen.getByText('Merged purple PR'));
+    const dialog = await screen.findByRole('dialog', { name: 'Thread context' });
+    await within(dialog).findByText('Merged purple PR');
+    const drawerBadge = dialog.querySelector('[data-state="merged"]');
+    expect(drawerBadge).not.toBeNull();
+    expect(drawerBadge).toHaveClass(
+      'border-state-merged',
+      'bg-state-merged-soft',
+      'text-state-merged',
+    );
   });
 
   it('opens a thread from the list and closes the drawer with Escape', async () => {

@@ -1063,14 +1063,12 @@ export function ContributorProofPage() {
                 </div>
               </div>
               <div className="relative flex flex-1 items-center justify-center overflow-hidden bg-surface-2 p-3 [background-image:radial-gradient(var(--osdi-grid)_1px,transparent_1px)] [background-size:18px_18px] sm:p-5">
-                <div className="w-full overflow-hidden rounded-[4px] border-2 border-line bg-surface shadow-brutal">
-                  <img
-                    src={cardPath}
-                    alt={t('proof.liveSvgAlt', { login: detail.login })}
-                    className="block h-auto w-full"
-                    data-testid="proof-card-image"
-                  />
-                </div>
+                <img
+                  src={cardPath}
+                  alt={t('proof.liveSvgAlt', { login: detail.login })}
+                  className="block h-auto w-full"
+                  data-testid="proof-card-image"
+                />
               </div>
               <p className="border-t border-line-soft px-4 py-3 text-[11px] leading-relaxed text-muted sm:px-5">
                 {t('proof.liveSvgDescA')}{' '}
