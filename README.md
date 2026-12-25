@@ -20,7 +20,7 @@
 
 Manage teams and repos in pull requests, unify GitHub and Discord into one public hub, and feed clean context to AI agents.
 
-[![Launch on OSDI Cloud (Recommended)](https://img.shields.io/badge/OSDI_Cloud_(Recommended)-Launch_Now_%E2%86%92-FFD23F?style=for-the-badge&logoColor=0D0D0D&labelColor=0D0D0D)](https://app.osdi.cloud)
+[![OSDI Cloud (Recommended)](https://img.shields.io/badge/OSDI_Cloud_(Recommended)-Launch_Now_%E2%86%92-FFD23F?style=for-the-badge&logoColor=0D0D0D&labelColor=0D0D0D)](https://app.osdi.cloud)
 
 [OSDI Cloud (Recommended)](https://app.osdi.cloud) · [Website (osdi.cloud)](https://osdi.cloud) · [Live Hub (osdi.xaclabs.dev)](https://osdi.xaclabs.dev) · [Live Config (xaclabs/.osdi)](https://github.com/xaclabs/.osdi) · [Reference](https://osdi.cloud/en/reference)
 
@@ -28,36 +28,42 @@ Manage teams and repos in pull requests, unify GitHub and Discord into one publi
 
 ---
 
+## Unified Community Hub
+
+One public, searchable hub across GitHub PRs, Issues, Discussions, and Discord — built for both humans and AI coding agents.
+
 <p align="center">
   <a href="https://osdi.xaclabs.dev">
-    <img src="docs/assets/screenshot-pulse.png" alt="OSDI Org Pulse & Contribution Heatmap" width="100%" />
+    <img src="docs/assets/screenshot-pulse.png" alt="OSDI Org Pulse and Contribution Heatmap" width="100%" />
   </a>
 </p>
 
-<table>
-  <tr>
-    <td width="50%">
-      <a href="https://osdi.xaclabs.dev/governance">
-        <img src="docs/assets/screenshot-governance.png" alt="OSDI PR-Driven Governance" width="100%" />
-      </a>
-    </td>
-    <td width="50%">
-      <a href="https://app.osdi.cloud">
-        <img src="docs/assets/screenshot-cloud.png" alt="OSDI Cloud Console" width="100%" />
-      </a>
-    </td>
-  </tr>
-</table>
+## PR-Driven Org Governance
+
+Declare maintainers, teams, repositories, and labels in `<org>/.osdi` YAML. Review every change in pull requests and sync live on push.
+
+<p align="center">
+  <a href="https://osdi.xaclabs.dev/governance">
+    <img src="docs/assets/screenshot-governance.png" alt="OSDI PR-Driven Organization Governance" width="100%" />
+  </a>
+</p>
+
+## Verifiable Contributor Proofs
+
+Live contributor dossiers, animated SVG README cards, and browser-verifiable Ed25519 credentials backed by public contribution records.
 
 <p align="center">
   <a href="https://osdi.xaclabs.dev/c/yufeiminds">
-    <img src="docs/assets/screenshot-contributor.png" alt="OSDI Verifiable Contributor Credential & Proof" width="100%" />
+    <img src="docs/assets/screenshot-contributor.png" alt="OSDI Verifiable Contributor Credential and Proof" width="100%" />
   </a>
 </p>
 
 ## Quick Start
 
-**OSDI Cloud (Recommended)** — Sign in at [app.osdi.cloud](https://app.osdi.cloud), install the read-only GitHub App, and initialize `<org>/.osdi` with zero repo secrets:
+**OSDI Cloud (Recommended)** — Zero repo secrets, managed hosting, and free custom domains:
+
+1. Sign in at **[app.osdi.cloud](https://app.osdi.cloud)** and install the read-only GitHub App on your organization.
+2. *(Optional)* Initialize `<org>/.osdi` for PR-driven governance:
 
 ```bash
 osdi init
