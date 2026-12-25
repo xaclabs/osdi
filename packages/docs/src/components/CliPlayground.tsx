@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react';
 import { getContent, type Lang } from '../i18n/content';
 import {
-  commandBinary,
   type CliArgSpec,
   type CliCommandSpec,
   type CliFlagSpec,
+  commandBinary,
 } from '../lib/cli-spec';
 
 interface Props {
