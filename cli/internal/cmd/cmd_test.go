@@ -604,7 +604,9 @@ func TestInitCLI(t *testing.T) {
 	}
 	target := filepath.Join(cwd, "acme-core", ".osdi")
 	if !strings.Contains(out, "Scaffolded") ||
-		!strings.Contains(out, "syncs them automatically") ||
+		!strings.Contains(out, "OSDI Cloud") ||
+		!strings.Contains(out, "https://app.osdi.cloud") ||
+		strings.Contains(out, "osdi setup") ||
 		strings.Contains(out, "osdi config push") {
 		t.Fatalf("init output = %q", out)
 	}

@@ -794,7 +794,7 @@
           "shorthand": "",
           "type": "string",
           "default": "",
-          "description": "Deployment target: cloudflare or none (default: cloudflare, or none when --endpoint is given without --deploy)",
+          "description": "Deployment target: none (default, OSDI Cloud / YAML only) or cloudflare (self-hosted)",
           "inherited": false
         },
         {
@@ -842,7 +842,7 @@
           "shorthand": "",
           "type": "string",
           "default": "",
-          "description": "Public OSDI endpoint URL (default: https://<domain> for cloudflare, else https://osdi.example.com)",
+          "description": "Public OSDI endpoint URL (default: https://<org>.osdi.cloud, or https://<domain> for cloudflare)",
           "inherited": false
         },
         {

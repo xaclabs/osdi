@@ -14,7 +14,7 @@ import (
 func runInitHuhForm(in io.Reader, out io.Writer, opts *ops.InitOptions, orgSpecified bool) error {
 	deploy := opts.Deploy
 	if deploy == "" {
-		deploy = "cloudflare"
+		deploy = "none"
 	}
 	org := opts.Org
 	displayName := opts.DisplayName
@@ -36,8 +36,8 @@ func runInitHuhForm(in io.Reader, out io.Writer, opts *ops.InitOptions, orgSpeci
 	if deploy == "cloudflare" && domain == "" && strings.TrimSpace(org) != "" {
 		domain = "contrib." + org + ".dev"
 	}
-	if deploy == "none" && endpoint == "" {
-		endpoint = "https://osdi.example.com"
+	if deploy == "none" && endpoint == "" && strings.TrimSpace(org) != "" {
+		endpoint = "https://" + strings.TrimSpace(org) + ".osdi.cloud"
 	}
 
 	orgField := huh.NewInput().
@@ -77,10 +77,10 @@ func runInitHuhForm(in io.Reader, out io.Writer, opts *ops.InitOptions, orgSpeci
 		huh.NewGroup(
 			huh.NewSelect[string]().
 				Title("How do you want to use OSDI?").
-				Description("Generates only public, git-committable files. Credentials and cloud provisioning live in `osdi setup`.").
+				Description("Generates only public, git-committable files. OSDI Cloud needs zero secrets; self-hosted credentials live in `osdi setup`.").
 				Options(
+					huh.NewOption("OSDI Cloud / existing hub (YAML only)", "none"),
 					huh.NewOption("Self-hosted (Cloudflare)", "cloudflare"),
-					huh.NewOption("Join existing server (YAML only)", "none"),
 				).
 				Value(&deploy),
 		),
@@ -95,8 +95,8 @@ func runInitHuhForm(in io.Reader, out io.Writer, opts *ops.InitOptions, orgSpeci
 		huh.NewGroup(
 			huh.NewInput().
 				Title("OSDI endpoint URL").
-				Description("Public URL of the existing OSDI server you are joining.").
-				Placeholder("https://osdi.example.com").
+				Description("Public URL of your OSDI Cloud hub or existing OSDI server.").
+				Placeholder("https://<org>.osdi.cloud").
 				Value(&endpoint),
 		).WithHideFunc(func() bool { return deploy != "none" }),
 		huh.NewGroup(
@@ -122,7 +122,7 @@ func runInitHuhForm(in io.Reader, out io.Writer, opts *ops.InitOptions, orgSpeci
 
 	opts.Deploy = strings.ToLower(strings.TrimSpace(deploy))
 	if opts.Deploy == "" {
-		opts.Deploy = "cloudflare"
+		opts.Deploy = "none"
 	}
 	opts.Org = strings.ToLower(strings.TrimSpace(org))
 	opts.DisplayName = strings.TrimSpace(displayName)
@@ -144,8 +144,8 @@ func runInitHuhForm(in io.Reader, out io.Writer, opts *ops.InitOptions, orgSpeci
 	} else {
 		opts.Domain = ""
 		opts.Backend = ""
-		if opts.Endpoint == "" {
-			opts.Endpoint = "https://osdi.example.com"
+		if opts.Endpoint == "" && opts.Org != "" {
+			opts.Endpoint = "https://" + opts.Org + ".osdi.cloud"
 		}
 	}
 	if opts.OSDIVersion == "" {

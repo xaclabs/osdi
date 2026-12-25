@@ -77,9 +77,9 @@ func validOrgName(org string) bool {
 	return true
 }
 
-// Scaffold writes a starter .osdi directory using the legacy defaults: no
-// deployment infrastructure, the default example endpoint, and no overwrite
-// unless force is true. It is a thin wrapper around ScaffoldWithOptions.
+// Scaffold writes a starter .osdi directory using the defaults: no deployment
+// infrastructure, the OSDI Cloud endpoint, and no overwrite unless force is
+// true. It is a thin wrapper around ScaffoldWithOptions.
 func Scaffold(org, dir string, force bool) ([]string, error) {
 	return ScaffoldWithOptions(InitOptions{
 		Org:    org,
@@ -132,7 +132,7 @@ func resolveInitOptions(opts InitOptions) (InitOptions, error) {
 
 	opts.Deploy = strings.ToLower(strings.TrimSpace(opts.Deploy))
 	if opts.Deploy == "" {
-		opts.Deploy = "cloudflare"
+		opts.Deploy = "none"
 	}
 	if opts.Deploy != "none" && opts.Deploy != "cloudflare" {
 		return opts, fmt.Errorf("invalid deploy target %q (expected none or cloudflare)", opts.Deploy)
@@ -166,7 +166,7 @@ func resolveInitOptions(opts InitOptions) (InitOptions, error) {
 		if opts.Deploy == "cloudflare" {
 			opts.Endpoint = "https://" + opts.Domain
 		} else {
-			opts.Endpoint = "https://osdi.example.com"
+			opts.Endpoint = "https://" + opts.Org + ".osdi.cloud"
 		}
 	}
 
@@ -434,8 +434,7 @@ permissions:
 
 jobs:
   validate:
-    name: Validate YAML (fork PRs only, no secrets)
-    if: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
+    name: Validate YAML (all PRs, zero secrets)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -449,25 +448,29 @@ jobs:
           #   with:
           #     go-version: "1.26"
 
-  plan:
-    name: Plan (trusted same-repository PRs)
-    if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pull-requests: write
-    steps:
-      - uses: actions/checkout@v4
-      - name: Plan OSDI changes and update sticky PR comment
-        uses: xaclabs/osdi/actions/osdi-plan@v1
-        with:
-          version: latest
-          run_plan: "true"
-          post_comment: "true"
-          # Never pass the repository-scoped github.token as plan_token: the
-          # built-in token lacks org team scopes. Use an org read token secret.
-          plan_token: ${{ secrets.OSDI_PLAN_TOKEN }}
-          comment_token: ${{ github.token }}
+  # Optional: post a live governance plan comment on trusted same-repo PRs.
+  # This requires an organization read token stored as the repository secret
+  # OSDI_PLAN_TOKEN. Never pass the repository-scoped github.token as
+  # plan_token: the built-in token lacks org team scopes.
+  # Freshly initialized repositories pass CI with zero GitHub Secrets.
+  #
+  # plan:
+  #   name: Plan (trusted same-repository PRs)
+  #   if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+  #   runs-on: ubuntu-latest
+  #   permissions:
+  #     contents: read
+  #     pull-requests: write
+  #   steps:
+  #     - uses: actions/checkout@v4
+  #     - name: Plan OSDI changes and update sticky PR comment
+  #       uses: xaclabs/osdi/actions/osdi-plan@v1
+  #       with:
+  #         version: latest
+  #         run_plan: "true"
+  #         post_comment: "true"
+  #         plan_token: ${{ secrets.OSDI_PLAN_TOKEN }}
+  #         comment_token: ${{ github.token }}
 `
 }
 

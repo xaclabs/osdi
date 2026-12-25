@@ -133,6 +133,62 @@ func TestInitEndpointWithoutDeployDefaultsNone(t *testing.T) {
 	}
 }
 
+func TestInitDefaultsToOSDICloud(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "demo-org", ".osdi")
+	out, _, err := execRoot(t, "init", "demo-org", "--dir", dir, "--non-interactive")
+	if err != nil {
+		t.Fatalf("init: %v", err)
+	}
+	if !strings.Contains(out, "Scaffolded") || !strings.Contains(out, "(9 files)") {
+		t.Fatalf("default init should scaffold 9 YAML-only files: %q", out)
+	}
+	if !strings.Contains(out, "Next steps:") ||
+		!strings.Contains(out, "OSDI Cloud") ||
+		!strings.Contains(out, "https://app.osdi.cloud") ||
+		!strings.Contains(out, "zero repository secrets required") {
+		t.Fatalf("default next steps should point to OSDI Cloud with zero secrets: %q", out)
+	}
+	if strings.Contains(out, "osdi setup") {
+		t.Fatalf("OSDI Cloud next steps must not tell the user to run osdi setup: %q", out)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "infra")); !os.IsNotExist(err) {
+		t.Fatalf("infra should not exist by default: %v", err)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "osdi.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "osdi_endpoint: https://demo-org.osdi.cloud") {
+		t.Fatalf("default endpoint should be OSDI Cloud:\n%s", data)
+	}
+	planYML, err := os.ReadFile(filepath.Join(dir, ".github/workflows/osdi-plan.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	planText := string(planYML)
+	if !strings.Contains(planText, `run_plan: "false"`) {
+		t.Fatalf("default workflow should validate with run_plan=false:\n%s", planText)
+	}
+	for _, line := range strings.Split(planText, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "#") {
+			continue
+		}
+		if strings.Contains(trimmed, "secrets.") {
+			t.Fatalf("default workflow must be zero-secret, found: %q", line)
+		}
+		if strings.Contains(trimmed, "head.repo.full_name") {
+			t.Fatalf("validate job must run on all PRs without a head-repo filter: %q", line)
+		}
+		if trimmed == "plan:" {
+			t.Fatalf("optional plan job must be commented out by default:\n%s", planText)
+		}
+	}
+	if _, _, err := execRoot(t, "validate", dir); err != nil {
+		t.Fatalf("validate scaffold: %v", err)
+	}
+}
+
 func TestInitRejectsInvalidDeploy(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), ".osdi")
 	_, _, err := execRoot(t, "init", "--org", "demo-org", "--deploy", "heroku", "--dir", dir, "--non-interactive")
