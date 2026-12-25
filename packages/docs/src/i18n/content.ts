@@ -479,9 +479,9 @@ const en: SiteContent = {
     titleAccent: 'like a product.',
     subtitle:
       'Manage teams and repos in pull requests, unify GitHub and Discord into one public hub, and feed clean context to AI agents.',
-    heroChips: ['Self-hosted & free', 'Read-only cloud', 'Open source (MIT)'],
-    primaryCta: 'Deploy Your Org',
-    secondaryCta: 'Live Demo',
+    heroChips: ['OSDI Cloud (Free)', 'Custom domains', 'Self-hostable (MIT)'],
+    primaryCta: 'Start on OSDI Cloud',
+    secondaryCta: 'Live Hub',
     terminal: {
       title: 'osdi',
       caption: 'Preview real CLI output.',
@@ -557,8 +557,8 @@ Profile: https://osdi.xaclabs.dev/c/alice-gh`,
     trustTitle: 'Free to run. Safe by default.',
     trust: [
       {
-        title: 'Free on your own Cloudflare',
-        body: 'Runs inside the Cloudflare free tier—no hosting fees and no vendor lock-in.',
+        title: 'Zero-ops OSDI Cloud or self-host',
+        body: 'Launch free on OSDI Cloud with custom domains and zero repo secrets—or self-host on your own Cloudflare anytime.',
       },
       {
         title: 'Public & read-only cloud',
@@ -570,9 +570,9 @@ Profile: https://osdi.xaclabs.dev/c/alice-gh`,
       },
     ],
     dogfoodKicker: 'Running in production',
-    dogfoodTitle: 'Explore a live instance first.',
+    dogfoodTitle: 'Explore a live hub first.',
     dogfoodBody:
-      'XaC Labs runs OSDI on itself. Browse our public platform or inspect the repository that configures it.',
+      'XaC Labs runs on OSDI Cloud with a custom domain. Browse our live hub or inspect the public .osdi config repo powering it.',
     dogfoodCards: [
       {
         badge: 'Live platform',
@@ -589,7 +589,7 @@ Profile: https://osdi.xaclabs.dev/c/alice-gh`,
         cta: 'View on GitHub',
       },
     ],
-    dogfoodPrimary: 'Deploy Your Org',
+    dogfoodPrimary: 'Get Started',
     dogfoodSecondary: 'Technical Reference',
   },
   governance: {
@@ -1325,8 +1325,8 @@ const zh: SiteContent = {
     titleAccent: '治理与协作中枢。',
     subtitle:
       '用 PR 管理组织权限与仓库，聚合 GitHub 与 Discord 形成公开门户，随时供社区与 AI 检索。',
-    heroChips: ['免费自托管', '云端只读', 'MIT 开源'],
-    primaryCta: '三步部署',
+    heroChips: ['OSDI Cloud 免费托管', '免费自定义域名', '可自托管 (MIT)'],
+    primaryCta: '免费开启 OSDI Cloud',
     secondaryCta: '线上演示',
     terminal: {
       title: 'osdi',
@@ -1403,8 +1403,8 @@ Profile: https://osdi.xaclabs.dev/c/alice-gh`,
     trustTitle: '免费运行，默认安全。',
     trust: [
       {
-        title: '免费跑在自己的 Cloudflare',
-        body: '完全落在 Cloudflare 免费额度内，没有月费，也没有平台锁定。',
+        title: '零运维云托管，也可随时自托管',
+        body: '在 OSDI Cloud 免费上线并绑定自定义域名，无需仓库密钥；随时可迁移自托管，零厂商锁定。',
       },
       {
         title: '云端只读，忽略私有仓库',
@@ -1416,8 +1416,9 @@ Profile: https://osdi.xaclabs.dev/c/alice-gh`,
       },
     ],
     dogfoodKicker: '真实运行中',
-    dogfoodTitle: '先逛线上实例，再决定部署。',
-    dogfoodBody: 'XaC Labs 自身就用 OSDI 运作。你可以直接打开线上平台，或查看驱动它的配置仓库。',
+    dogfoodTitle: '先逛线上实例，再快速接入。',
+    dogfoodBody:
+      'XaC Labs 自身就运行在 OSDI Cloud 并绑定了自定义域名。你可以直接打开线上平台，或查看驱动它的公开 .osdi 仓库。',
     dogfoodCards: [
       {
         badge: '线上站点',
@@ -1434,7 +1435,7 @@ Profile: https://osdi.xaclabs.dev/c/alice-gh`,
         cta: '在 GitHub 查看',
       },
     ],
-    dogfoodPrimary: '三步部署',
+    dogfoodPrimary: '快速开始',
     dogfoodSecondary: '技术参考',
   },
   governance: {

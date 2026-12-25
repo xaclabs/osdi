@@ -129,13 +129,13 @@ const barColors = ['var(--violet)', 'var(--coral)', 'var(--lilac)', 'var(--green
       </article>
 
       <!-- Contributor Profiles -->
-      <article class="neo-card p-5 sm:p-6 lg:col-span-7">
+      <article class="neo-card min-w-0 p-5 sm:p-6 lg:col-span-7">
         <h3 class="text-xl font-bold">{ins.contributorTitle}</h3>
         <p class="mt-2 text-sm leading-relaxed text-ink-muted">{ins.contributorBody}</p>
-        <div class="mt-5 grid gap-4 xl:grid-cols-[0.95fr_1.05fr]">
-          <div class="neo-card-flat bg-[var(--surface-muted)] p-4">
+        <div class="mt-5 grid min-w-0 gap-4 xl:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)]">
+          <div class="neo-card-flat min-w-0 bg-[var(--surface-muted)] p-4">
             <div class="flex items-center gap-3">
-              <span class="inline-flex h-12 w-12 items-center justify-center rounded-full border-2 border-line bg-[var(--violet)] text-lg font-bold text-[#0d0d0d]">
+              <span class="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full border-2 border-line bg-[var(--violet)] text-lg font-bold text-[#0d0d0d]">
                 {ins.contributorCard.login.charAt(0).toUpperCase()}
               </span>
               <div class="min-w-0">
@@ -152,8 +152,8 @@ const barColors = ['var(--violet)', 'var(--coral)', 'var(--lilac)', 'var(--green
               {ins.contributorCard.role}
             </p>
           </div>
-          <div class="flex flex-col gap-3">
-            <div class="overflow-hidden rounded-[4px] border-2 border-line">
+          <div class="flex min-w-0 flex-col gap-3">
+            <div class="min-w-0 overflow-hidden rounded-[4px] border-2 border-line">
               <div class="flex items-center justify-between gap-2 border-b-2 border-line bg-[var(--surface-muted)] px-3 py-1.5">
                 <span class="font-mono text-[0.64rem] font-bold uppercase tracking-[0.08em] text-ink-muted">README.md</span>
                 <button

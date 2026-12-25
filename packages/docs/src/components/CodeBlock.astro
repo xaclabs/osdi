@@ -15,8 +15,8 @@ const tokens = tokenizeCode(code, language);
 
 <pre
   class:list={[
-    'neo-code-block',
-    wrap ? 'whitespace-pre-wrap break-words' : 'whitespace-pre',
+    'neo-code-block min-w-0 max-w-full',
+    wrap ? 'whitespace-pre-wrap break-all [overflow-wrap:anywhere]' : 'whitespace-pre',
     className,
   ]}
   data-language={language}
