@@ -10,41 +10,54 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { useLocale } from '../i18n/LocaleContext';
+import type { MessageKey } from '../i18n/messages';
 import { cn, initials, safeColorHex } from '../lib/format';
+
+const STATE_STYLES: Record<string, string> = {
+  open: 'border-state-open bg-state-open-soft text-state-open',
+  merged: 'border-state-merged bg-state-merged-soft text-state-merged',
+  closed: 'border-state-closed bg-state-closed-soft text-state-closed',
+  draft: 'border-state-draft bg-state-draft-soft text-state-draft',
+  locked: 'border-amber bg-amber-soft text-amber',
+  archived: 'border-line-soft bg-surface-2 text-muted',
+};
+
+const STATE_DOTS: Record<string, string> = {
+  open: 'bg-state-open',
+  merged: 'bg-state-merged',
+  closed: 'bg-state-closed',
+  draft: 'bg-state-draft',
+  locked: 'bg-amber',
+  archived: 'bg-muted',
+};
+
+const STATE_LABELS: Record<string, MessageKey> = {
+  open: 'explore.state.open',
+  merged: 'explore.state.merged',
+  closed: 'explore.state.closed',
+  draft: 'explore.state.draft',
+  locked: 'explore.state.locked',
+  archived: 'explore.state.archived',
+};
 
 export function StateBadge({ state, className }: { state: string; className?: string }) {
   const { t } = useLocale();
   const normalized = state.toLowerCase();
-  const styles: Record<string, string> = {
-    open: 'border-line-soft bg-violet-soft text-violet-ink',
-    closed: 'border-line-soft bg-surface-2 text-muted',
-    merged: 'border-line-soft bg-coral-soft text-coral-ink',
-    locked: 'border-line-soft bg-amber-soft text-amber',
-    archived: 'border-line-soft bg-surface-2 text-muted',
-  };
-  const label =
-    normalized === 'open'
-      ? t('explore.state.open')
-      : normalized === 'closed'
-        ? t('explore.state.closed')
-        : normalized === 'merged'
-          ? t('explore.state.merged')
-          : normalized === 'locked'
-            ? t('explore.state.locked')
-            : normalized === 'archived'
-              ? t('explore.state.archived')
-              : normalized || 'unknown';
+  const labelKey = STATE_LABELS[normalized];
+  const label = labelKey ? t(labelKey) : normalized || 'unknown';
+  const dot = STATE_DOTS[normalized];
   return (
     <span
+      data-state={normalized}
       className={cn(
-        'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium capitalize',
-        styles[normalized] ?? 'border-line-soft bg-surface-2 text-muted',
+        'inline-flex items-center gap-1.5 rounded-full border-2 px-2.5 py-0.5 text-[11px] font-semibold capitalize leading-none',
+        STATE_STYLES[normalized] ?? 'border-line-soft bg-surface-2 text-muted',
         className,
       )}
     >
-      {normalized === 'open' && <span className="h-1.5 w-1.5 rounded-full bg-violet" />}
-      {normalized === 'merged' && <span className="h-1.5 w-1.5 rounded-full bg-coral" />}
-      {normalized === 'closed' && <span className="h-1.5 w-1.5 rounded-full bg-signal" />}
+      {dot ? (
+        <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', dot)} aria-hidden="true" />
+      ) : null}
       {label}
     </span>
   );
@@ -68,13 +81,13 @@ export function kindLabel(kind: string): string {
 export function KindIcon({ kind, className = 'h-4 w-4' }: { kind: string; className?: string }) {
   switch (kind) {
     case 'pr':
-      return <GitPullRequest className={cn(className, 'text-coral')} aria-hidden="true" />;
+      return <GitPullRequest className={className} aria-hidden="true" />;
     case 'issue':
-      return <CircleDot className={cn(className, 'text-signal')} aria-hidden="true" />;
+      return <CircleDot className={className} aria-hidden="true" />;
     case 'discussion':
-      return <MessagesSquare className={cn(className, 'text-violet')} aria-hidden="true" />;
+      return <MessagesSquare className={className} aria-hidden="true" />;
     case 'discord_post':
-      return <MessageCircle className={cn(className, 'text-violet')} aria-hidden="true" />;
+      return <MessageCircle className={className} aria-hidden="true" />;
     default:
       return <Hash className={className} aria-hidden="true" />;
   }
@@ -82,11 +95,12 @@ export function KindIcon({ kind, className = 'h-4 w-4' }: { kind: string; classN
 
 export function KindBadge({ kind, className }: { kind: string; className?: string }) {
   const { t } = useLocale();
+  // Kind is a neutral label so semantic state color is never ambiguous.
   const styles: Record<string, string> = {
-    pr: 'border-line-soft bg-coral-soft text-coral-ink',
-    issue: 'border-line-soft bg-signal-soft text-signal-ink',
-    discussion: 'border-line-soft bg-violet-soft text-violet-ink',
-    discord_post: 'border-line-soft bg-violet-soft text-violet-ink',
+    pr: 'border-line-soft bg-surface-2 text-muted',
+    issue: 'border-line-soft bg-surface-2 text-muted',
+    discussion: 'border-line-soft bg-surface-2 text-muted',
+    discord_post: 'border-line-soft bg-surface-2 text-muted',
   };
   const label =
     kind === 'pr'
