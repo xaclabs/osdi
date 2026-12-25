@@ -10,7 +10,7 @@ import (
 
 const schemaDirective = "# yaml-language-server: $schema=https://osdi.cloud/schemas/osdi-config.schema.json"
 
-var defaultOSDIVersion = "v0.3.0"
+var defaultOSDIVersion = "v0.3.1"
 
 // DefaultOSDIVersion returns the default OSDI release tag pinned by `osdi init`.
 func DefaultOSDIVersion() string {
