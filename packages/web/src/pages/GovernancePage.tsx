@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQueries } from '@tanstack/react-query';
 import {
   ArrowUpRight,
   Boxes,
@@ -34,7 +34,14 @@ import type { MessageKey } from '../i18n/messages';
 import { getOrg } from '../lib/api';
 import { formatDateTime, formatNumber, formatRelativeTime, shortSha } from '../lib/format';
 import { queryKeys } from '../lib/queries';
-import type { OrgGroup, OrgMember, OrgRepo } from '../lib/types';
+import type {
+  OrgGroup,
+  OrgMember,
+  OrgRepo,
+  OrgRepoLabel,
+  OrgSnapshot,
+  OrgSource,
+} from '../lib/types';
 import { safeExternalUrl } from '../lib/url';
 
 const SETTING_KEYS: Record<string, MessageKey> = {
@@ -79,9 +86,11 @@ function MemberChip({
 function GroupCard({
   group,
   membersByLogin,
+  orgBadge,
 }: {
   group: OrgGroup;
   membersByLogin: Map<string, OrgMember>;
+  orgBadge?: string;
 }) {
   const { t } = useLocale();
   const leads = group.leads ?? [];
@@ -103,6 +112,11 @@ function GroupCard({
       <div className="flex flex-wrap items-center gap-2">
         <GroupKindBadge kind={group.kind} />
         <h3 className="font-mono text-sm font-semibold text-ink">{group.key}</h3>
+        {orgBadge ? (
+          <span className="rounded-full border border-line-soft bg-surface px-2 py-0.5 font-mono text-[10px] text-muted">
+            {orgBadge}
+          </span>
+        ) : null}
         {group.github_team ? (
           <span className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-line-soft bg-signal-soft px-2 py-0.5 font-mono text-[10px] text-signal-ink">
             <GitHubMark className="h-3 w-3" />
@@ -323,35 +337,115 @@ function RepoCard({ repo, groupLabel }: { repo: OrgRepo; groupLabel: (key: strin
   );
 }
 
-export function GovernancePage() {
-  const { orgs, selectedOrg, setSelectedOrg, metaLoading } = useOrg();
-  const { t, locale } = useLocale();
-  const defaultOrg = (orgs.find((org) => org.commit_sha !== null) ?? orgs[0])?.github_org ?? null;
-  const governanceOrg = selectedOrg ?? defaultOrg;
+interface AggregatedMember {
+  id: string;
+  key: string;
+  name?: string | null;
+  github_login?: string | null;
+  bio?: string | null;
+  roles: Array<{ org: string; role: string }>;
+  identities: Record<string, unknown>;
+}
 
-  const orgQuery = useQuery({
-    queryKey: queryKeys.org(governanceOrg ?? 'none'),
-    queryFn: () => getOrg(governanceOrg as string),
-    enabled: Boolean(governanceOrg),
-    staleTime: 60_000,
-  });
-
-  const snapshot = orgQuery.data;
-  const orgWebsiteUrl = safeExternalUrl(snapshot?.organization.website);
-  const commitUrl = snapshot
-    ? safeExternalUrl(
-        `https://github.com/${snapshot.github_org}/.osdi/commit/${snapshot.commit_sha}`,
-      )
-    : null;
+function buildAggregatedView(snapshots: OrgSnapshot[]) {
   const membersByLogin = new Map<string, OrgMember>();
-  if (snapshot) {
-    for (const member of snapshot.members) {
-      if (member.github_login) membersByLogin.set(member.github_login.toLowerCase(), member);
+  const memberMap = new Map<string, AggregatedMember>();
+  const groups: Array<{ org: string; group: OrgGroup }> = [];
+  const repos: Array<{ org: string; repo: OrgRepo; groupMap: Map<string, OrgGroup> }> = [];
+  const sources: Array<{ org: string; source: OrgSource; groupMap: Map<string, OrgGroup> }> = [];
+  const labelMap = new Map<string, OrgRepoLabel>();
+
+  for (const snapshot of snapshots) {
+    const groupMap = new Map((snapshot.groups ?? []).map((group) => [group.key, group]));
+    for (const member of snapshot.members ?? []) {
+      if (member.github_login && !membersByLogin.has(member.github_login.toLowerCase())) {
+        membersByLogin.set(member.github_login.toLowerCase(), member);
+      }
+      const id = (member.github_login || member.key).toLowerCase();
+      const existing = memberMap.get(id);
+      if (existing) {
+        if (!existing.name && member.name) existing.name = member.name;
+        if (!existing.bio && member.bio) existing.bio = member.bio;
+        if (member.org_role) {
+          existing.roles.push({ org: snapshot.github_org, role: member.org_role });
+        }
+        Object.assign(existing.identities, member.identities ?? {});
+      } else {
+        memberMap.set(id, {
+          id,
+          key: member.key,
+          name: member.name,
+          github_login: member.github_login,
+          bio: member.bio,
+          roles: member.org_role ? [{ org: snapshot.github_org, role: member.org_role }] : [],
+          identities: { ...(member.identities ?? {}) },
+        });
+      }
+    }
+    for (const group of snapshot.groups ?? []) {
+      groups.push({ org: snapshot.github_org, group });
+    }
+    for (const repo of snapshot.repos ?? []) {
+      repos.push({ org: snapshot.github_org, repo, groupMap });
+    }
+    for (const source of snapshot.sources ?? []) {
+      sources.push({ org: snapshot.github_org, source, groupMap });
+    }
+    for (const label of snapshot.labels ?? []) {
+      const key = label.name.toLowerCase();
+      if (!labelMap.has(key)) labelMap.set(key, label);
     }
   }
-  const groupByKey = new Map((snapshot?.groups ?? []).map((group) => [group.key, group]));
-  const groupLabel = (key: string) => {
-    const group = groupByKey.get(key);
+
+  return {
+    membersByLogin,
+    members: Array.from(memberMap.values()),
+    groups,
+    repos,
+    sources,
+    labels: Array.from(labelMap.values()),
+  };
+}
+
+export function GovernancePage() {
+  const { meta, orgs, selectedOrg, setSelectedOrg, metaLoading } = useOrg();
+  const { t, locale } = useLocale();
+  const syncedOrgs = orgs.filter((org) => org.commit_sha !== null);
+  const targetOrgs = selectedOrg
+    ? [selectedOrg]
+    : syncedOrgs.length > 0
+      ? syncedOrgs.map((org) => org.github_org)
+      : orgs.length > 0
+        ? [orgs[0].github_org]
+        : [];
+
+  const orgQueries = useQueries({
+    queries: targetOrgs.map((org) => ({
+      queryKey: queryKeys.org(org),
+      queryFn: () => getOrg(org),
+      enabled: Boolean(org),
+      staleTime: 60_000,
+    })),
+  });
+
+  const isLoading = orgQueries.length > 0 && orgQueries.every((query) => query.isLoading);
+  const firstError = orgQueries.find((query) => query.error)?.error ?? null;
+  const snapshots = orgQueries
+    .map((query) => query.data)
+    .filter((item): item is OrgSnapshot => Boolean(item));
+  const isAggregated = selectedOrg === null && snapshots.length > 1;
+  const singleSnapshot = !isAggregated ? (snapshots[0] ?? null) : null;
+  const aggregated = snapshots.length > 0 ? buildAggregatedView(snapshots) : null;
+  const orgWebsiteUrl = safeExternalUrl(singleSnapshot?.organization.website);
+  const commitUrl = singleSnapshot
+    ? safeExternalUrl(
+        `https://github.com/${singleSnapshot.github_org}/.osdi/commit/${singleSnapshot.commit_sha}`,
+      )
+    : null;
+  const singleOrgLabel = selectedOrg ?? targetOrgs[0] ?? null;
+
+  const formatGroupLabel = (groupMap: Map<string, OrgGroup>, key: string) => {
+    const group = groupMap.get(key);
     return group ? `${group.key} · ${group.kind ?? 'group'}` : key;
   };
 
@@ -364,8 +458,26 @@ export function GovernancePage() {
         description={t('governance.description')}
         actions={
           <div className="flex flex-wrap items-center gap-1.5">
+            {orgs.length > 1 ? (
+              <button
+                type="button"
+                onClick={() => setSelectedOrg(null)}
+                className={`inline-flex items-center gap-2 rounded-[4px] border-2 px-3 py-1.5 text-xs font-semibold transition ${
+                  selectedOrg === null
+                    ? 'border-line bg-violet-soft text-violet-ink shadow-brutal-sm'
+                    : 'border-line bg-surface text-muted shadow-brutal-sm hover:-translate-y-0.5 hover:bg-surface-2 hover:text-ink'
+                }`}
+              >
+                <span>{t('governance.allOrgs')}</span>
+                <span className="rounded border border-line-soft bg-surface px-1 font-mono text-[10px] text-muted">
+                  {orgs.length}
+                </span>
+              </button>
+            ) : null}
             {orgs.map((org) => {
-              const active = org.github_org === governanceOrg;
+              const active =
+                selectedOrg === org.github_org ||
+                (orgs.length === 1 && singleSnapshot?.github_org === org.github_org);
               return (
                 <button
                   key={org.github_org}
@@ -388,7 +500,7 @@ export function GovernancePage() {
         }
       />
 
-      {!governanceOrg && !metaLoading ? (
+      {targetOrgs.length === 0 && !metaLoading ? (
         <Panel>
           <EmptyState
             title={t('governance.noOrgsTitle')}
@@ -398,16 +510,24 @@ export function GovernancePage() {
         </Panel>
       ) : null}
 
-      {governanceOrg && orgQuery.isLoading ? (
-        <LoadingState label={t('governance.loading', { org: governanceOrg })} />
+      {targetOrgs.length > 0 && isLoading ? (
+        <LoadingState
+          label={
+            selectedOrg
+              ? t('governance.loading', { org: selectedOrg })
+              : t('governance.allOrgsLoading')
+          }
+        />
       ) : null}
 
-      {governanceOrg && orgQuery.error ? (
+      {targetOrgs.length > 0 && !isLoading && snapshots.length === 0 && firstError ? (
         <div className="space-y-3">
           <ErrorState
-            error={orgQuery.error}
-            title={t('governance.errorTitle', { org: governanceOrg })}
-            onRetry={() => void orgQuery.refetch()}
+            error={firstError}
+            title={t('governance.errorTitle', { org: singleOrgLabel ?? '' })}
+            onRetry={() => {
+              for (const query of orgQueries) void query.refetch();
+            }}
           />
           <p className="px-1 text-xs text-muted">
             {t('governance.errorHintBefore')}
@@ -419,124 +539,209 @@ export function GovernancePage() {
         </div>
       ) : null}
 
-      {snapshot ? (
+      {aggregated ? (
         <div className="space-y-5">
-          <Panel className="overflow-hidden">
-            <div className="h-1.5 w-full bg-gradient-to-r from-violet via-coral to-signal" />
-            <div className="p-5 sm:p-6">
-              <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-xl font-bold tracking-tight text-ink sm:text-2xl">
-                      {snapshot.organization.display_name || snapshot.github_org}
-                    </h2>
-                    <span className="rounded-full border border-line-soft bg-surface-2 px-2.5 py-0.5 font-mono text-[11px] text-muted">
-                      {snapshot.github_org}
-                    </span>
-                  </div>
-                  {snapshot.organization.description ? (
+          {isAggregated ? (
+            <Panel className="overflow-hidden">
+              <div className="h-1.5 w-full bg-gradient-to-r from-violet via-coral to-signal" />
+              <div className="p-5 sm:p-6">
+                <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="text-xl font-bold tracking-tight text-ink sm:text-2xl">
+                        {meta?.site_name || t('governance.allOrgs')}
+                      </h2>
+                      <span className="rounded-full border border-line-soft bg-surface-2 px-2.5 py-0.5 font-mono text-[11px] text-muted">
+                        {snapshots.length === 1
+                          ? t('governance.orgCountOne', { count: snapshots.length })
+                          : t('governance.orgCountMany', { count: snapshots.length })}
+                      </span>
+                    </div>
                     <p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted">
-                      {snapshot.organization.description}
+                      {t('governance.allOrgsSubtitle', { count: snapshots.length })}
                     </p>
-                  ) : null}
-                  <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted">
-                    {orgWebsiteUrl ? (
+                  </div>
+                  <div className="flex flex-wrap gap-2 lg:justify-end">
+                    {snapshots.map((item) => {
+                      const itemCommitUrl = safeExternalUrl(
+                        `https://github.com/${item.github_org}/.osdi/commit/${item.commit_sha}`,
+                      );
+                      return (
+                        <div
+                          key={item.github_org}
+                          className="inline-flex items-center gap-1.5 rounded-[4px] border border-line-soft bg-surface-2 px-2.5 py-1.5 text-xs"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => setSelectedOrg(item.github_org)}
+                            className="font-semibold text-ink transition hover:text-violet-ink"
+                          >
+                            {item.organization.display_name || item.github_org}
+                          </button>
+                          <span className="text-line-soft">·</span>
+                          {itemCommitUrl ? (
+                            <a
+                              href={itemCommitUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 font-mono text-[11px] text-signal-ink transition hover:underline"
+                            >
+                              {item.github_org}/.osdi @ {shortSha(item.commit_sha)}
+                              <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                            </a>
+                          ) : (
+                            <span className="font-mono text-[11px] text-signal-ink">
+                              {item.github_org}/.osdi @ {shortSha(item.commit_sha)}
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+                  <InlineStat
+                    label={t('governance.stat.members')}
+                    value={formatNumber(aggregated.members.length)}
+                  />
+                  <InlineStat
+                    label={t('governance.stat.groups')}
+                    value={formatNumber(aggregated.groups.length)}
+                  />
+                  <InlineStat
+                    label={t('governance.stat.repos')}
+                    value={formatNumber(aggregated.repos.length)}
+                  />
+                  <InlineStat
+                    label={t('governance.stat.sources')}
+                    value={formatNumber(aggregated.sources.length)}
+                  />
+                  <InlineStat
+                    label={t('governance.stat.labels')}
+                    value={formatNumber(aggregated.labels.length)}
+                  />
+                </div>
+              </div>
+            </Panel>
+          ) : singleSnapshot ? (
+            <Panel className="overflow-hidden">
+              <div className="h-1.5 w-full bg-gradient-to-r from-violet via-coral to-signal" />
+              <div className="p-5 sm:p-6">
+                <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="text-xl font-bold tracking-tight text-ink sm:text-2xl">
+                        {singleSnapshot.organization.display_name || singleSnapshot.github_org}
+                      </h2>
+                      <span className="rounded-full border border-line-soft bg-surface-2 px-2.5 py-0.5 font-mono text-[11px] text-muted">
+                        {singleSnapshot.github_org}
+                      </span>
+                    </div>
+                    {singleSnapshot.organization.description ? (
+                      <p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted">
+                        {singleSnapshot.organization.description}
+                      </p>
+                    ) : null}
+                    <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted">
+                      {orgWebsiteUrl ? (
+                        <a
+                          href={orgWebsiteUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1.5 text-violet-ink transition hover:text-coral-ink"
+                        >
+                          <Globe className="h-3.5 w-3.5" aria-hidden="true" />
+                          {orgWebsiteUrl.replace(/^https?:\/\//, '')}
+                        </a>
+                      ) : null}
+                      {singleSnapshot.organization.discussion_repo ? (
+                        <span className="inline-flex items-center gap-1.5">
+                          <TagIcon className="h-3.5 w-3.5 text-muted" aria-hidden="true" />
+                          {t('governance.discussions')}{' '}
+                          <span className="font-mono text-ink">
+                            {singleSnapshot.organization.discussion_repo}
+                          </span>
+                        </span>
+                      ) : null}
+                      <span className="text-line-soft">·</span>
+                      <span title={formatDateTime(singleSnapshot.pushed_at, locale)}>
+                        {t('governance.pushed', {
+                          time: formatRelativeTime(singleSnapshot.pushed_at, locale),
+                        })}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 flex-col items-start gap-2 lg:items-end">
+                    {commitUrl ? (
                       <a
-                        href={orgWebsiteUrl}
+                        href={commitUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1.5 text-violet-ink transition hover:text-coral-ink"
+                        className="inline-flex items-center gap-2 rounded-[4px] border border-line-soft bg-signal-soft px-3 py-1.5 font-mono text-[11px] text-signal-ink transition hover:border-signal"
                       >
-                        <Globe className="h-3.5 w-3.5" aria-hidden="true" />
-                        {orgWebsiteUrl.replace(/^https?:\/\//, '')}
+                        <GitHubMark className="h-3.5 w-3.5" />
+                        {singleSnapshot.github_org}/.osdi @ {shortSha(singleSnapshot.commit_sha)}
+                        <ExternalLink className="h-3 w-3" aria-hidden="true" />
                       </a>
-                    ) : null}
-                    {snapshot.organization.discussion_repo ? (
-                      <span className="inline-flex items-center gap-1.5">
-                        <TagIcon className="h-3.5 w-3.5 text-muted" aria-hidden="true" />
-                        {t('governance.discussions')}{' '}
-                        <span className="font-mono text-ink">
-                          {snapshot.organization.discussion_repo}
-                        </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-2 rounded-[4px] border border-line-soft bg-signal-soft px-3 py-1.5 font-mono text-[11px] text-signal-ink">
+                        <GitHubMark className="h-3.5 w-3.5" />
+                        {singleSnapshot.github_org}/.osdi @ {shortSha(singleSnapshot.commit_sha)}
                       </span>
-                    ) : null}
-                    <span className="text-line-soft">·</span>
-                    <span title={formatDateTime(snapshot.pushed_at, locale)}>
-                      {t('governance.pushed', {
-                        time: formatRelativeTime(snapshot.pushed_at, locale),
-                      })}
-                    </span>
+                    )}
+                    <div className="flex flex-wrap gap-1.5 lg:justify-end">
+                      <span
+                        className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${
+                          singleSnapshot.organization.manage_org_members
+                            ? 'border-line-soft bg-amber-soft text-amber'
+                            : 'border-line-soft bg-surface-2 text-muted'
+                        }`}
+                        title={t('governance.manageMembersTitle')}
+                      >
+                        manage_org_members:{' '}
+                        {String(Boolean(singleSnapshot.organization.manage_org_members))}
+                      </span>
+                      <span
+                        className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${
+                          singleSnapshot.organization.prune_unmanaged_labels
+                            ? 'border-line-soft bg-amber-soft text-amber'
+                            : 'border-line-soft bg-surface-2 text-muted'
+                        }`}
+                        title={t('governance.pruneLabelsTitle')}
+                      >
+                        prune_unmanaged_labels:{' '}
+                        {String(Boolean(singleSnapshot.organization.prune_unmanaged_labels))}
+                      </span>
+                    </div>
                   </div>
                 </div>
-                <div className="flex shrink-0 flex-col items-start gap-2 lg:items-end">
-                  {commitUrl ? (
-                    <a
-                      href={commitUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-2 rounded-[4px] border border-line-soft bg-signal-soft px-3 py-1.5 font-mono text-[11px] text-signal-ink transition hover:border-signal"
-                    >
-                      <GitHubMark className="h-3.5 w-3.5" />
-                      {snapshot.github_org}/.osdi @ {shortSha(snapshot.commit_sha)}
-                      <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                    </a>
-                  ) : (
-                    <span className="inline-flex items-center gap-2 rounded-[4px] border border-line-soft bg-signal-soft px-3 py-1.5 font-mono text-[11px] text-signal-ink">
-                      <GitHubMark className="h-3.5 w-3.5" />
-                      {snapshot.github_org}/.osdi @ {shortSha(snapshot.commit_sha)}
-                    </span>
-                  )}
-                  <div className="flex flex-wrap gap-1.5 lg:justify-end">
-                    <span
-                      className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${
-                        snapshot.organization.manage_org_members
-                          ? 'border-line-soft bg-amber-soft text-amber'
-                          : 'border-line-soft bg-surface-2 text-muted'
-                      }`}
-                      title={t('governance.manageMembersTitle')}
-                    >
-                      manage_org_members:{' '}
-                      {String(Boolean(snapshot.organization.manage_org_members))}
-                    </span>
-                    <span
-                      className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${
-                        snapshot.organization.prune_unmanaged_labels
-                          ? 'border-line-soft bg-amber-soft text-amber'
-                          : 'border-line-soft bg-surface-2 text-muted'
-                      }`}
-                      title={t('governance.pruneLabelsTitle')}
-                    >
-                      prune_unmanaged_labels:{' '}
-                      {String(Boolean(snapshot.organization.prune_unmanaged_labels))}
-                    </span>
-                  </div>
-                </div>
-              </div>
 
-              <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-                <InlineStat
-                  label={t('governance.stat.members')}
-                  value={formatNumber(snapshot.members.length)}
-                />
-                <InlineStat
-                  label={t('governance.stat.groups')}
-                  value={formatNumber(snapshot.groups.length)}
-                />
-                <InlineStat
-                  label={t('governance.stat.repos')}
-                  value={formatNumber(snapshot.repos.length)}
-                />
-                <InlineStat
-                  label={t('governance.stat.sources')}
-                  value={formatNumber(snapshot.sources.length)}
-                />
-                <InlineStat
-                  label={t('governance.stat.labels')}
-                  value={formatNumber(snapshot.labels?.length ?? 0)}
-                />
+                <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+                  <InlineStat
+                    label={t('governance.stat.members')}
+                    value={formatNumber(singleSnapshot.members.length)}
+                  />
+                  <InlineStat
+                    label={t('governance.stat.groups')}
+                    value={formatNumber(singleSnapshot.groups.length)}
+                  />
+                  <InlineStat
+                    label={t('governance.stat.repos')}
+                    value={formatNumber(singleSnapshot.repos.length)}
+                  />
+                  <InlineStat
+                    label={t('governance.stat.sources')}
+                    value={formatNumber(singleSnapshot.sources.length)}
+                  />
+                  <InlineStat
+                    label={t('governance.stat.labels')}
+                    value={formatNumber(singleSnapshot.labels?.length ?? 0)}
+                  />
+                </div>
               </div>
-            </div>
-          </Panel>
+            </Panel>
+          ) : null}
 
           <Panel>
             <PanelHeader
@@ -545,11 +750,11 @@ export function GovernancePage() {
               icon={<Network className="h-4 w-4" aria-hidden="true" />}
               actions={
                 <span className="rounded-full border border-line-soft bg-surface-2 px-2 py-0.5 font-mono text-[10px] text-muted">
-                  {snapshot.groups.length}
+                  {aggregated.groups.length}
                 </span>
               }
             />
-            {snapshot.groups.length === 0 ? (
+            {aggregated.groups.length === 0 ? (
               <EmptyState
                 title={t('governance.groupsEmptyTitle')}
                 description={t('governance.groupsEmptyDesc')}
@@ -557,8 +762,13 @@ export function GovernancePage() {
               />
             ) : (
               <div className="grid gap-4 p-4 sm:p-5 lg:grid-cols-2">
-                {snapshot.groups.map((group) => (
-                  <GroupCard key={group.key} group={group} membersByLogin={membersByLogin} />
+                {aggregated.groups.map(({ org, group }) => (
+                  <GroupCard
+                    key={`${org}:${group.key}`}
+                    group={group}
+                    membersByLogin={aggregated.membersByLogin}
+                    orgBadge={isAggregated ? org : undefined}
+                  />
                 ))}
               </div>
             )}
@@ -571,11 +781,11 @@ export function GovernancePage() {
               icon={<Users className="h-4 w-4" aria-hidden="true" />}
               actions={
                 <span className="rounded-full border border-line-soft bg-surface-2 px-2 py-0.5 font-mono text-[10px] text-muted">
-                  {snapshot.members.length}
+                  {aggregated.members.length}
                 </span>
               }
             />
-            {snapshot.members.length === 0 ? (
+            {aggregated.members.length === 0 ? (
               <EmptyState
                 title={t('governance.membersEmptyTitle')}
                 description={t('governance.membersEmptyDesc')}
@@ -583,12 +793,12 @@ export function GovernancePage() {
               />
             ) : (
               <div className="grid gap-3 p-4 sm:grid-cols-2 sm:p-5 xl:grid-cols-3">
-                {snapshot.members.map((member) => {
+                {aggregated.members.map((member) => {
                   const login = member.github_login || member.key;
                   const identities = Object.entries(member.identities ?? {});
                   return (
                     <div
-                      key={member.key}
+                      key={member.id}
                       className="flex items-start gap-3 rounded-[4px] border border-line-soft bg-surface-2 p-3.5"
                     >
                       <ContributorAvatar login={login} size="md" />
@@ -606,7 +816,13 @@ export function GovernancePage() {
                               {member.name || member.key}
                             </span>
                           )}
-                          {member.org_role ? <RoleBadge role={member.org_role} /> : null}
+                          {member.roles.map(({ org, role }) => (
+                            <RoleBadge
+                              key={`${org}:${role}`}
+                              role={role}
+                              org={isAggregated ? org : undefined}
+                            />
+                          ))}
                         </div>
                         <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-muted">
                           {member.github_login ? (
@@ -644,11 +860,11 @@ export function GovernancePage() {
               icon={<Boxes className="h-4 w-4" aria-hidden="true" />}
               actions={
                 <span className="rounded-full border border-line-soft bg-surface-2 px-2 py-0.5 font-mono text-[10px] text-muted">
-                  {snapshot.repos.length}
+                  {aggregated.repos.length}
                 </span>
               }
             />
-            {snapshot.repos.length === 0 ? (
+            {aggregated.repos.length === 0 ? (
               <EmptyState
                 title={t('governance.reposEmptyTitle')}
                 description={t('governance.reposEmptyDesc')}
@@ -656,8 +872,12 @@ export function GovernancePage() {
               />
             ) : (
               <div className="grid gap-4 p-4 sm:p-5 xl:grid-cols-2">
-                {snapshot.repos.map((repo) => (
-                  <RepoCard key={repo.full_name || repo.name} repo={repo} groupLabel={groupLabel} />
+                {aggregated.repos.map(({ org, repo, groupMap }) => (
+                  <RepoCard
+                    key={`${org}:${repo.full_name || repo.name}`}
+                    repo={repo}
+                    groupLabel={(key) => formatGroupLabel(groupMap, key)}
+                  />
                 ))}
               </div>
             )}
@@ -671,11 +891,11 @@ export function GovernancePage() {
                 icon={<Radio className="h-4 w-4" aria-hidden="true" />}
                 actions={
                   <span className="rounded-full border border-line-soft bg-surface-2 px-2 py-0.5 font-mono text-[10px] text-muted">
-                    {snapshot.sources.length}
+                    {aggregated.sources.length}
                   </span>
                 }
               />
-              {snapshot.sources.length === 0 ? (
+              {aggregated.sources.length === 0 ? (
                 <EmptyState
                   title={t('governance.sourcesEmptyTitle')}
                   description={t('governance.sourcesEmptyDesc')}
@@ -683,12 +903,12 @@ export function GovernancePage() {
                 />
               ) : (
                 <div className="space-y-3 p-4 sm:p-5">
-                  {snapshot.sources.map((source) => {
-                    const group = source.group_key ? groupByKey.get(source.group_key) : undefined;
+                  {aggregated.sources.map(({ org, source, groupMap }) => {
+                    const group = source.group_key ? groupMap.get(source.group_key) : undefined;
                     const isSlack = source.provider.toLowerCase() === 'slack';
                     return (
                       <div
-                        key={`${source.provider}:${source.space_id}:${source.channel_id}`}
+                        key={`${org}:${source.provider}:${source.space_id}:${source.channel_id}`}
                         className="rounded-[4px] border border-line-soft bg-surface-2 p-4"
                       >
                         <div className="flex flex-wrap items-center gap-2">
@@ -706,6 +926,11 @@ export function GovernancePage() {
                             )}
                           </span>
                           <span className="text-sm font-semibold text-ink">{source.name}</span>
+                          {isAggregated ? (
+                            <span className="rounded-full border border-line-soft bg-surface px-2 py-0.5 font-mono text-[10px] text-muted">
+                              {org}
+                            </span>
+                          ) : null}
                           <span className="rounded-[4px] border border-line-soft bg-surface px-1.5 py-0.5 font-mono text-[10px] uppercase text-muted">
                             {source.provider}
                           </span>
@@ -751,11 +976,11 @@ export function GovernancePage() {
                 icon={<TagIcon className="h-4 w-4" aria-hidden="true" />}
                 actions={
                   <span className="rounded-full border border-line-soft bg-surface-2 px-2 py-0.5 font-mono text-[10px] text-muted">
-                    {snapshot.labels?.length ?? 0}
+                    {aggregated.labels.length}
                   </span>
                 }
               />
-              {!snapshot.labels || snapshot.labels.length === 0 ? (
+              {aggregated.labels.length === 0 ? (
                 <EmptyState
                   title={t('governance.labelsEmptyTitle')}
                   description={t('governance.labelsEmptyDesc')}
@@ -763,7 +988,7 @@ export function GovernancePage() {
                 />
               ) : (
                 <div className="flex flex-wrap gap-2 p-4 sm:p-5">
-                  {snapshot.labels.map((label) => (
+                  {aggregated.labels.map((label) => (
                     <LabelChip
                       key={label.name}
                       name={label.name}

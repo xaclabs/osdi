@@ -529,6 +529,11 @@ const en = {
   'governance.title': 'Organization Structure',
   'governance.description':
     "Live organization structure synced from each org's .osdi repository — groups, repositories, labels, and community channels.",
+  'governance.allOrgs': 'All Orgs',
+  'governance.allOrgsSubtitle': 'Aggregated governance across {count} synced organizations',
+  'governance.allOrgsLoading': 'Loading governance snapshots…',
+  'governance.orgCountOne': '{count} org',
+  'governance.orgCountMany': '{count} orgs',
   'governance.noOrgsTitle': 'No organizations configured',
   'governance.noOrgsDesc':
     'Configure an organization and sync its .osdi YAML from GitHub to see governance structure here.',
@@ -1121,6 +1126,11 @@ const zh: Record<MessageKey, string> = {
   'governance.eyebrow': '组织治理',
   'governance.title': '组织结构',
   'governance.description': '同步自各组织 .osdi 仓库的实时架构——包含小组、仓库、标签与社区频道。',
+  'governance.allOrgs': '全部组织',
+  'governance.allOrgsSubtitle': '汇总展示 {count} 个已同步组织的治理架构',
+  'governance.allOrgsLoading': '正在加载组织治理快照…',
+  'governance.orgCountOne': '{count} 个组织',
+  'governance.orgCountMany': '{count} 个组织',
   'governance.noOrgsTitle': '尚未配置组织',
   'governance.noOrgsDesc': '配置组织并从 GitHub 同步其 .osdi YAML 后，即可在此查看组织架构。',
   'governance.loading': '正在加载 {org} 治理快照…',

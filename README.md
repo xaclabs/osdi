@@ -4,7 +4,7 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-dark.svg" />
     <source media="(prefers-color-scheme: light)" srcset="docs/assets/hero-light.svg" />
-    <img alt="OSDI — Open-Source Developer Infrastructure" src="docs/assets/hero-light.svg" width="100%" />
+    <img alt="OSDI — Open-Source Developer Infrastructure" src="docs/assets/hero-light.svg" width="720" />
   </picture>
 </a>
 
