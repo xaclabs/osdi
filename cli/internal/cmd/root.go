@@ -58,26 +58,45 @@ dual-mode human/machine output.`,
 	root.PersistentFlags().String("format", "", "Output format: md, json, jsonl, human (auto-detects TTY)")
 	root.PersistentFlags().Int("max-chars", 0, "Hard truncate output to at most N characters for LLM context budgets (0 = off)")
 
-	root.AddCommand(newValidateCmd())
-	root.AddCommand(newPlanCmd())
-	root.AddCommand(newApplyCmd())
-	root.AddCommand(newInitCmd())
-	root.AddCommand(newSetupCmd())
-	root.AddCommand(newBackfillCmd())
-	root.AddCommand(newTUICmd())
-	root.AddCommand(newLLMGuideCmd())
-	root.AddCommand(newSearchCmd())
-	root.AddCommand(newContextCmd())
-	root.AddCommand(newTriageCmd())
-	root.AddCommand(newListKindCmd("issues", "issue", "List GitHub issues"))
-	root.AddCommand(newListKindCmd("prs", "pr", "List GitHub pull requests"))
-	root.AddCommand(newListKindCmd("discussions", "discussion", "List GitHub discussions"))
-	root.AddCommand(newListKindCmd("discord", "discord_post", "List Discord forum posts/threads"))
-	root.AddCommand(newOrgCmd())
-	root.AddCommand(newContributorCmd())
-	root.AddCommand(newContributorsCmd())
-	root.AddCommand(newEventsCmd())
-	root.AddCommand(newHealthCmd())
+	root.AddGroup(
+		&cobra.Group{ID: "governance", Title: "Governance"},
+		&cobra.Group{ID: "query", Title: "Query & AI"},
+		&cobra.Group{ID: "ops", Title: "Operations"},
+	)
+
+	addGrouped := func(groupID string, commands ...*cobra.Command) {
+		for _, command := range commands {
+			command.GroupID = groupID
+			root.AddCommand(command)
+		}
+	}
+
+	addGrouped("governance",
+		newInitCmd(),
+		newValidateCmd(),
+		newPlanCmd(),
+		newApplyCmd(),
+		newSetupCmd(),
+	)
+	addGrouped("query",
+		newSearchCmd(),
+		newContextCmd(),
+		newTriageCmd(),
+		newListKindCmd("issues", "issue", "List GitHub issues"),
+		newListKindCmd("prs", "pr", "List GitHub pull requests"),
+		newListKindCmd("discussions", "discussion", "List GitHub discussions"),
+		newListKindCmd("discord", "discord_post", "List Discord forum posts/threads"),
+		newOrgCmd(),
+		newContributorsCmd(),
+		newContributorCmd(),
+		newEventsCmd(),
+		newLLMGuideCmd(),
+		newTUICmd(),
+	)
+	addGrouped("ops",
+		newBackfillCmd(),
+		newHealthCmd(),
+	)
 	return root
 }
 

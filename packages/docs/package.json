@@ -7,6 +7,7 @@
     "@astrojs/react": "^7.1.10",
     "@fumadocs/astro": "^0.5.0",
     "@tailwindcss/vite": "^4.3.5",
+    "@tanstack/react-query": "^5.90.0",
     "astro": "^7.5.2",
     "clsx": "^2.1.1",
     "fumadocs-core": "^17.0.2",

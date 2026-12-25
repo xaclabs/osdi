@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { getContent, type Lang } from '../i18n/content';
+import CodeBlock from './CodeBlock';
 
 interface Props {
   lang: Lang;
@@ -169,12 +170,6 @@ export default function YamlExplorer({ lang }: Props) {
   const [active, setActive] = useState(files[0].name);
   const [copied, setCopied] = useState(false);
   const snippet = FILES[active] ?? '';
-  const lines = snippet.split('\n');
-  const numberedLines = lines.map((line, index) => ({
-    line,
-    lineNumber: index + 1,
-    key: `${active}-${index}-${line}`,
-  }));
 
   async function copyFile() {
     try {
@@ -233,26 +228,13 @@ export default function YamlExplorer({ lang }: Props) {
         </button>
       </div>
 
-      <div
-        className="overflow-x-auto px-4 py-4 font-mono text-[0.74rem] leading-[1.65]"
-        style={{ background: 'var(--code-bg)', color: 'var(--code-ink)' }}
-      >
-        <pre className="min-w-max">
-          {numberedLines.map(({ line, lineNumber, key }) => {
-            const isComment = line.trimStart().startsWith('#');
-            return (
-              <div key={key} className="flex">
-                <span className="w-9 shrink-0 select-none pr-3 text-right text-[#9ca3af]">
-                  {lineNumber}
-                </span>
-                <span className={isComment ? 'text-[#9ca3af]' : 'text-[#f3f4f6]'}>
-                  {line || ' '}
-                </span>
-              </div>
-            );
-          })}
-        </pre>
-      </div>
+      <CodeBlock
+        bare
+        showLineNumbers
+        language="yaml"
+        code={snippet}
+        className="overflow-x-auto !px-4 !py-4 !text-[0.74rem]"
+      />
     </div>
   );
 }

@@ -147,31 +147,31 @@ const FALLBACK_API_MAP: Record<string, CliApiMapping> = {
 };
 
 const FALLBACK_SAMPLE_ARGS: Record<string, string[]> = {
-  search: ['scheduler timeout'],
-  context: ['gh:acme-core/engine#42'],
-  contributor: ['alice-gh'],
-  org: ['acme-core'],
+  search: ['osdi'],
+  context: ['gh:xaclabs/osdi#11'],
+  contributor: ['yufeiminds'],
+  org: ['xaclabs'],
 };
 
 const FALLBACK_SAMPLE_FLAGS: Record<string, Record<string, string | boolean>> = {
-  search: { org: 'acme-core', format: 'md' },
+  search: { org: 'xaclabs', format: 'md' },
   context: { format: 'md' },
-  triage: { org: 'acme-core', since: '48h', format: 'table' },
-  events: { org: 'acme-core', limit: '20', format: 'table' },
-  contributors: { org: 'acme-core', limit: '20', format: 'table' },
+  triage: { org: 'xaclabs', since: '48h', format: 'table' },
+  events: { org: 'xaclabs', limit: '20', format: 'table' },
+  contributors: { org: 'xaclabs', limit: '20', format: 'table' },
   contributor: { format: 'md' },
   org: { format: 'md' },
-  issues: { org: 'acme-core', format: 'table' },
-  prs: { org: 'acme-core', format: 'table' },
-  discussions: { org: 'acme-core', format: 'table' },
-  discord: { org: 'acme-core', format: 'table' },
+  issues: { org: 'xaclabs', format: 'table' },
+  prs: { org: 'xaclabs', format: 'table' },
+  discussions: { org: 'xaclabs', format: 'table' },
+  discord: { org: 'xaclabs', format: 'table' },
   health: { format: 'table' },
   plan: { format: 'table' },
   validate: { format: 'table' },
   setup: {},
   init: {},
   apply: {},
-  backfill: { org: 'acme-core', since: '2025-01-01' },
+  backfill: { org: 'xaclabs', since: '2025-01-01' },
   tui: {},
   'llm-guide': { format: 'md' },
 };
@@ -194,18 +194,18 @@ Linked: Discord #help, PR #58
   ! #88   How do I map Slack users?      unanswered 26h
   ~ #90   Pulse missing a day            no labels
   ~ PR#58 fix: bound retry window        awaiting review`,
-  contributors: `Contributors (org: acme-core)
-  alice-gh   47 merged PRs · 63 reviews · 31 answers · owner
+  contributors: `Contributors (org: xaclabs)
+  yufeiminds   47 merged PRs · 63 reviews · 31 answers · owner
   carol      19 merged PRs · 24 reviews · 12 answers · maintainer
   bob-gh      8 merged PRs · 11 reviews ·  6 answers · contributor`,
-  contributor: `alice-gh · Alice Chen  (owner · lead of sig-runtime)
+  contributor: `yufeiminds · Alice Chen  (owner · lead of sig-runtime)
 47 merged PRs · 63 reviews · 31 helpful answers
 
 Recent PRs:
   #58  fix: bound scheduler retry window
   #51  feat: expose queue depth in pulse
 
-Profile: https://osdi.xaclabs.dev/c/alice-gh`,
+Profile: https://osdi.xaclabs.dev/c/yufeiminds`,
   plan: `+ team   sig-runtime  create (parent: engineering)
 ~ team   engineering  add carol as maintainer
 ~ repo   engine       grant sig-runtime: maintain
@@ -225,10 +225,10 @@ Config is valid (6 files, 0 errors).`,
   sync:    github 2m ago · discord 5m ago
   webhook: healthy (last event 3m ago)
   tasks:   0 failed · 2 succeeded`,
-  org: `acme-core · governance snapshot
+  org: `xaclabs · governance snapshot
   members: 12  groups: 4  repos: 3  labels: 9
   leads:   alice (steering, sig-runtime), carol (sig-dx)`,
-  apply: `Reviewing plan for acme-core:
+  apply: `Reviewing plan for xaclabs:
   2 create, 2 update, 1 protected
 
 ? Apply these changes to GitHub? [y/N] y
@@ -237,14 +237,14 @@ Config is valid (6 files, 0 errors).`,
   init: `✓ Created .osdi/
   osdi.yaml, members.yaml, groups.yaml
   labels.yaml, sources.yaml, repos/core.yaml
-  mise.toml, .github/workflows/, infra/
+  mise.toml, .github/workflows/
 Next: review osdi.yaml, then run \`osdi validate\`.`,
   setup: `OSDI local setup
-✓ GitHub App: read-only, installed on acme-core
+✓ GitHub App: read-only, installed on xaclabs
 ✓ Discord bot: connected (optional)
 ✓ Credentials saved locally
 
-Push YAML to acme-core/.osdi to sync automatically.`,
+Push YAML to xaclabs/.osdi to sync automatically.`,
 };
 
 const cwd = process.cwd();

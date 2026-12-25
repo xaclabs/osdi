@@ -112,16 +112,16 @@ export const openApiInfo = {
 };
 
 const PARAM_EXAMPLES: Record<string, string> = {
-  org: 'acme-core',
-  login: 'alice',
-  uri: 'gh:acme-core/engine#42',
-  q: 'scheduler timeout',
-  repo: 'acme-core/engine',
+  org: 'xaclabs',
+  login: 'yufeiminds',
+  uri: 'gh:xaclabs/osdi#11',
+  q: 'osdi',
+  repo: 'xaclabs/osdi',
   kind: 'issue',
   source: 'github',
   state: 'open',
   label: 'bug',
-  author: 'alice',
+  author: 'yufeiminds',
   since: '14d',
   limit: '10',
   offset: '0',
@@ -132,16 +132,16 @@ const PARAM_EXAMPLES: Record<string, string> = {
 };
 
 const PARAM_PLACEHOLDERS: Record<string, string> = {
-  org: 'acme-core',
-  login: 'alice',
-  uri: 'gh:acme-core/engine#42',
-  q: 'scheduler timeout',
-  repo: 'org/repo',
+  org: 'xaclabs',
+  login: 'yufeiminds',
+  uri: 'gh:xaclabs/osdi#11',
+  q: 'osdi',
+  repo: 'xaclabs/osdi',
   kind: 'issue',
   source: 'github',
   state: 'open',
   label: 'bug',
-  author: 'alice',
+  author: 'yufeiminds',
   since: '14d',
   limit: '10',
   offset: '0',
@@ -154,14 +154,14 @@ const PARAM_PLACEHOLDERS: Record<string, string> = {
 // Curated prefills so the Try-It form works immediately without sending every
 // optional parameter by default.
 const PARAM_PREFILLS: Record<string, Record<string, string>> = {
-  '/api/v1/orgs/{org}': { org: 'acme-core' },
-  '/api/v1/threads': { org: 'acme-core', limit: '10' },
-  '/api/v1/context': { uri: 'gh:acme-core/engine#42' },
-  '/api/v1/triage': { org: 'acme-core', since: '48h' },
-  '/api/v1/events': { org: 'acme-core', limit: '20' },
-  '/api/v1/stats/pulse': { org: 'acme-core', days: '30' },
-  '/api/v1/contributors': { org: 'acme-core', limit: '20' },
-  '/api/v1/contributors/{login}': { org: 'acme-core' },
+  '/api/v1/orgs/{org}': { org: 'xaclabs' },
+  '/api/v1/threads': { org: 'xaclabs', limit: '10' },
+  '/api/v1/context': { uri: 'gh:xaclabs/osdi#11' },
+  '/api/v1/triage': { org: 'xaclabs', since: '48h' },
+  '/api/v1/events': { org: 'xaclabs', limit: '20' },
+  '/api/v1/stats/pulse': { org: 'xaclabs', days: '30' },
+  '/api/v1/contributors': { org: 'xaclabs', limit: '20' },
+  '/api/v1/contributors/{login}': { org: 'xaclabs' },
 };
 
 const API_SECTION_DEFS: Array<{ id: string; en: string; zh: string; paths: string[] }> = [

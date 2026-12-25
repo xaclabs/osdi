@@ -1,0 +1,24 @@
+---
+import { type CodeLanguage, tokenizeCode } from '../lib/code-highlight';
+
+interface Props {
+  code: string;
+  language: CodeLanguage;
+  label?: string;
+  wrap?: boolean;
+  class?: string;
+}
+
+const { code, language, label, wrap = false, class: className } = Astro.props;
+const tokens = tokenizeCode(code, language);
+---
+
+<pre
+  class:list={[
+    'neo-code-block min-w-0 max-w-full',
+    wrap ? 'whitespace-pre-wrap break-all [overflow-wrap:anywhere]' : 'whitespace-pre',
+    className,
+  ]}
+  data-language={language}
+  aria-label={label}
+><code>{tokens.map((token) => (token.color ? <span style={`color: ${token.color}`}>{token.text}</span> : token.text))}</code></pre>

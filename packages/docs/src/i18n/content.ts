@@ -9,7 +9,7 @@ export function isLang(value: string | undefined | null): value is Lang {
 export interface NavCopy {
   governance: string;
   insights: string;
-  deploy: string;
+  getStarted: string;
   reference: string;
   brand: string;
   github: string;
@@ -203,26 +203,25 @@ export interface InsightsCopy {
   };
 }
 
-export interface DeployStepCopy {
+export interface GetStartedStepCopy {
   step: string;
   title: string;
   body: string;
-  commandLabel: string;
-  command: string;
+  commandLabel?: string;
+  command?: string;
+  cta?: { label: string; href: string };
   extraLabel?: string;
   extra?: string;
   note?: string;
   noteLink?: { label: string; href: string };
 }
 
-export interface DeployCopy {
+export interface GetStartedCopy {
   metaTitle: string;
   metaDescription: string;
   kicker: string;
   title: string;
   subtitle: string;
-  prereqTitle: string;
-  prereqs: string[];
   guide: {
     install: {
       label: string;
@@ -235,15 +234,20 @@ export interface DeployCopy {
       binaryLink: string;
     };
     scenarioLabel: string;
+    scenarioCloud: string;
+    scenarioCloudHint: string;
+    scenarioCloudBadge: string;
     scenarioSelf: string;
     scenarioSelfHint: string;
-    scenarioJoin: string;
-    scenarioJoinHint: string;
+    prereqTitle: string;
+    cloudPrereqs: string[];
+    selfPrereqs: string[];
     stepOf: string;
     copy: string;
     copied: string;
     expandDetails: string;
-    steps: DeployStepCopy[];
+    cloudSteps: GetStartedStepCopy[];
+    steps: GetStartedStepCopy[];
     setupTable: {
       title: string;
       columns: { input: string; where: string; notes: string };
@@ -258,10 +262,6 @@ export interface DeployCopy {
       title: string;
       stages: string[];
     };
-    joinAdminTitle: string;
-    joinAdminStep: DeployStepCopy;
-    joinOrgTitle: string;
-    joinSteps: DeployStepCopy[];
     day2Title: string;
     day2: { title: string; body: string; code?: string }[];
     footnote: string;
@@ -350,23 +350,33 @@ export interface ReferenceLandingCopy {
 export interface ApiPlaygroundCopy {
   title: string;
   subtitle: string;
-  baseLabel: string;
-  presetOpen: string;
-  presetLocal: string;
-  customLabel: string;
+  serverPanelTitle: string;
+  presetsLabel: string;
+  presetDefault: string;
+  presetLocalLabel: string;
+  customServersLabel: string;
+  addServerLabel: string;
+  addServerPlaceholder: string;
+  addServerButton: string;
+  invalidServerError: string;
+  removeServerAria: string;
+  copyUrlAria: string;
   baseFromQuery: string;
+  loadingRequest: string;
   pathParamsLabel: string;
   queryParamsLabel: string;
   noParams: string;
   required: string;
   optional: string;
+  tabParams: string;
+  tabExamples: string;
+  tabResponse: string;
   examplesLabel: string;
   tabCurl: string;
   tabFetch: string;
   tabCli: string;
   copy: string;
   copied: string;
-  requestUrl: string;
   send: string;
   sending: string;
   response: string;
@@ -375,7 +385,6 @@ export interface ApiPlaygroundCopy {
   preview: string;
   raw: string;
   note: string;
-  typeLabel: string;
   defaultLabel: string;
 }
 
@@ -383,51 +392,26 @@ export interface CliPlaygroundCopy {
   title: string;
   subtitle: string;
   argsLabel: string;
-  flagsLabel: string;
-  noArgs: string;
+  commandOptionsLabel: string;
+  paginationLabel: string;
+  globalOutputLabel: string;
   noFlags: string;
-  formatLabel: string;
-  maxCharsLabel: string;
-  maxCharsPlaceholder: string;
-  baseLabel: string;
-  presetOpen: string;
-  presetLocal: string;
-  presetCustom: string;
-  presetDemo: string;
-  customBasePlaceholder: string;
-  demoHint: string;
-  baseFromQuery: string;
   commandPreview: string;
-  run: string;
-  running: string;
-  simulate: string;
-  sampleOutput: string;
-  liveOutput: string;
-  simulatedOutput: string;
-  terminal: string;
-  empty: string;
   copyCommand: string;
-  copyOutput: string;
+  reset: string;
   copied: string;
-  budgetLabel: string;
-  budgetOff: string;
-  chars: string;
-  budgetOver: string;
-  offlineHint: string;
-  errorHint: string;
-  mappingLabel: string;
-  unmapped: string;
-  safety: {
-    readOnly: string;
-    localWrite: string;
-    humanConfirmed: string;
-  };
-  inherited: string;
+  formatLabel: string;
+  formatAuto: string;
   defaultLabel: string;
   requiredLabel: string;
   optionalLabel: string;
-  sandboxNote: string;
-  liveNote: string;
+  inherited: string;
+  tryInApi: string;
+  safety: {
+    readOnly: string;
+    localWrite: string;
+    networkWrite: string;
+  };
 }
 
 export interface ReferenceCopy {
@@ -458,7 +442,7 @@ export interface SiteContent {
   home: HomeCopy;
   governance: GovernanceCopy;
   insights: InsightsCopy;
-  deploy: DeployCopy;
+  getStarted: GetStartedCopy;
   brand: BrandCopy;
   reference: ReferenceCopy;
 }
@@ -467,7 +451,7 @@ const en: SiteContent = {
   nav: {
     governance: 'Governance',
     insights: 'Insights & AI',
-    deploy: 'Deploy',
+    getStarted: 'Get Started',
     reference: 'Reference',
     brand: 'Brand',
     github: 'GitHub',
@@ -495,9 +479,9 @@ const en: SiteContent = {
     titleAccent: 'like a product.',
     subtitle:
       'Manage teams and repos in pull requests, unify GitHub and Discord into one public hub, and feed clean context to AI agents.',
-    heroChips: ['Self-hosted & free', 'Read-only cloud', 'Open source (MIT)'],
-    primaryCta: 'Deploy Your Org',
-    secondaryCta: 'Live Demo',
+    heroChips: ['OSDI Cloud (Free)', 'Custom domains', 'Self-hostable (MIT)'],
+    primaryCta: 'Start on OSDI Cloud',
+    secondaryCta: 'Live Hub',
     terminal: {
       title: 'osdi',
       caption: 'Preview real CLI output.',
@@ -573,8 +557,8 @@ Profile: https://osdi.xaclabs.dev/c/alice-gh`,
     trustTitle: 'Free to run. Safe by default.',
     trust: [
       {
-        title: 'Free on your own Cloudflare',
-        body: 'Runs inside the Cloudflare free tier—no hosting fees and no vendor lock-in.',
+        title: 'Zero-ops OSDI Cloud or self-host',
+        body: 'Launch free on OSDI Cloud with custom domains and zero repo secrets—or self-host on your own Cloudflare anytime.',
       },
       {
         title: 'Public & read-only cloud',
@@ -586,9 +570,9 @@ Profile: https://osdi.xaclabs.dev/c/alice-gh`,
       },
     ],
     dogfoodKicker: 'Running in production',
-    dogfoodTitle: 'Explore a live instance first.',
+    dogfoodTitle: 'Explore a live hub first.',
     dogfoodBody:
-      'XaC Labs runs OSDI on itself. Browse our public platform or inspect the repository that configures it.',
+      'XaC Labs runs on OSDI Cloud with a custom domain. Browse our live hub or inspect the public .osdi config repo powering it.',
     dogfoodCards: [
       {
         badge: 'Live platform',
@@ -605,7 +589,7 @@ Profile: https://osdi.xaclabs.dev/c/alice-gh`,
         cta: 'View on GitHub',
       },
     ],
-    dogfoodPrimary: 'Deploy Your Org',
+    dogfoodPrimary: 'Get Started',
     dogfoodSecondary: 'Technical Reference',
   },
   governance: {
@@ -853,20 +837,14 @@ links: [discord:1098/2201/887766, gh:acme-core/engine#58]
       footnote: 'Every query command is read-only. Agents explore; humans approve changes.',
     },
   },
-  deploy: {
-    metaTitle: 'Deploy · OSDI',
+  getStarted: {
+    metaTitle: 'Get Started · OSDI',
     metaDescription:
-      'Deploy your open-source hub on your own Cloudflare account in 5 minutes—an interactive CLI guides you through every step with clear live checks.',
-    kicker: 'Deploy',
-    title: 'Launch your open-source hub in 5 minutes.',
+      'Launch your open-source hub in 60 seconds on OSDI Cloud—free <org>.osdi.cloud and custom domain—or self-host on your own Cloudflare account.',
+    kicker: 'Get Started',
+    title: 'Launch your open-source hub in 60 seconds.',
     subtitle:
-      'Deploy free on your own Cloudflare account—an interactive CLI guides you through every step with clear live checks.',
-    prereqTitle: 'What you need',
-    prereqs: [
-      'A GitHub organization you administer',
-      'A free Cloudflare account & domain (no credit card)',
-      'Optional: a Discord community server',
-    ],
+      'Start free on OSDI Cloud—zero-ops hosting with a free <org>.osdi.cloud hub and free custom domain—or self-host on your own Cloudflare account.',
     guide: {
       install: {
         label: 'Step 0',
@@ -880,21 +858,65 @@ links: [discord:1098/2201/887766, gh:acme-core/engine#58]
         binaryLink: 'https://github.com/xaclabs/osdi/releases/latest',
       },
       scenarioLabel: 'Choose your path',
+      scenarioCloud: 'OSDI Cloud',
+      scenarioCloudHint:
+        'Zero-ops managed hosting with a free <org>.osdi.cloud hub and free custom domain.',
+      scenarioCloudBadge: 'Recommended',
       scenarioSelf: 'Self-hosted on Cloudflare',
       scenarioSelfHint: 'Run your own OSDI instance on your Cloudflare account and domain.',
-      scenarioJoin: 'Join existing server',
-      scenarioJoinHint: 'Connect your org to an existing platform—no infrastructure to manage.',
+      prereqTitle: 'What you need',
+      cloudPrereqs: [
+        'A GitHub organization you administer',
+        'Zero repo secrets, zero infrastructure',
+      ],
+      selfPrereqs: [
+        'A GitHub organization you administer',
+        'A free Cloudflare account & domain (no credit card)',
+        'Optional: a Discord community server',
+      ],
       stepOf: 'Step {current} / {total}',
       copy: 'Copy',
       copied: 'Copied!',
       expandDetails: 'Details & config snippet',
+      cloudSteps: [
+        {
+          step: '1',
+          title: 'Sign in and install the read-only GitHub App',
+          body: 'Open app.osdi.cloud, sign in with GitHub, and install the OSDI GitHub App on your organization. Permissions are read-only, and private repositories are ignored automatically.',
+          cta: { label: 'Open OSDI Cloud Console ↗', href: 'https://app.osdi.cloud' },
+          note: 'Least-privilege by design: OSDI Cloud only reads public activity and never modifies GitHub.',
+        },
+        {
+          step: '2',
+          title: 'Create your Workspace and go live in seconds',
+          body: 'Create a Workspace for your organization in the Console. OSDI Cloud automatically provisions https://<org>.osdi.cloud and backfills the last 30 days of public GitHub activity—zero CLI install and zero repository secrets required.',
+          commandLabel: 'Your hub',
+          command: 'https://<org>.osdi.cloud',
+          note: 'Your public hub is live immediately; no infrastructure or workflows to manage.',
+        },
+        {
+          step: '3',
+          title: 'Optional: bind a free custom domain & enable <org>/.osdi PR governance',
+          body: 'In Console → Domains, bind a free custom domain such as osdi.yourorg.dev. To manage teams, repos, and labels through Pull Requests in <org>/.osdi, install the osdi CLI and run osdi init—it defaults to zero-secret OSDI Cloud YAML.',
+          commandLabel: 'Terminal',
+          command: `mise use -g github:xaclabs/osdi@latest
+osdi init`,
+          extraLabel: 'Generated directory layout',
+          extra: `.osdi/
+├── osdi.yaml · members.yaml · groups.yaml
+├── labels.yaml · sources.yaml · repos/core.yaml
+├── mise.toml
+└── .github/workflows/osdi-plan.yml`,
+          note: 'Commit and push to your public <org>/.osdi repository; OSDI Cloud syncs every push automatically.',
+        },
+      ],
       steps: [
         {
           step: '1',
           title: 'Create & push your public <org>/.osdi repo',
-          body: 'Run osdi init, choose Self-hosted, enter your org name and custom domain (e.g. contrib.acme.dev), then push to a public <org>/.osdi repository on GitHub.',
+          body: 'Run osdi init --deploy cloudflare, enter your org name and custom domain (e.g. osdi.xaclabs.dev), then push to a public <org>/.osdi repository on GitHub.',
           commandLabel: 'Terminal',
-          command: `osdi init
+          command: `osdi init --deploy cloudflare
 cd .osdi && git init && git add . && git commit -m "chore: init .osdi"
 # Push to your public GitHub repository: https://github.com/<org>/.osdi
 git push -u origin main`,
@@ -919,7 +941,7 @@ git push -u origin main`,
           title: 'Open your live hub & revoke temporary token',
           body: 'osdi setup already verified GitHub App installation & sync in S6. Open your new domain to see your live hub, optionally re-check health with the command below, and delete the temporary Cloudflare API Token.',
           commandLabel: 'Verify',
-          command: 'curl -sS https://contrib.acme.dev/api/v1/health',
+          command: 'curl -sS https://osdi.xaclabs.dev/api/v1/health',
           note: 'Once verified, every push to your public <org>/.osdi syncs automatically.',
         },
       ],
@@ -978,41 +1000,6 @@ git push -u origin main`,
           'S6 Install App & Live Verify',
         ],
       },
-      joinAdminTitle: 'Platform admin · 1 step',
-      joinAdminStep: {
-        step: '1',
-        title: 'Allow the new organization on the host',
-        body: 'Add the new org to orgs = [...] in the host infra/main.tf and run mise run apply.',
-        commandLabel: 'Terminal',
-        command: '# Add the new org to orgs = [...] in infra/main.tf\nmise run apply',
-      },
-      joinOrgTitle: 'New organization maintainer · 2 steps',
-      joinSteps: [
-        {
-          step: '2',
-          title: 'Create & push your public <org>/.osdi repo',
-          body: 'Run osdi init and choose Join existing server—YAML only, no infra/ folder—then push to your public <org>/.osdi repository.',
-          commandLabel: 'Terminal',
-          command: `osdi init
-cd .osdi && git init && git add . && git commit -m "chore: init .osdi"
-git push -u origin main`,
-          extraLabel: 'Generated directory layout',
-          extra: `.osdi/
-├── osdi.yaml · members.yaml · groups.yaml
-├── labels.yaml · sources.yaml · repos/core.yaml
-├── mise.toml
-└── .github/workflows/osdi-plan.yml`,
-          note: 'Only public configuration is committed—YAML only, no infra/ folder.',
-        },
-        {
-          step: '3',
-          title: 'Connect to the existing server',
-          body: "Run osdi setup and choose Custom (Connect to existing server). It checks allowlist membership, opens the host's GitHub App installation URL, and polls /api/v1/health live until github_app_installed and config_synced are verified.",
-          commandLabel: 'Terminal',
-          command: 'mise trust && mise install\nosdi setup',
-          note: 'No Cloudflare credentials needed—the host platform already manages infrastructure.',
-        },
-      ],
       day2Title: 'Day-2 operations',
       day2: [
         {
@@ -1028,10 +1015,10 @@ mise run apply && mise run migrate`,
         },
         {
           title: 'Import historical activity (optional)',
-          body: 'Use the osdi setup maintenance menu to generate a temporary OSDI_ADMIN_TOKEN, run backfill, then remove the temporary token via the same menu.',
+          body: 'OSDI Cloud backfills the last 30 days automatically. For self-hosted instances, use the osdi setup maintenance menu to generate a temporary OSDI_ADMIN_TOKEN, run backfill, then remove the temporary token via the same menu.',
           code: `osdi setup  # maintenance menu → generate temporary OSDI_ADMIN_TOKEN
 export OSDI_ADMIN_TOKEN=<token>
-osdi backfill --org acme-core --since 2025-01-01 --endpoint https://contrib.acme.dev
+osdi backfill --org acme-core --since 2025-01-01 --endpoint https://osdi.xaclabs.dev
 osdi setup  # maintenance menu → remove temporary token`,
         },
         {
@@ -1242,24 +1229,34 @@ osdi setup  # maintenance menu → remove temporary token`,
     apiPlayground: {
       title: 'API Playground',
       subtitle: 'Build a live read-only GET request from the OpenAPI spec.',
-      baseLabel: 'Base URL',
-      presetOpen: 'osdi.xaclabs.dev',
-      presetLocal: 'localhost:8787',
-      customLabel: 'Custom',
+      serverPanelTitle: 'Server settings',
+      presetsLabel: 'Presets',
+      presetDefault: 'Default',
+      presetLocalLabel: 'Local',
+      customServersLabel: 'Custom servers',
+      addServerLabel: 'Add custom base URL',
+      addServerPlaceholder: 'https://your-org.osdi.cloud',
+      addServerButton: 'Add',
+      invalidServerError: 'Enter a valid http(s) URL.',
+      removeServerAria: 'Remove server',
+      copyUrlAria: 'Copy full URL',
       baseFromQuery: 'Base URL loaded from ?base=',
+      loadingRequest: 'Fetching {method} {url}…',
       pathParamsLabel: 'Path parameters',
       queryParamsLabel: 'Query parameters',
       noParams: 'This endpoint takes no parameters.',
       required: 'required',
       optional: 'optional',
+      tabParams: 'Parameters',
+      tabExamples: 'Code Examples',
+      tabResponse: 'Response',
       examplesLabel: 'Code examples',
       tabCurl: 'cURL',
       tabFetch: 'fetch (JS/TS)',
       tabCli: 'osdi CLI',
       copy: 'Copy',
       copied: 'Copied!',
-      requestUrl: 'Request URL',
-      send: 'Send request',
+      send: 'Send Request',
       sending: 'Sending…',
       response: 'Response',
       empty: 'Send a request to inspect the live response.',
@@ -1267,59 +1264,32 @@ osdi setup  # maintenance menu → remove temporary token`,
       preview: 'Preview',
       raw: 'Source',
       note: 'Public GET endpoints need no token. The response stays in your browser.',
-      typeLabel: 'Type',
       defaultLabel: 'Default',
     },
     cliPlayground: {
-      title: 'CLI Playground',
-      subtitle: 'Configure flags and run the command against a live endpoint or local sandbox.',
-      argsLabel: 'Positional arguments',
-      flagsLabel: 'Flags',
-      noArgs: 'This command takes no positional arguments.',
-      noFlags: 'This command has no command-specific flags.',
-      formatLabel: 'Output format',
-      maxCharsLabel: 'Character budget',
-      maxCharsPlaceholder: '0 = off',
-      baseLabel: 'Target',
-      presetOpen: 'osdi.xaclabs.dev',
-      presetLocal: 'localhost:8787',
-      presetCustom: 'Custom',
-      presetDemo: 'Demo fixture',
-      customBasePlaceholder: 'https://open.acme.dev',
-      demoHint: 'Offline demo uses the bundled fixture output.',
-      baseFromQuery: 'Base URL loaded from ?base=',
-      commandPreview: 'Command preview',
-      run: 'Run live request',
-      running: 'Running…',
-      simulate: 'Simulate',
-      sampleOutput: 'Sample output',
-      liveOutput: 'Live response',
-      simulatedOutput: 'Simulated output',
-      terminal: 'Terminal',
-      empty: 'Run the command to inspect its output.',
-      copyCommand: 'Copy command',
-      copyOutput: 'Copy output',
+      title: 'CLI Command Builder',
+      subtitle: 'Compose a command from the generated CLI reference, then copy it or try it live.',
+      argsLabel: 'Positional Arguments',
+      commandOptionsLabel: 'Command Options',
+      paginationLabel: 'Pagination',
+      globalOutputLabel: 'Global & Output',
+      noFlags: 'This command has no configurable flags.',
+      commandPreview: 'Generated command',
+      copyCommand: 'Copy',
+      reset: 'Reset',
       copied: 'Copied!',
-      budgetLabel: 'Char budget',
-      budgetOff: 'No limit',
-      chars: '{used} / {max} chars',
-      budgetOver: 'Truncated to fit --max-chars',
-      offlineHint:
-        'Target offline — switched to the demo fixture. Start a local server or choose Demo fixture.',
-      errorHint: 'Check the endpoint URL or switch to Demo fixture to preview offline.',
-      mappingLabel: 'GET mapping',
-      unmapped: 'Sandbox command (no API mapping)',
-      safety: {
-        readOnly: 'Read-only',
-        localWrite: 'Local write',
-        humanConfirmed: 'Human-confirmed write',
-      },
-      inherited: 'inherited',
+      formatLabel: 'Output format',
+      formatAuto: 'auto',
       defaultLabel: 'default',
       requiredLabel: 'required',
       optionalLabel: 'optional',
-      sandboxNote: 'Sandbox mode never touches GitHub or the network.',
-      liveNote: 'Sends a real GET request from your browser to the selected base URL.',
+      inherited: 'inherited',
+      tryInApi: 'Try in API Playground',
+      safety: {
+        readOnly: 'Read-only',
+        localWrite: 'Local write',
+        networkWrite: 'Network write',
+      },
     },
   },
 };
@@ -1328,7 +1298,7 @@ const zh: SiteContent = {
   nav: {
     governance: '组织治理',
     insights: '社区洞察与 AI',
-    deploy: '部署上线',
+    getStarted: '快速开始',
     reference: '技术参考',
     brand: '品牌规范',
     github: 'GitHub',
@@ -1355,8 +1325,8 @@ const zh: SiteContent = {
     titleAccent: '治理与协作中枢。',
     subtitle:
       '用 PR 管理组织权限与仓库，聚合 GitHub 与 Discord 形成公开门户，随时供社区与 AI 检索。',
-    heroChips: ['免费自托管', '云端只读', 'MIT 开源'],
-    primaryCta: '三步部署',
+    heroChips: ['OSDI Cloud 免费托管', '免费自定义域名', '可自托管 (MIT)'],
+    primaryCta: '免费开启 OSDI Cloud',
     secondaryCta: '线上演示',
     terminal: {
       title: 'osdi',
@@ -1433,8 +1403,8 @@ Profile: https://osdi.xaclabs.dev/c/alice-gh`,
     trustTitle: '免费运行，默认安全。',
     trust: [
       {
-        title: '免费跑在自己的 Cloudflare',
-        body: '完全落在 Cloudflare 免费额度内，没有月费，也没有平台锁定。',
+        title: '零运维云托管，也可随时自托管',
+        body: '在 OSDI Cloud 免费上线并绑定自定义域名，无需仓库密钥；随时可迁移自托管，零厂商锁定。',
       },
       {
         title: '云端只读，忽略私有仓库',
@@ -1446,8 +1416,9 @@ Profile: https://osdi.xaclabs.dev/c/alice-gh`,
       },
     ],
     dogfoodKicker: '真实运行中',
-    dogfoodTitle: '先逛线上实例，再决定部署。',
-    dogfoodBody: 'XaC Labs 自身就用 OSDI 运作。你可以直接打开线上平台，或查看驱动它的配置仓库。',
+    dogfoodTitle: '先逛线上实例，再快速接入。',
+    dogfoodBody:
+      'XaC Labs 自身就运行在 OSDI Cloud 并绑定了自定义域名。你可以直接打开线上平台，或查看驱动它的公开 .osdi 仓库。',
     dogfoodCards: [
       {
         badge: '线上站点',
@@ -1464,7 +1435,7 @@ Profile: https://osdi.xaclabs.dev/c/alice-gh`,
         cta: '在 GitHub 查看',
       },
     ],
-    dogfoodPrimary: '三步部署',
+    dogfoodPrimary: '快速开始',
     dogfoodSecondary: '技术参考',
   },
   governance: {
@@ -1702,19 +1673,14 @@ links: [discord:1098/2201/887766, gh:acme-core/engine#58]
       footnote: '所有查询命令均为只读。Agent 负责检索与梳理，变更决策交给人。',
     },
   },
-  deploy: {
-    metaTitle: '部署上线 · OSDI',
+  getStarted: {
+    metaTitle: '快速开始 · OSDI',
     metaDescription:
-      '5 分钟将你的开源组织平台部署到你自己的 Cloudflare 免费账号——交互式 CLI 全程引导，每一步都有清晰检查反馈。',
-    kicker: '部署上线',
-    title: '5 分钟，上线你的开源组织平台。',
-    subtitle: '免费部署在你自己的 Cloudflare 账号上，交互式 CLI 全程引导并展示每一步检查结果。',
-    prereqTitle: '准备工作',
-    prereqs: [
-      '拥有管理权限的 GitHub 组织',
-      'Cloudflare 免费账号与域名（无需绑卡）',
-      '可选：Discord 社区服务器',
-    ],
+      '60 秒在 OSDI Cloud 上线你的开源组织门户——免费 <org>.osdi.cloud 与自定义域名，或自托管到你自己的 Cloudflare 账号。',
+    kicker: '快速开始',
+    title: '60 秒，上线你的开源组织门户。',
+    subtitle:
+      '推荐零运维的 OSDI Cloud 托管——免费 <org>.osdi.cloud 与免费自定义域名；也可以自托管到你自己的 Cloudflare 账号。',
     guide: {
       install: {
         label: '第 0 步',
@@ -1727,21 +1693,61 @@ links: [discord:1098/2201/887766, gh:acme-core/engine#58]
         binaryLink: 'https://github.com/xaclabs/osdi/releases/latest',
       },
       scenarioLabel: '选择部署方式',
+      scenarioCloud: 'OSDI Cloud',
+      scenarioCloudHint: '零运维托管，免费 <org>.osdi.cloud 门户与免费自定义域名。',
+      scenarioCloudBadge: '推荐',
       scenarioSelf: '自托管到 Cloudflare',
       scenarioSelfHint: '使用你自己的 Cloudflare 账号与域名运行 OSDI。',
-      scenarioJoin: '接入已有服务器',
-      scenarioJoinHint: '无需管理基础设施，把你的组织接入已有平台。',
+      prereqTitle: '准备工作',
+      cloudPrereqs: ['拥有管理权限的 GitHub 组织', '零仓库密钥、零运维基础设施'],
+      selfPrereqs: [
+        '拥有管理权限的 GitHub 组织',
+        'Cloudflare 免费账号与域名（无需绑卡）',
+        '可选：Discord 社区服务器',
+      ],
       stepOf: '第 {current} / {total} 步',
       copy: '复制',
       copied: '已复制！',
       expandDetails: '展开配置与说明',
+      cloudSteps: [
+        {
+          step: '1',
+          title: '登录并安装只读 GitHub App',
+          body: '打开 app.osdi.cloud，使用 GitHub 登录，并在你的组织上安装 OSDI GitHub App。权限仅为只读，私有仓库会自动忽略。',
+          cta: { label: '打开 OSDI Cloud 控制台 ↗', href: 'https://app.osdi.cloud' },
+          note: '最小权限设计：OSDI Cloud 只读取公开活动，从不修改 GitHub。',
+        },
+        {
+          step: '2',
+          title: '创建 Workspace，数秒上线',
+          body: '在控制台为你的组织创建 Workspace。OSDI Cloud 会自动分配 https://<org>.osdi.cloud，并回填最近 30 天的公开 GitHub 活动——无需安装 CLI，也无需任何仓库密钥。',
+          commandLabel: '你的门户',
+          command: 'https://<org>.osdi.cloud',
+          note: '公开门户立即上线，无需管理任何基础设施或工作流。',
+        },
+        {
+          step: '3',
+          title: '可选：绑定免费自定义域名并启用 <org>/.osdi PR 治理',
+          body: '在控制台 Domains 中绑定免费自定义域名（例如 osdi.yourorg.dev）。如需通过 Pull Request 管理团队、仓库与标签，可安装 osdi CLI 并运行 osdi init——默认生成零密钥的 OSDI Cloud YAML。',
+          commandLabel: '终端',
+          command: `mise use -g github:xaclabs/osdi@latest
+osdi init`,
+          extraLabel: '生成的目录结构',
+          extra: `.osdi/
+├── osdi.yaml · members.yaml · groups.yaml
+├── labels.yaml · sources.yaml · repos/core.yaml
+├── mise.toml
+└── .github/workflows/osdi-plan.yml`,
+          note: '提交并推送到公开的 <org>/.osdi 仓库，OSDI Cloud 会自动同步每次推送。',
+        },
+      ],
       steps: [
         {
           step: '1',
           title: '创建并推送公开的 <org>/.osdi 仓库',
-          body: '运行 osdi init，选择自托管（Self-hosted），填写组织名与自定义域名（例如 contrib.acme.dev），然后推送到 GitHub 上的公开 <org>/.osdi 仓库。',
+          body: '运行 osdi init --deploy cloudflare，填写组织名与自定义域名（例如 osdi.xaclabs.dev），然后推送到 GitHub 上的公开 <org>/.osdi 仓库。',
           commandLabel: '终端',
-          command: `osdi init
+          command: `osdi init --deploy cloudflare
 cd .osdi && git init && git add . && git commit -m "chore: init .osdi"
 # Push to your public GitHub repository: https://github.com/<org>/.osdi
 git push -u origin main`,
@@ -1766,7 +1772,7 @@ git push -u origin main`,
           title: '访问上线站点并撤销临时 Token',
           body: 'osdi setup 已在 S6 验证 GitHub App 安装与同步。访问你的新域名查看上线站点，可用下方命令再次确认健康状态，然后删除临时 Cloudflare API Token。',
           commandLabel: '验证',
-          command: 'curl -sS https://contrib.acme.dev/api/v1/health',
+          command: 'curl -sS https://osdi.xaclabs.dev/api/v1/health',
           note: '验证通过后，每次推送到公开的 <org>/.osdi 都会自动同步。',
         },
       ],
@@ -1824,41 +1830,6 @@ git push -u origin main`,
           'S6 安装 App 与上线验收',
         ],
       },
-      joinAdminTitle: '平台管理员 · 1 步',
-      joinAdminStep: {
-        step: '1',
-        title: '在宿主平台放行新组织',
-        body: '把新组织加入宿主 infra/main.tf 的 orgs = [...]，然后运行 mise run apply。',
-        commandLabel: '终端',
-        command: '# 在 infra/main.tf 的 orgs = [...] 中加入新组织\nmise run apply',
-      },
-      joinOrgTitle: '新组织维护者 · 2 步',
-      joinSteps: [
-        {
-          step: '2',
-          title: '创建并推送公开的 <org>/.osdi 仓库',
-          body: '运行 osdi init 并选择接入已有服务器（Join existing server）——只生成 YAML，不创建 infra/ 目录；然后推送到公开的 <org>/.osdi 仓库。',
-          commandLabel: '终端',
-          command: `osdi init
-cd .osdi && git init && git add . && git commit -m "chore: init .osdi"
-git push -u origin main`,
-          extraLabel: '生成的目录结构',
-          extra: `.osdi/
-├── osdi.yaml · members.yaml · groups.yaml
-├── labels.yaml · sources.yaml · repos/core.yaml
-├── mise.toml
-└── .github/workflows/osdi-plan.yml`,
-          note: '仓库中只提交公开配置——只有 YAML，不包含 infra/ 目录。',
-        },
-        {
-          step: '3',
-          title: '连接到已有服务器',
-          body: '运行 osdi setup 并选择 Custom (Connect to existing server)。它会检查白名单成员资格、打开宿主的 GitHub App 安装链接，并实时轮询 /api/v1/health 直到确认 github_app_installed 与 config_synced 均已完成。',
-          commandLabel: '终端',
-          command: 'mise trust && mise install\nosdi setup',
-          note: '无需提供 Cloudflare 凭据——基础设施由宿主平台统一管理。',
-        },
-      ],
       day2Title: '日常运维',
       day2: [
         {
@@ -1874,10 +1845,10 @@ mise run apply && mise run migrate`,
         },
         {
           title: '导入历史数据（可选）',
-          body: '在 osdi setup 维护菜单中生成临时 OSDI_ADMIN_TOKEN，运行回填命令，然后通过同一菜单删除临时 Token。',
+          body: 'OSDI Cloud 会自动回填最近 30 天的数据。自托管实例可在 osdi setup 维护菜单中生成临时 OSDI_ADMIN_TOKEN，运行回填命令，然后通过同一菜单删除临时 Token。',
           code: `osdi setup  # 维护菜单 → 生成临时 OSDI_ADMIN_TOKEN
 export OSDI_ADMIN_TOKEN=<token>
-osdi backfill --org acme-core --since 2025-01-01 --endpoint https://contrib.acme.dev
+osdi backfill --org acme-core --since 2025-01-01 --endpoint https://osdi.xaclabs.dev
 osdi setup  # 维护菜单 → 删除临时 Token`,
         },
         {
@@ -2058,23 +2029,33 @@ osdi setup  # 维护菜单 → 删除临时 Token`,
     apiPlayground: {
       title: 'API 调试台',
       subtitle: '根据 OpenAPI 规范构建只读 GET 请求并直接发送。',
-      baseLabel: 'Base URL',
-      presetOpen: 'osdi.xaclabs.dev',
-      presetLocal: 'localhost:8787',
-      customLabel: '自定义',
+      serverPanelTitle: '服务器设置',
+      presetsLabel: '预设服务器',
+      presetDefault: '默认',
+      presetLocalLabel: '本地开发',
+      customServersLabel: '自定义服务器',
+      addServerLabel: '添加自定义 Base URL',
+      addServerPlaceholder: 'https://your-org.osdi.cloud',
+      addServerButton: '添加',
+      invalidServerError: '请输入有效的 http(s) 地址。',
+      removeServerAria: '移除服务器',
+      copyUrlAria: '复制完整地址',
       baseFromQuery: '已从 ?base= 读取 Base URL',
+      loadingRequest: '正在请求 {method} {url}…',
       pathParamsLabel: '路径参数',
       queryParamsLabel: '查询参数',
       noParams: '该接口没有参数。',
       required: '必填',
       optional: '可选',
+      tabParams: '参数',
+      tabExamples: '代码示例',
+      tabResponse: '实时响应',
       examplesLabel: '代码示例',
       tabCurl: 'cURL',
       tabFetch: 'fetch (JS/TS)',
       tabCli: 'osdi CLI',
       copy: '复制',
       copied: '已复制！',
-      requestUrl: '请求地址',
       send: '发送请求',
       sending: '发送中…',
       response: '响应',
@@ -2083,58 +2064,32 @@ osdi setup  # 维护菜单 → 删除临时 Token`,
       preview: '预览',
       raw: '源码',
       note: '公开 GET 接口无需 Token，响应仅在浏览器内展示。',
-      typeLabel: '类型',
       defaultLabel: '默认值',
     },
     cliPlayground: {
-      title: 'CLI 调试台',
-      subtitle: '配置参数并针对线上接口或本地沙盒运行命令。',
+      title: 'CLI 命令构造器',
+      subtitle: '基于生成的 CLI 参考自由组合命令，可复制或前往 API 调试台试跑。',
       argsLabel: '位置参数',
-      flagsLabel: '命令参数',
-      noArgs: '该命令没有位置参数。',
-      noFlags: '该命令没有专属参数。',
-      formatLabel: '输出格式',
-      maxCharsLabel: '字符预算',
-      maxCharsPlaceholder: '0 表示不限制',
-      baseLabel: '目标地址',
-      presetOpen: 'osdi.xaclabs.dev',
-      presetLocal: 'localhost:8787',
-      presetCustom: '自定义',
-      presetDemo: '示例数据',
-      customBasePlaceholder: 'https://open.acme.dev',
-      demoHint: '离线示例模式使用内置 fixture 输出。',
-      baseFromQuery: '已从 ?base= 读取 Base URL',
-      commandPreview: '命令预览',
-      run: '发送实时请求',
-      running: '请求中…',
-      simulate: '模拟运行',
-      sampleOutput: '示例输出',
-      liveOutput: '实时响应',
-      simulatedOutput: '模拟输出',
-      terminal: '终端',
-      empty: '运行命令后在此查看输出。',
-      copyCommand: '复制命令',
-      copyOutput: '复制输出',
+      commandOptionsLabel: '命令选项',
+      paginationLabel: '分页选项',
+      globalOutputLabel: '全局与输出选项',
+      noFlags: '该命令没有可配置参数。',
+      commandPreview: '生成命令',
+      copyCommand: '复制',
+      reset: '重置',
       copied: '已复制！',
-      budgetLabel: '字符预算',
-      budgetOff: '不限制',
-      chars: '{used} / {max} 字符',
-      budgetOver: '已按 --max-chars 截断',
-      offlineHint: '目标离线，已切换为示例数据。可启动本地服务或选择“示例数据”。',
-      errorHint: '请检查接口地址，或切换到“示例数据”离线预览。',
-      mappingLabel: 'GET 映射',
-      unmapped: '沙盒命令（无 API 映射）',
-      safety: {
-        readOnly: '只读',
-        localWrite: '本地写入',
-        humanConfirmed: '人工确认写入',
-      },
-      inherited: '继承',
+      formatLabel: '输出格式',
+      formatAuto: '自动',
       defaultLabel: '默认',
       requiredLabel: '必填',
       optionalLabel: '可选',
-      sandboxNote: '沙盒模式不会触碰 GitHub 或任何网络。',
-      liveNote: '将从浏览器向所选 Base URL 发送真实 GET 请求。',
+      inherited: '继承',
+      tryInApi: '在 API 调试台试跑',
+      safety: {
+        readOnly: '只读',
+        localWrite: '本地写入',
+        networkWrite: '网络写入',
+      },
     },
   },
 };

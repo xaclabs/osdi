@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { getContent, type Lang } from '../i18n/content';
+import { HighlightedCode } from '../lib/code-highlight';
 
 interface Props {
   lang: Lang;
@@ -112,7 +113,11 @@ export default function InteractiveTerminal({ lang }: Props) {
           <p className="mb-2 text-[0.68rem] text-[#9ca3af]">{activeTab.caption}</p>
           <div className="flex gap-2 overflow-x-auto whitespace-pre">
             <span className="select-none text-[var(--green)]">$</span>
-            <span className="font-semibold text-[#fafafa]">{activeTab.command}</span>
+            <HighlightedCode
+              code={activeTab.command}
+              language="bash"
+              className="font-semibold text-[#fafafa]"
+            />
           </div>
           <pre className="mt-3 overflow-x-auto whitespace-pre font-mono text-[0.74rem] leading-relaxed">
             {outputLines.map(({ line, key }) => (

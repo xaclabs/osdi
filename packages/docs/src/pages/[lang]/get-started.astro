@@ -1,0 +1,37 @@
+---
+import DeployGuide from '../../components/DeployGuide';
+import { getContent, isLang, LANGS } from '../../i18n/content';
+import SiteLayout from '../../layouts/SiteLayout.astro';
+
+export function getStaticPaths() {
+  return LANGS.map((lang) => ({ params: { lang } }));
+}
+
+const rawLang = Astro.params.lang;
+const lang = isLang(rawLang) ? rawLang : 'en';
+const t = getContent(lang);
+const d = t.getStarted;
+---
+
+<SiteLayout title={d.metaTitle} description={d.metaDescription} lang={lang}>
+  <section class="border-b-2 border-line">
+    <div class="neo-container py-12 md:py-16">
+      <span class="neo-chip">{d.kicker}</span>
+      <h1 class="mt-4 max-w-4xl text-[clamp(2.2rem,4.6vw,3.6rem)] font-bold leading-[1.05] tracking-[-0.04em]">
+        {d.title}
+      </h1>
+      <p class="mt-5 max-w-3xl text-base leading-relaxed text-ink-muted sm:text-lg">{d.subtitle}</p>
+    </div>
+  </section>
+
+  <section class="neo-container py-12">
+    <DeployGuide client:load lang={lang} />
+    <div class="mt-8 flex flex-wrap items-center justify-between gap-4 rounded-[4px] border-2 border-line bg-surface px-4 py-3">
+      <p class="text-sm text-ink-muted">{d.guide.footnote}</p>
+      <div class="flex flex-wrap gap-2">
+        <a href={`/${lang}/reference/`} class="neo-btn neo-btn-sm">{t.nav.reference}</a>
+        <a href="/schemas/osdi-config.schema.json" class="neo-btn neo-btn-sm">osdi-config.schema.json</a>
+      </div>
+    </div>
+  </section>
+</SiteLayout>
