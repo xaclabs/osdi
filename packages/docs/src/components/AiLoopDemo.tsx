@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { getContent, type Lang } from '../i18n/content';
+import type { CodeLanguage } from '../lib/code-highlight';
+import CodeBlock from './CodeBlock';
 
 interface Props {
   lang: Lang;
@@ -12,6 +14,8 @@ export default function AiLoopDemo({ lang }: Props) {
   const activeTab = t.tabs.find((tab) => tab.id === activeId) ?? t.tabs[0];
   const budgetMatch = activeTab.aiFormat.match(/--max-chars\s+(\d+)/);
   const budget = budgetMatch ? Number(budgetMatch[1]) : null;
+  const aiLanguage: CodeLanguage =
+    /json/i.test(activeTab.aiFormat) || /^\s*[[{]/.test(activeTab.aiOutput) ? 'json' : 'markdown';
 
   async function copyCommand() {
     try {
@@ -59,19 +63,22 @@ export default function AiLoopDemo({ lang }: Props) {
         })}
       </div>
 
-      <div className="border-b-2 border-line bg-[var(--surface-muted)] px-4 py-3">
+      <div
+        className="border-b-2 border-line px-4 py-3"
+        style={{ background: 'var(--code-bg)', color: 'var(--code-ink)' }}
+      >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-2">
-            <span className="select-none font-mono text-xs font-bold text-[var(--green)]">$</span>
-            <code className="overflow-x-auto whitespace-pre font-mono text-[0.74rem] font-semibold text-ink">
-              {activeTab.command}
-            </code>
-          </div>
+          <CodeBlock
+            bare
+            code={`$ ${activeTab.command}`}
+            language="bash"
+            className="min-w-0 flex-1 !px-0 !py-0 !text-[0.74rem] font-semibold"
+          />
           <button type="button" onClick={copyCommand} className="neo-btn neo-btn-sm bg-surface">
             {copied ? `✓ ${t.copied}` : t.copy}
           </button>
         </div>
-        <p className="mt-1.5 font-mono text-[0.66rem] text-ink-muted xl:hidden">
+        <p className="mt-1.5 font-mono text-[0.66rem] text-[#9ca3af] xl:hidden">
           {activeTab.caption}
         </p>
       </div>
@@ -84,12 +91,14 @@ export default function AiLoopDemo({ lang }: Props) {
             </span>
             <span className="font-mono text-[0.62rem] font-semibold">TTY · human</span>
           </div>
-          <pre
-            className="max-h-[420px] flex-1 overflow-auto whitespace-pre-wrap break-words px-4 py-4 font-mono text-[0.72rem] leading-[1.65]"
-            style={{ background: 'var(--code-bg)', color: 'var(--code-ink)' }}
-          >
-            {activeTab.humanOutput}
-          </pre>
+          <CodeBlock
+            bare
+            code={activeTab.humanOutput}
+            language="plain"
+            wrap
+            maxHeightClass="max-h-[420px]"
+            className="flex-1 !px-4 !py-4 !text-[0.72rem]"
+          />
         </div>
 
         <div className="flex flex-col">
@@ -99,12 +108,14 @@ export default function AiLoopDemo({ lang }: Props) {
             </span>
             <span className="font-mono text-[0.62rem] font-semibold">{activeTab.aiFormat}</span>
           </div>
-          <pre
-            className="max-h-[420px] flex-1 overflow-auto whitespace-pre-wrap break-words px-4 py-4 font-mono text-[0.72rem] leading-[1.65]"
-            style={{ background: 'var(--code-bg)', color: 'var(--code-ink)' }}
-          >
-            {activeTab.aiOutput}
-          </pre>
+          <CodeBlock
+            bare
+            code={activeTab.aiOutput}
+            language={aiLanguage}
+            wrap
+            maxHeightClass="max-h-[420px]"
+            className="flex-1 !px-4 !py-4 !text-[0.72rem]"
+          />
         </div>
       </div>
 

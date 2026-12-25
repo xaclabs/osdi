@@ -17,7 +17,7 @@ import {
   type CliFlagSpec,
   commandBinary,
 } from '../lib/cli-spec';
-import { HighlightedCode } from '../lib/code-highlight';
+import CodeBlock from './CodeBlock';
 
 interface Props {
   lang: Lang;
@@ -348,13 +348,17 @@ export default function CliPlayground({ lang, command, apiHref }: Props) {
       </div>
 
       <div className="space-y-5 p-4 sm:p-5">
-        <div className="min-w-0 overflow-hidden rounded-[4px] border-2 border-line">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-line bg-[var(--surface-muted)] px-3 py-1.5">
+        <CodeBlock
+          code={`$ ${commandLine}`}
+          language="bash"
+          headerLeft={
             <span className="neo-label inline-flex items-center gap-1.5">
               <Terminal className="h-3.5 w-3.5" />
               {t.commandPreview}
             </span>
-            <div className="flex flex-wrap items-center gap-1.5">
+          }
+          headerRight={
+            <>
               <button
                 type="button"
                 onClick={() => copyText(commandLine, 'command')}
@@ -375,12 +379,9 @@ export default function CliPlayground({ lang, command, apiHref }: Props) {
                 <RotateCcw className="h-3 w-3" />
                 {t.reset}
               </button>
-            </div>
-          </div>
-          <pre className="overflow-x-auto bg-[var(--code-bg)] px-3.5 py-3 font-mono text-[0.72rem] leading-[1.65] text-[var(--code-ink)]">
-            <HighlightedCode code={`$ ${commandLine}`} language="bash" />
-          </pre>
-        </div>
+            </>
+          }
+        />
 
         <div className="space-y-5">
           {args.length > 0 && (

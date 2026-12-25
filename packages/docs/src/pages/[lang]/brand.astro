@@ -1,4 +1,5 @@
 ---
+import CodeBlock from '../../components/CodeBlock.astro';
 import OsdiMark from '../../components/OsdiMark.astro';
 import { getContent, isLang, LANGS } from '../../i18n/content';
 import SiteLayout from '../../layouts/SiteLayout.astro';
@@ -162,7 +163,7 @@ const b = t.brand;
               {b.cardSpecimenBody}
             </p>
           </div>
-          <pre class="neo-code-block mt-4 !text-[0.7rem]"><code>{b.codeSample}</code></pre>
+          <CodeBlock code={b.codeSample} language="yaml" class="mt-4 !text-[0.7rem]" />
         </div>
       </div>
     </div>

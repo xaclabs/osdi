@@ -14,7 +14,8 @@ import {
 } from 'lucide-react';
 import { type KeyboardEvent, type SubmitEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { getContent, type Lang } from '../i18n/content';
-import { type CodeLanguage, HighlightedCode } from '../lib/code-highlight';
+import type { CodeLanguage } from '../lib/code-highlight';
+import CodeBlock from './CodeBlock';
 
 export interface ApiPlaygroundParam {
   name: string;
@@ -803,8 +804,11 @@ function ApiPlaygroundInner({ lang, method, path, params, responseTypes = [] }: 
             hidden={activeTab !== 'examples'}
             className="min-w-0 pt-4"
           >
-            <div className="min-w-0 overflow-hidden rounded-[4px] border-2 border-line">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-line bg-[var(--surface-muted)] px-3 py-2">
+            <CodeBlock
+              code={snippets[codeTab]}
+              language={CODE_LANGUAGES[codeTab]}
+              maxHeightClass="max-h-[360px]"
+              headerLeft={
                 <fieldset
                   className="flex min-w-0 flex-wrap items-center gap-1.5"
                   aria-label={t.examplesLabel}
@@ -831,6 +835,8 @@ function ApiPlaygroundInner({ lang, method, path, params, responseTypes = [] }: 
                     </button>
                   ))}
                 </fieldset>
+              }
+              headerRight={
                 <button
                   type="button"
                   onClick={() => copyText(snippets[codeTab], 'snippet')}
@@ -843,11 +849,8 @@ function ApiPlaygroundInner({ lang, method, path, params, responseTypes = [] }: 
                   )}
                   {copied === 'snippet' ? t.copied : t.copy}
                 </button>
-              </div>
-              <pre className="max-h-[360px] overflow-auto bg-[var(--code-bg)] px-3.5 py-3 font-mono text-[0.72rem] leading-[1.65] text-[var(--code-ink)]">
-                <HighlightedCode code={snippets[codeTab]} language={CODE_LANGUAGES[codeTab]} />
-              </pre>
-            </div>
+              }
+            />
           </div>
 
           <div
@@ -952,9 +955,14 @@ function ApiPlaygroundInner({ lang, method, path, params, responseTypes = [] }: 
                       />
                     </div>
                   ) : (
-                    <pre className="max-h-[420px] overflow-auto whitespace-pre-wrap break-words px-3.5 py-3 font-mono text-[0.72rem] leading-[1.6]">
-                      <HighlightedCode code={result.body} language={isSvgResult ? 'xml' : 'json'} />
-                    </pre>
+                    <CodeBlock
+                      bare
+                      code={result.body}
+                      language={isSvgResult ? 'xml' : 'json'}
+                      wrap
+                      maxHeightClass="max-h-[420px]"
+                      className="!px-3.5 !py-3 !text-[0.72rem] !leading-[1.6]"
+                    />
                   )
                 ) : (
                   <p className="px-3.5 py-4 font-mono text-[0.72rem] leading-relaxed text-[#9ca3af]">

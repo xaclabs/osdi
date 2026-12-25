@@ -1,5 +1,7 @@
 import { Fragment, type ReactNode, useState } from 'react';
 import { type GetStartedStepCopy, getContent, type Lang } from '../i18n/content';
+import type { CodeLanguage } from '../lib/code-highlight';
+import CodeBlock from './CodeBlock';
 
 interface Props {
   lang: Lang;
@@ -16,36 +18,14 @@ const STEP_ACCENTS = [
   'var(--violet)',
 ];
 
-function CopyButton({
-  text,
-  label,
-  copiedLabel,
-}: {
-  text: string;
-  label: string;
-  copiedLabel: string;
-}) {
-  const [copied, setCopied] = useState(false);
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1600);
-    } catch {
-      /* clipboard unavailable */
-    }
+function detectCodeLanguage(code: string): CodeLanguage {
+  const trimmed = code.trim();
+  if (trimmed.startsWith('# yaml')) return 'yaml';
+  if (/^(?:organization|repos|members|groups|labels|sources|repo_defaults):/m.test(code)) {
+    return 'yaml';
   }
-
-  return (
-    <button
-      type="button"
-      onClick={copy}
-      className="rounded-[3px] border-2 border-line bg-surface px-2 py-0.5 font-mono text-[0.64rem] font-bold text-ink transition-colors hover:bg-[var(--surface-muted)]"
-    >
-      {copied ? `✓ ${copiedLabel}` : label}
-    </button>
-  );
+  if (/[├└│]/.test(trimmed)) return 'plain';
+  return 'bash';
 }
 
 function CodePanel({
@@ -60,20 +40,13 @@ function CodePanel({
   copiedLabel: string;
 }) {
   return (
-    <div className="overflow-hidden rounded-[4px] border-2 border-line">
-      <div className="flex items-center justify-between gap-2 border-b-2 border-line bg-[var(--surface-muted)] px-3 py-1.5">
-        <span className="font-mono text-[0.64rem] font-bold uppercase tracking-[0.1em] text-ink-muted">
-          {label}
-        </span>
-        <CopyButton text={code} label={copyLabel} copiedLabel={copiedLabel} />
-      </div>
-      <pre
-        className="overflow-x-auto px-3.5 py-3 font-mono text-[0.74rem] leading-[1.65]"
-        style={{ background: 'var(--code-bg)', color: 'var(--code-ink)' }}
-      >
-        <code>{code}</code>
-      </pre>
-    </div>
+    <CodeBlock
+      code={code}
+      language={detectCodeLanguage(code)}
+      label={label}
+      copyLabel={copyLabel}
+      copiedLabel={copiedLabel}
+    />
   );
 }
 

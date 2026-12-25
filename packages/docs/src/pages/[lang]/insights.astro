@@ -1,5 +1,6 @@
 ---
 import AiLoopDemo from '../../components/AiLoopDemo';
+import CodeBlock from '../../components/CodeBlock.astro';
 import { getContent, isLang, LANGS } from '../../i18n/content';
 import SiteLayout from '../../layouts/SiteLayout.astro';
 
@@ -164,7 +165,12 @@ const barColors = ['var(--violet)', 'var(--coral)', 'var(--lilac)', 'var(--green
                   {ins.contributorCopy}
                 </button>
               </div>
-              <pre class="overflow-x-auto whitespace-pre-wrap break-all px-3 py-3 font-mono text-[0.7rem] leading-relaxed" style="background: var(--code-bg); color: var(--code-ink);"><code>{ins.contributorSnippet}</code></pre>
+              <CodeBlock
+                code={ins.contributorSnippet}
+                language="markdown"
+                wrap
+                class="!rounded-none !border-0 !text-[0.7rem]"
+              />
             </div>
             <p class="flex gap-2 rounded-[4px] border-2 border-line bg-[var(--surface-muted)] px-3 py-2 text-xs leading-relaxed text-ink-muted">
               <span class="mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-[2px] border border-line bg-[var(--green)] font-mono text-[0.55rem] font-bold text-[#0d0d0d]" aria-hidden="true">✓</span>
