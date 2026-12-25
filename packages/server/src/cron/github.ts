@@ -1,16 +1,9 @@
 import type { OSDIConfig, OSDIEnv } from '../config';
 import { createGithubAppJwt } from '../lib/crypto';
-import { buildLinkStatements, buildPrDetailsUpsert, buildThreadUpsert } from '../lib/ingest';
-import { extractThreadLinks } from '../lib/links';
-import {
-  addAvatarHint,
-  createTouched,
-  recomputeTouched,
-  touchPrDetails,
-  touchThread,
-} from '../lib/recompute';
+import { chunkIngestBatch, fetchGithubSyncBatch, GithubSyncHttpError } from '../lib/github-sync';
 import { getSystemValue, setSystemValue } from '../lib/secrets';
-import { isBotUser, sanitizeLabels, toMs, toMsOrNull } from '../lib/util';
+import { toMs, toMsOrNull } from '../lib/util';
+import { applyIngestBatch } from '../routes/internal';
 import { BudgetExhaustedError, type SubrequestBudget } from './budget';
 
 const GITHUB_API = 'https://api.github.com';
@@ -20,15 +13,8 @@ interface GithubRateInfo {
   resetAt: number | null;
 }
 
-export class GithubHttpError extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-    readonly resetAt: number | null = null,
-  ) {
-    super(message);
-  }
-}
+export const GithubHttpError = GithubSyncHttpError;
+export type GithubHttpError = GithubSyncHttpError;
 
 function inspectRateLimit(response: Response, now: number): GithubRateInfo {
   const remainingHeader = response.headers.get('x-ratelimit-remaining');
@@ -307,222 +293,57 @@ export async function syncGithubReconcile(params: {
     }
   }
 
-  const query = new URLSearchParams({
-    state: 'all',
-    sort: 'updated',
-    direction: 'desc',
-    per_page: '30',
+  const budgetFetch = ((input: RequestInfo | URL, init?: RequestInit) =>
+    budget.fetch(input, init)) as typeof fetch;
+
+  const synced = await fetchGithubSyncBatch({
+    org: orgKey,
+    repoFullName: repo,
+    since: cursor ?? null,
+    token: accessToken,
+    fetchImpl: budgetFetch,
+    maxPages: 2,
+    pageSize: 25,
+    includeDiscussions: false,
+    userAgent: 'osdi-server',
+    now,
   });
-  if (cursor) query.set('since', cursor);
-  let response: Response;
-  try {
-    response = await budget.fetch(`${GITHUB_API}/repos/${repo}/issues?${query.toString()}`, {
-      method: 'GET',
-      headers: githubHeaders(accessToken, etag ? { 'If-None-Match': etag } : {}),
+
+  if (synced.threads.length > 0 || synced.comments.length > 0) {
+    const batches = chunkIngestBatch({
+      org: orgKey,
+      threads: synced.threads,
+      comments: synced.comments,
     });
-  } catch (error) {
-    if (error instanceof BudgetExhaustedError) {
-      return {
-        status: 'skipped',
-        etag: etag ?? null,
-        cursor: cursor ?? null,
-        processed: 0,
-        rateLimited: false,
-        resetAt: null,
-      };
-    }
-    throw error;
-  }
-  const rate = inspectRateLimit(response, now);
-  if (response.status === 304) {
-    return {
-      status: 'not_modified',
-      etag: response.headers.get('etag') ?? etag ?? null,
-      cursor: cursor ?? null,
-      processed: 0,
-      rateLimited: rate.rateLimited,
-      resetAt: rate.resetAt,
-    };
-  }
-  if (!response.ok) {
-    throw new GithubHttpError(
-      `GitHub issues sync failed for ${repo}: HTTP ${response.status}`,
-      response.status,
-      rate.resetAt,
-    );
-  }
-
-  const items = (await response.json()) as Array<Record<string, any>>;
-  const list = Array.isArray(items) ? items : [];
-  const touched = createTouched();
-  const statements: D1PreparedStatement[] = [];
-  let processed = 0;
-  let rateLimited = rate.rateLimited;
-  let resetAt = rate.resetAt;
-  let budgetExhausted = false;
-
-  for (const issue of list) {
-    if (issue?.repository?.private === true) continue;
-    if (isBotUser(issue.user)) continue;
-    const number = Number(issue.number);
-    if (!Number.isFinite(number)) continue;
-    const kind = issue.pull_request ? 'pr' : 'issue';
-    const uri = `gh:${repo}#${number}`;
-    const user = issue.user;
-    const login = typeof user?.login === 'string' ? user.login.toLowerCase() : 'ghost';
-    const authorHandle = typeof user?.login === 'string' ? user.login : 'ghost';
-    if (user?.avatar_url) addAvatarHint(touched, org, login, user.avatar_url);
-    const isBot = isBotUser(user);
-    const createdAt = toMs(issue.created_at, now);
-    const updatedAt = toMs(issue.updated_at, createdAt);
-    const closedAt = toMsOrNull(issue.closed_at);
-    const labels = sanitizeLabels(issue.labels);
-    let state: string = issue.state === 'closed' ? 'closed' : 'open';
-    let merged = false;
-    let mergedAt: number | null = null;
-    let mergedBy: string | null = null;
-    let isDraft = false;
-    let additions = 0;
-    let deletions = 0;
-    let changedFiles = 0;
-    let headRef: string | null = null;
-    let baseRef: string | null = null;
-    let hasDetail = false;
-
-    if (kind === 'pr') {
-      // Lightweight detail fetch fills additions/deletions/changed_files and merge metadata.
-      if (budget.canSpend(1)) {
-        try {
-          const detailResponse = await budget.fetch(`${GITHUB_API}/repos/${repo}/pulls/${number}`, {
-            method: 'GET',
-            headers: githubHeaders(accessToken),
-          });
-          const detailRate = inspectRateLimit(detailResponse, now);
-          if (detailRate.rateLimited) {
-            rateLimited = true;
-            resetAt = detailRate.resetAt;
-          }
-          if (detailResponse.ok) {
-            const pr = (await detailResponse.json()) as Record<string, any>;
-            hasDetail = true;
-            isDraft = pr.draft === true;
-            merged = pr.merged === true || Boolean(pr.merged_at);
-            mergedAt = toMsOrNull(pr.merged_at);
-            mergedBy = pr.merged_by?.login ? String(pr.merged_by.login).toLowerCase() : null;
-            additions = Number(pr.additions ?? 0);
-            deletions = Number(pr.deletions ?? 0);
-            changedFiles = Number(pr.changed_files ?? 0);
-            headRef = typeof pr.head?.ref === 'string' ? pr.head.ref : null;
-            baseRef = typeof pr.base?.ref === 'string' ? pr.base.ref : null;
-          }
-        } catch (error) {
-          if (error instanceof BudgetExhaustedError) {
-            budgetExhausted = true;
-          }
-          // Best-effort detail enrichment; keep the issue-list facts on failure.
-        }
-      } else {
-        budgetExhausted = true;
-      }
-      if (merged) state = 'merged';
-    }
-
-    statements.push(
-      await buildThreadUpsert(env.DB, {
-        uri,
-        kind,
-        githubOrg: org,
-        repoFullName: repo,
-        externalId: `${repo}#${number}`,
-        number,
-        title: String(issue.title ?? ''),
-        body: String(issue.body ?? ''),
-        state,
-        authorHandle,
-        authorGithubLogin: login,
-        isBot,
-        labels,
-        url:
-          typeof issue.html_url === 'string'
-            ? issue.html_url
-            : `https://github.com/${repo}/${kind === 'pr' ? 'pull' : 'issues'}/${number}`,
-        meta: kind === 'pr' ? { draft: isDraft } : null,
-        createdAt,
-        updatedAt,
-        closedAt: mergedAt ?? closedAt,
-      }),
-    );
-    touchThread(touched, {
-      uri,
-      githubOrg: org,
-      repoFullName: repo,
-      authorGithubLogin: login,
-      createdAt,
-      updatedAt,
-      closedAt: mergedAt ?? closedAt,
-    });
-    if (kind === 'pr') {
-      statements.push(
-        buildPrDetailsUpsert(env.DB, {
-          threadUri: uri,
-          githubOrg: org,
-          repoFullName: repo,
-          authorLogin: login,
-          isDraft,
-          merged,
-          mergedAt,
-          mergedBy,
-          additions,
-          deletions,
-          changedFiles,
-          headRef,
-          baseRef,
-          partial: !hasDetail,
-        }),
-      );
-      if (hasDetail) {
-        touchPrDetails(touched, {
-          threadUri: uri,
-          githubOrg: org,
-          repoFullName: repo,
-          authorLogin: login,
-          merged,
-          mergedAt,
-        });
+    for (const batch of batches) {
+      const applied = await applyIngestBatch(env, batch, {
+        config: params.config,
+        scopedOrgs: [orgKey],
+        now,
+      });
+      if (applied.status !== 200) {
+        throw new Error(`Reconcile ingest batch failed: HTTP ${applied.status}`);
       }
     }
-    const links = extractThreadLinks(
-      uri,
-      repo,
-      `${String(issue.title ?? '')}\n${String(issue.body ?? '')}`,
-      now,
-    );
-    if (links.length > 0) statements.push(...buildLinkStatements(env.DB, links));
-    processed++;
   }
 
-  if (statements.length > 0) await env.DB.batch(statements);
-  if (touched.threads.size > 0 || touched.contributors.size > 0 || touched.rollups.size > 0) {
-    await recomputeTouched(env.DB, touched, now);
-  }
-
-  if (rateLimited) {
+  if (synced.rateLimited) {
     return {
       status: 'rate_limited',
-      etag: response.headers.get('etag') ?? etag ?? null,
+      etag: etag ?? null,
       cursor: cursor ?? null,
-      processed,
+      processed: synced.threads.length,
       rateLimited: true,
-      resetAt,
+      resetAt: synced.resetAt,
     };
   }
 
-  if (budgetExhausted) {
+  if (synced.budgetExhausted) {
     return {
       status: 'skipped',
       etag: etag ?? null,
       cursor: cursor ?? null,
-      processed,
+      processed: synced.threads.length,
       rateLimited: false,
       resetAt: null,
     };
@@ -530,9 +351,9 @@ export async function syncGithubReconcile(params: {
 
   return {
     status: 'ok',
-    etag: response.headers.get('etag') ?? etag ?? null,
+    etag: etag ?? null,
     cursor: new Date(now).toISOString(),
-    processed,
+    processed: synced.threads.length,
     rateLimited: false,
     resetAt: null,
   };

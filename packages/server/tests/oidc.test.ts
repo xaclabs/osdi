@@ -367,12 +367,13 @@ describe('OSDI_GET_GITHUB_TOKEN hook', () => {
       if (url.includes('/access_tokens')) {
         throw new Error(`Unexpected installation token request: ${url}`);
       }
-      if (url.startsWith('https://api.github.com/repos/acme-core/engine/issues?')) {
+      if (url === 'https://api.github.com/graphql') {
         seenAuth.push(new Headers(init?.headers).get('authorization'));
-        return jsonResponse([], 200, {
-          etag: '"issues-etag"',
-          'x-ratelimit-remaining': '4200',
-        });
+        return jsonResponse(
+          { data: { search: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } },
+          200,
+          { 'x-ratelimit-remaining': '4200' },
+        );
       }
       throw new Error(`Unexpected fetch: ${url}`);
     }) as unknown as typeof fetch;

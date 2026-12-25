@@ -1,6 +1,6 @@
 import type { Context } from 'hono';
 import { z } from 'zod';
-import { getConfig, isAllowedOrg, type OSDIEnv } from '../config';
+import { getConfig, isAllowedOrg, type OSDIConfig, type OSDIEnv } from '../config';
 import { authenticateInternal, type InternalAuth } from '../lib/auth';
 import {
   buildCommentUpsert,
@@ -13,6 +13,7 @@ import {
 } from '../lib/ingest';
 import { extractThreadLinks } from '../lib/links';
 import {
+  addAvatarHint,
   collectAllBuckets,
   createTouched,
   recomputeContributor,
@@ -67,6 +68,7 @@ const BatchCommentSchema = z
     kind: z.string().optional().default('comment'),
     author_handle: z.string().optional().default(''),
     author_github_login: lowerNullable,
+    author_avatar_url: z.string().nullable().optional(),
     is_bot: boolish,
     body: z.string().optional().default(''),
     review_state: z.string().nullable().optional(),
@@ -94,6 +96,7 @@ const BatchThreadSchema = z
     state: z.string().optional().default('open'),
     author_handle: z.string().optional().default(''),
     author_github_login: lowerNullable,
+    author_avatar_url: z.string().nullable().optional(),
     is_bot: boolish,
     labels: z.array(z.union([z.string(), z.object({ name: z.string() }).passthrough()])).optional(),
     url: z.string().optional(),
@@ -184,29 +187,36 @@ async function authenticateInternalRequest(
   return auth;
 }
 
-export async function handleInternalIngestBatch(
-  c: Context<{ Bindings: OSDIEnv }>,
-): Promise<Response> {
-  const env = c.env;
-  const config = getConfig(env);
-  const auth = await authenticateInternalRequest(c, env, config);
-  if (!auth) return c.json({ ok: false, error: 'unauthorized' }, 401);
+export interface ApplyIngestBatchOptions {
+  config?: OSDIConfig;
+  scopedOrgs?: string[] | null;
+  now?: number;
+}
 
-  const scopedOrgs: string[] | null =
-    auth.kind === 'github_oidc'
-      ? [auth.org.toLowerCase()]
-      : auth.kind === 'cloud' && auth.allowedOrgs
-        ? auth.allowedOrgs.map((org) => org.trim().toLowerCase()).filter(Boolean)
-        : null;
+export interface ApplyIngestBatchResult {
+  status: 200 | 400 | 403;
+  body: Record<string, unknown>;
+}
 
-  let rawBody: unknown;
-  try {
-    rawBody = await c.req.json();
-  } catch {
-    return c.json({ ok: false, error: 'invalid_json' }, 400);
-  }
+/**
+ * Canonical batch ingestion & recompute writer shared by
+ * `POST /api/internal/ingest/batch`, self-hosted GitHub Cron reconcile,
+ * OSDI Cloud Edge Queue consumers, and CLI/cleanup scripts.
+ */
+export async function applyIngestBatch(
+  env: OSDIEnv,
+  rawBody: unknown,
+  options: ApplyIngestBatchOptions = {},
+): Promise<ApplyIngestBatchResult> {
+  const config = options.config ?? getConfig(env);
+  const scopedOrgs = options.scopedOrgs ?? null;
   const parsed = BatchSchema.safeParse(rawBody);
-  if (!parsed.success) return c.json(validationErrorBody(parsed.error.issues), 400);
+  if (!parsed.success) {
+    return {
+      status: 400,
+      body: validationErrorBody(parsed.error.issues) as Record<string, unknown>,
+    };
+  }
   const batch = parsed.data;
 
   const nestedCommentCount = batch.threads.reduce(
@@ -214,7 +224,7 @@ export async function handleInternalIngestBatch(
     0,
   );
   if (nestedCommentCount + batch.comments.length > 100) {
-    return c.json({ ok: false, error: 'too_many_comments', max: 100 }, 400);
+    return { status: 400, body: { ok: false, error: 'too_many_comments', max: 100 } };
   }
 
   const orgAllowed = (org: string): boolean => {
@@ -226,11 +236,11 @@ export async function handleInternalIngestBatch(
   const scopedConfigOrgs = scopedOrgs
     ? config.orgs.filter((org) => scopedOrgs.includes(org))
     : config.orgs;
-  const now = Date.now();
+  const now = options.now ?? Date.now();
 
   if (batch.mode === 'recompute') {
     if (batch.org && !orgAllowed(batch.org)) {
-      return c.json({ ok: false, error: 'org_not_allowed' }, 403);
+      return { status: 403, body: { ok: false, error: 'org_not_allowed' } };
     }
     const targets = batch.targets ?? batch.recompute_targets;
     let threadsRecomputed = 0;
@@ -250,7 +260,7 @@ export async function handleInternalIngestBatch(
           .all<{ uri: string; github_org: string }>();
         for (const row of threadRows.results ?? []) {
           if (!orgAllowed(row.github_org)) {
-            return c.json({ ok: false, error: 'org_not_allowed' }, 403);
+            return { status: 403, body: { ok: false, error: 'org_not_allowed' } };
           }
         }
         await recomputeThreadCounters(env.DB, normalizedThreads);
@@ -258,14 +268,14 @@ export async function handleInternalIngestBatch(
       }
       for (const contributor of targets.contributors) {
         if (!orgAllowed(contributor.githubOrg)) {
-          return c.json({ ok: false, error: 'org_not_allowed' }, 403);
+          return { status: 403, body: { ok: false, error: 'org_not_allowed' } };
         }
         await recomputeContributor(env.DB, contributor, now);
         contributorsRecomputed++;
       }
       for (const rollup of targets.days) {
         if (!orgAllowed(rollup.githubOrg)) {
-          return c.json({ ok: false, error: 'org_not_allowed' }, 403);
+          return { status: 403, body: { ok: false, error: 'org_not_allowed' } };
         }
         await recomputeRollup(env.DB, rollup);
         rollupsRecomputed++;
@@ -278,15 +288,18 @@ export async function handleInternalIngestBatch(
       contributorsRecomputed = touched.contributors.size;
       rollupsRecomputed = touched.rollups.size;
     }
-    return c.json({
-      ok: true,
-      mode: 'recompute',
-      recomputed: {
-        threads: threadsRecomputed,
-        contributors: contributorsRecomputed,
-        rollups: rollupsRecomputed,
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        mode: 'recompute',
+        recomputed: {
+          threads: threadsRecomputed,
+          contributors: contributorsRecomputed,
+          rollups: rollupsRecomputed,
+        },
       },
-    });
+    };
   }
 
   const droppedThreadUris = new Set(
@@ -350,10 +363,14 @@ export async function handleInternalIngestBatch(
 
   for (const thread of threads) {
     const org = thread.github_org;
-    if (!orgAllowed(org)) return c.json({ ok: false, error: 'org_not_allowed', org }, 403);
+    if (!orgAllowed(org))
+      return { status: 403, body: { ok: false, error: 'org_not_allowed', org } };
     const uri = thread.uri.toLowerCase();
     const repo = thread.repo_full_name ?? null;
     const login = thread.author_github_login ?? null;
+    if (thread.author_avatar_url && login) {
+      addAvatarHint(touched, org, login, thread.author_avatar_url);
+    }
     const authorHandle = thread.author_handle || login || 'unknown';
     const createdAt = thread.created_at ?? now;
     const updatedAt = thread.updated_at ?? createdAt;
@@ -428,7 +445,7 @@ export async function handleInternalIngestBatch(
 
   for (const comment of comments) {
     if (!comment.thread_uri) {
-      return c.json({ ok: false, error: 'missing_thread_uri' }, 400);
+      return { status: 400, body: { ok: false, error: 'missing_thread_uri' } };
     }
     const threadUri = comment.thread_uri.toLowerCase();
     let info = threadInfo.get(threadUri);
@@ -439,7 +456,10 @@ export async function handleInternalIngestBatch(
         .bind(threadUri)
         .first<{ uri: string; github_org: string; repo_full_name: string | null }>();
       if (!row) {
-        return c.json({ ok: false, error: 'thread_not_found', thread_uri: threadUri }, 400);
+        return {
+          status: 400,
+          body: { ok: false, error: 'thread_not_found', thread_uri: threadUri },
+        };
       }
       info = {
         org: row.github_org.toLowerCase(),
@@ -448,7 +468,7 @@ export async function handleInternalIngestBatch(
       threadInfo.set(threadUri, info);
     }
     if (!orgAllowed(info.org)) {
-      return c.json({ ok: false, error: 'org_not_allowed', org: info.org }, 403);
+      return { status: 403, body: { ok: false, error: 'org_not_allowed', org: info.org } };
     }
     await addComment(comment, threadUri, info.org, info.repo);
   }
@@ -461,11 +481,40 @@ export async function handleInternalIngestBatch(
     await recomputeTouched(env.DB, touched, now);
   }
 
-  return c.json({
-    ok: true,
-    mode: 'ingest',
-    threads: threads.length,
-    comments: acceptedNestedCommentCount + comments.length,
-    recomputed: batch.recompute !== false,
-  });
+  return {
+    status: 200,
+    body: {
+      ok: true,
+      mode: 'ingest',
+      threads: threads.length,
+      comments: acceptedNestedCommentCount + comments.length,
+      recomputed: batch.recompute !== false,
+    },
+  };
+}
+
+export async function handleInternalIngestBatch(
+  c: Context<{ Bindings: OSDIEnv }>,
+): Promise<Response> {
+  const env = c.env;
+  const config = getConfig(env);
+  const auth = await authenticateInternalRequest(c, env, config);
+  if (!auth) return c.json({ ok: false, error: 'unauthorized' }, 401);
+
+  const scopedOrgs: string[] | null =
+    auth.kind === 'github_oidc'
+      ? [auth.org.toLowerCase()]
+      : auth.kind === 'cloud' && auth.allowedOrgs
+        ? auth.allowedOrgs.map((org) => org.trim().toLowerCase()).filter(Boolean)
+        : null;
+
+  let rawBody: unknown;
+  try {
+    rawBody = await c.req.json();
+  } catch {
+    return c.json({ ok: false, error: 'invalid_json' }, 400);
+  }
+
+  const result = await applyIngestBatch(env, rawBody, { config, scopedOrgs });
+  return c.json(result.body, result.status);
 }
