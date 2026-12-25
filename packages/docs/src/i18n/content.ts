@@ -360,6 +360,9 @@ export interface ApiPlaygroundCopy {
   noParams: string;
   required: string;
   optional: string;
+  tabParams: string;
+  tabExamples: string;
+  tabResponse: string;
   examplesLabel: string;
   tabCurl: string;
   tabFetch: string;
@@ -375,7 +378,6 @@ export interface ApiPlaygroundCopy {
   preview: string;
   raw: string;
   note: string;
-  typeLabel: string;
   defaultLabel: string;
 }
 
@@ -384,50 +386,23 @@ export interface CliPlaygroundCopy {
   subtitle: string;
   argsLabel: string;
   flagsLabel: string;
-  noArgs: string;
   noFlags: string;
-  formatLabel: string;
-  maxCharsLabel: string;
-  maxCharsPlaceholder: string;
-  baseLabel: string;
-  presetOpen: string;
-  presetLocal: string;
-  presetCustom: string;
-  presetDemo: string;
-  customBasePlaceholder: string;
-  demoHint: string;
-  baseFromQuery: string;
   commandPreview: string;
-  run: string;
-  running: string;
-  simulate: string;
-  sampleOutput: string;
-  liveOutput: string;
-  simulatedOutput: string;
-  terminal: string;
-  empty: string;
   copyCommand: string;
-  copyOutput: string;
+  reset: string;
   copied: string;
-  budgetLabel: string;
-  budgetOff: string;
-  chars: string;
-  budgetOver: string;
-  offlineHint: string;
-  errorHint: string;
-  mappingLabel: string;
-  unmapped: string;
-  safety: {
-    readOnly: string;
-    localWrite: string;
-    humanConfirmed: string;
-  };
-  inherited: string;
+  formatLabel: string;
+  formatAuto: string;
   defaultLabel: string;
   requiredLabel: string;
   optionalLabel: string;
-  sandboxNote: string;
-  liveNote: string;
+  inherited: string;
+  tryInApi: string;
+  safety: {
+    readOnly: string;
+    localWrite: string;
+    networkWrite: string;
+  };
 }
 
 export interface ReferenceCopy {
@@ -1252,6 +1227,9 @@ osdi setup  # maintenance menu → remove temporary token`,
       noParams: 'This endpoint takes no parameters.',
       required: 'required',
       optional: 'optional',
+      tabParams: 'Parameters',
+      tabExamples: 'Code Examples',
+      tabResponse: 'Response',
       examplesLabel: 'Code examples',
       tabCurl: 'cURL',
       tabFetch: 'fetch (JS/TS)',
@@ -1259,7 +1237,7 @@ osdi setup  # maintenance menu → remove temporary token`,
       copy: 'Copy',
       copied: 'Copied!',
       requestUrl: 'Request URL',
-      send: 'Send request',
+      send: 'Send Request',
       sending: 'Sending…',
       response: 'Response',
       empty: 'Send a request to inspect the live response.',
@@ -1267,59 +1245,30 @@ osdi setup  # maintenance menu → remove temporary token`,
       preview: 'Preview',
       raw: 'Source',
       note: 'Public GET endpoints need no token. The response stays in your browser.',
-      typeLabel: 'Type',
       defaultLabel: 'Default',
     },
     cliPlayground: {
-      title: 'CLI Playground',
-      subtitle: 'Configure flags and run the command against a live endpoint or local sandbox.',
+      title: 'CLI Command Builder',
+      subtitle: 'Compose a command from the generated CLI reference, then copy it or try it live.',
       argsLabel: 'Positional arguments',
-      flagsLabel: 'Flags',
-      noArgs: 'This command takes no positional arguments.',
-      noFlags: 'This command has no command-specific flags.',
-      formatLabel: 'Output format',
-      maxCharsLabel: 'Character budget',
-      maxCharsPlaceholder: '0 = off',
-      baseLabel: 'Target',
-      presetOpen: 'osdi.xaclabs.dev',
-      presetLocal: 'localhost:8787',
-      presetCustom: 'Custom',
-      presetDemo: 'Demo fixture',
-      customBasePlaceholder: 'https://open.acme.dev',
-      demoHint: 'Offline demo uses the bundled fixture output.',
-      baseFromQuery: 'Base URL loaded from ?base=',
-      commandPreview: 'Command preview',
-      run: 'Run live request',
-      running: 'Running…',
-      simulate: 'Simulate',
-      sampleOutput: 'Sample output',
-      liveOutput: 'Live response',
-      simulatedOutput: 'Simulated output',
-      terminal: 'Terminal',
-      empty: 'Run the command to inspect its output.',
-      copyCommand: 'Copy command',
-      copyOutput: 'Copy output',
+      flagsLabel: 'Command flags',
+      noFlags: 'This command has no configurable flags.',
+      commandPreview: 'Generated command',
+      copyCommand: 'Copy',
+      reset: 'Reset',
       copied: 'Copied!',
-      budgetLabel: 'Char budget',
-      budgetOff: 'No limit',
-      chars: '{used} / {max} chars',
-      budgetOver: 'Truncated to fit --max-chars',
-      offlineHint:
-        'Target offline — switched to the demo fixture. Start a local server or choose Demo fixture.',
-      errorHint: 'Check the endpoint URL or switch to Demo fixture to preview offline.',
-      mappingLabel: 'GET mapping',
-      unmapped: 'Sandbox command (no API mapping)',
-      safety: {
-        readOnly: 'Read-only',
-        localWrite: 'Local write',
-        humanConfirmed: 'Human-confirmed write',
-      },
-      inherited: 'inherited',
+      formatLabel: 'Output format',
+      formatAuto: 'auto',
       defaultLabel: 'default',
       requiredLabel: 'required',
       optionalLabel: 'optional',
-      sandboxNote: 'Sandbox mode never touches GitHub or the network.',
-      liveNote: 'Sends a real GET request from your browser to the selected base URL.',
+      inherited: 'inherited',
+      tryInApi: 'Try in API Playground ↗',
+      safety: {
+        readOnly: 'Read-only',
+        localWrite: 'Local write',
+        networkWrite: 'Network write',
+      },
     },
   },
 };
@@ -2068,6 +2017,9 @@ osdi setup  # 维护菜单 → 删除临时 Token`,
       noParams: '该接口没有参数。',
       required: '必填',
       optional: '可选',
+      tabParams: '参数',
+      tabExamples: '代码示例',
+      tabResponse: '实时响应',
       examplesLabel: '代码示例',
       tabCurl: 'cURL',
       tabFetch: 'fetch (JS/TS)',
@@ -2083,58 +2035,30 @@ osdi setup  # 维护菜单 → 删除临时 Token`,
       preview: '预览',
       raw: '源码',
       note: '公开 GET 接口无需 Token，响应仅在浏览器内展示。',
-      typeLabel: '类型',
       defaultLabel: '默认值',
     },
     cliPlayground: {
-      title: 'CLI 调试台',
-      subtitle: '配置参数并针对线上接口或本地沙盒运行命令。',
+      title: 'CLI 命令构造器',
+      subtitle: '基于生成的 CLI 参考自由组合命令，可复制或前往 API 调试台试跑。',
       argsLabel: '位置参数',
       flagsLabel: '命令参数',
-      noArgs: '该命令没有位置参数。',
-      noFlags: '该命令没有专属参数。',
-      formatLabel: '输出格式',
-      maxCharsLabel: '字符预算',
-      maxCharsPlaceholder: '0 表示不限制',
-      baseLabel: '目标地址',
-      presetOpen: 'osdi.xaclabs.dev',
-      presetLocal: 'localhost:8787',
-      presetCustom: '自定义',
-      presetDemo: '示例数据',
-      customBasePlaceholder: 'https://open.acme.dev',
-      demoHint: '离线示例模式使用内置 fixture 输出。',
-      baseFromQuery: '已从 ?base= 读取 Base URL',
-      commandPreview: '命令预览',
-      run: '发送实时请求',
-      running: '请求中…',
-      simulate: '模拟运行',
-      sampleOutput: '示例输出',
-      liveOutput: '实时响应',
-      simulatedOutput: '模拟输出',
-      terminal: '终端',
-      empty: '运行命令后在此查看输出。',
-      copyCommand: '复制命令',
-      copyOutput: '复制输出',
+      noFlags: '该命令没有可配置参数。',
+      commandPreview: '生成命令',
+      copyCommand: '复制',
+      reset: '重置',
       copied: '已复制！',
-      budgetLabel: '字符预算',
-      budgetOff: '不限制',
-      chars: '{used} / {max} 字符',
-      budgetOver: '已按 --max-chars 截断',
-      offlineHint: '目标离线，已切换为示例数据。可启动本地服务或选择“示例数据”。',
-      errorHint: '请检查接口地址，或切换到“示例数据”离线预览。',
-      mappingLabel: 'GET 映射',
-      unmapped: '沙盒命令（无 API 映射）',
-      safety: {
-        readOnly: '只读',
-        localWrite: '本地写入',
-        humanConfirmed: '人工确认写入',
-      },
-      inherited: '继承',
+      formatLabel: '输出格式',
+      formatAuto: '自动',
       defaultLabel: '默认',
       requiredLabel: '必填',
       optionalLabel: '可选',
-      sandboxNote: '沙盒模式不会触碰 GitHub 或任何网络。',
-      liveNote: '将从浏览器向所选 Base URL 发送真实 GET 请求。',
+      inherited: '继承',
+      tryInApi: '在 API 调试台试跑 ↗',
+      safety: {
+        readOnly: '只读',
+        localWrite: '本地写入',
+        networkWrite: '网络写入',
+      },
     },
   },
 };
