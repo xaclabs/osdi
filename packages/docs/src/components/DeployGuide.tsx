@@ -1,11 +1,11 @@
 import { Fragment, type ReactNode, useState } from 'react';
-import { type DeployStepCopy, getContent, type Lang } from '../i18n/content';
+import { type GetStartedStepCopy, getContent, type Lang } from '../i18n/content';
 
 interface Props {
   lang: Lang;
 }
 
-type Scenario = 'self' | 'join';
+type Scenario = 'cloud' | 'self';
 type InstallTab = 'mise' | 'binary';
 
 const STEP_ACCENTS = [
@@ -77,6 +77,27 @@ function CodePanel({
   );
 }
 
+function PrereqStrip({ title, items }: { title: string; items: string[] }) {
+  return (
+    <div className="neo-card-flat bg-[var(--surface-muted)] p-4 sm:p-5">
+      <p className="neo-label">{title}</p>
+      <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+        {items.map((item, index) => (
+          <li
+            key={item}
+            className="flex min-w-0 gap-2 rounded-[4px] border-2 border-line bg-surface px-3 py-2"
+          >
+            <span className="shrink-0 font-mono text-xs font-bold text-[#6d28d9] dark:text-[var(--violet)]">
+              0{index + 1}
+            </span>
+            <span className="min-w-0 text-sm leading-snug">{item}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function StepCard({
   step,
   index,
@@ -88,7 +109,7 @@ function StepCard({
   accentIndex,
   children,
 }: {
-  step: DeployStepCopy;
+  step: GetStartedStepCopy;
   index: number;
   total: number;
   stepOf: string;
@@ -128,12 +149,27 @@ function StepCard({
             </div>
             <p className="text-sm leading-relaxed text-ink-muted">{step.body}</p>
 
-            <CodePanel
-              code={step.command}
-              label={step.commandLabel}
-              copyLabel={copy}
-              copiedLabel={copied}
-            />
+            {step.cta && (
+              <div>
+                <a
+                  href={step.cta.href}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="neo-btn neo-btn-primary"
+                >
+                  {step.cta.label}
+                </a>
+              </div>
+            )}
+
+            {step.command && (
+              <CodePanel
+                code={step.command}
+                label={step.commandLabel ?? ''}
+                copyLabel={copy}
+                copiedLabel={copied}
+              />
+            )}
 
             {extra && (
               <details className="group rounded-[4px] border-2 border-line bg-[var(--surface-muted)]">
@@ -288,83 +324,16 @@ function SetupReference({
 }
 
 export default function DeployGuide({ lang }: Props) {
-  const t = getContent(lang).deploy.guide;
+  const t = getContent(lang).getStarted.guide;
   const install = t.install;
-  const [scenario, setScenario] = useState<Scenario>('self');
+  const [scenario, setScenario] = useState<Scenario>('cloud');
   const [installTab, setInstallTab] = useState<InstallTab>('mise');
 
+  const isCloud = scenario === 'cloud';
   const isSelf = scenario === 'self';
-  const joinTotal = t.joinSteps.length + 1;
 
   return (
     <div className="space-y-6">
-      <section className="neo-card p-5" style={{ boxShadow: '5px 5px 0 var(--shadow)' }}>
-        <div className="flex flex-wrap items-center gap-2.5">
-          <span className="inline-flex h-8 items-center rounded-[4px] border-2 border-line bg-[var(--violet)] px-2.5 font-mono text-xs font-bold text-[#0d0d0d] shadow-[2px_2px_0_var(--shadow)]">
-            {install.label}
-          </span>
-          <h2 className="text-xl font-bold">{install.title}</h2>
-        </div>
-
-        <div
-          className="mt-4 grid min-w-0 gap-2.5 sm:grid-cols-2"
-          role="tablist"
-          aria-label={install.title}
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={installTab === 'mise'}
-            onClick={() => setInstallTab('mise')}
-            className={`flex items-center gap-2 rounded-[4px] border-2 border-line px-3 py-2.5 text-left text-sm font-bold transition-all ${
-              installTab === 'mise'
-                ? 'bg-ink text-paper shadow-[3px_3px_0_var(--shadow)]'
-                : 'bg-surface text-ink shadow-[3px_3px_0_var(--shadow)] hover:-translate-x-[1px] hover:-translate-y-[1px]'
-            }`}
-          >
-            <span className="font-mono text-[0.64rem] opacity-70">01</span>
-            <span>{install.miseTab}</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={installTab === 'binary'}
-            onClick={() => setInstallTab('binary')}
-            className={`flex items-center gap-2 rounded-[4px] border-2 border-line px-3 py-2.5 text-left text-sm font-bold transition-all ${
-              installTab === 'binary'
-                ? 'bg-ink text-paper shadow-[3px_3px_0_var(--shadow)]'
-                : 'bg-surface text-ink shadow-[3px_3px_0_var(--shadow)] hover:-translate-x-[1px] hover:-translate-y-[1px]'
-            }`}
-          >
-            <span className="font-mono text-[0.64rem] opacity-70">02</span>
-            <span>{install.binaryTab}</span>
-          </button>
-        </div>
-
-        <div className="mt-3" role="tabpanel">
-          {installTab === 'mise' ? (
-            <CodePanel
-              code={install.miseCode}
-              label="shell"
-              copyLabel={t.copy}
-              copiedLabel={t.copied}
-            />
-          ) : (
-            <div className="flex flex-col gap-3 rounded-[4px] border-2 border-line bg-[var(--surface-muted)] p-4 sm:flex-row sm:items-center sm:justify-between">
-              <p className="text-sm leading-relaxed text-ink-muted">{install.binaryBody}</p>
-              <a
-                href={install.binaryLink}
-                target="_blank"
-                rel="noreferrer"
-                className="neo-btn neo-btn-violet neo-btn-sm shrink-0"
-              >
-                {install.binaryLinkLabel}
-              </a>
-            </div>
-          )}
-        </div>
-      </section>
-
       <div className="neo-card p-5" style={{ boxShadow: '5px 5px 0 var(--shadow)' }}>
         <div>
           <p className="neo-label">{t.scenarioLabel}</p>
@@ -372,6 +341,40 @@ export default function DeployGuide({ lang }: Props) {
             className="m-0 mt-2.5 grid min-w-0 gap-2.5 border-0 p-0 md:grid-cols-2"
             aria-label={t.scenarioLabel}
           >
+            <button
+              type="button"
+              onClick={() => setScenario('cloud')}
+              aria-pressed={isCloud}
+              className={`rounded-[4px] border-2 border-line p-3 text-left transition-all ${
+                isCloud
+                  ? 'bg-ink text-paper shadow-[3px_3px_0_var(--shadow)]'
+                  : 'bg-surface text-ink shadow-[3px_3px_0_var(--shadow)] hover:-translate-x-[1px] hover:-translate-y-[1px]'
+              }`}
+            >
+              <span className="flex items-start gap-2">
+                <span
+                  className={`mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 ${
+                    isCloud ? 'border-paper' : 'border-line'
+                  }`}
+                  aria-hidden="true"
+                >
+                  {isCloud && <span className="h-1.5 w-1.5 rounded-full bg-paper" />}
+                </span>
+                <span>
+                  <span className="flex flex-wrap items-center gap-2">
+                    <span className="block text-sm font-bold">{t.scenarioCloud}</span>
+                    <span className="rounded-[3px] border border-line bg-[var(--violet)] px-1.5 py-0.5 font-mono text-[0.56rem] font-bold uppercase tracking-[0.06em] text-[#0d0d0d]">
+                      {t.scenarioCloudBadge}
+                    </span>
+                  </span>
+                  <span
+                    className={`mt-0.5 block text-xs ${isCloud ? 'text-paper/75' : 'text-ink-muted'}`}
+                  >
+                    {t.scenarioCloudHint}
+                  </span>
+                </span>
+              </span>
+            </button>
             <button
               type="button"
               onClick={() => setScenario('self')}
@@ -401,129 +404,150 @@ export default function DeployGuide({ lang }: Props) {
                 </span>
               </span>
             </button>
-            <button
-              type="button"
-              onClick={() => setScenario('join')}
-              aria-pressed={!isSelf}
-              className={`rounded-[4px] border-2 border-line p-3 text-left transition-all ${
-                !isSelf
-                  ? 'bg-ink text-paper shadow-[3px_3px_0_var(--shadow)]'
-                  : 'bg-surface text-ink shadow-[3px_3px_0_var(--shadow)] hover:-translate-x-[1px] hover:-translate-y-[1px]'
-              }`}
-            >
-              <span className="flex items-start gap-2">
-                <span
-                  className={`mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 ${
-                    !isSelf ? 'border-paper' : 'border-line'
-                  }`}
-                  aria-hidden="true"
-                >
-                  {!isSelf && <span className="h-1.5 w-1.5 rounded-full bg-paper" />}
-                </span>
-                <span>
-                  <span className="block text-sm font-bold">{t.scenarioJoin}</span>
-                  <span
-                    className={`mt-0.5 block text-xs ${!isSelf ? 'text-paper/75' : 'text-ink-muted'}`}
-                  >
-                    {t.scenarioJoinHint}
-                  </span>
-                </span>
-              </span>
-            </button>
           </fieldset>
         </div>
       </div>
 
-      {isSelf ? (
-        <ol className="space-y-4">
-          {t.steps.map((step, index) => (
-            <StepCard
-              key={`self-${step.step}`}
-              step={step}
-              index={index}
-              total={t.steps.length}
-              stepOf={t.stepOf}
-              copy={t.copy}
-              copied={t.copied}
-              expandDetails={t.expandDetails}
-            >
-              {index === 1 && <SetupReference table={t.setupTable} pipeline={t.pipeline} />}
-            </StepCard>
-          ))}
-        </ol>
-      ) : (
+      {isCloud ? (
         <div className="space-y-6">
-          <div className="space-y-3">
-            <h2 className="flex items-center gap-2 text-base font-bold">
-              <span className="neo-chip !px-2 !py-0.5 !text-[0.64rem]">{t.joinAdminTitle}</span>
-            </h2>
-            <ol className="space-y-4">
+          <PrereqStrip title={t.prereqTitle} items={t.cloudPrereqs} />
+          <ol className="space-y-4">
+            {t.cloudSteps.map((step, index) => (
               <StepCard
-                step={t.joinAdminStep}
-                index={0}
-                total={joinTotal}
+                key={`cloud-${step.step}`}
+                step={step}
+                index={index}
+                total={t.cloudSteps.length}
                 stepOf={t.stepOf}
                 copy={t.copy}
                 copied={t.copied}
                 expandDetails={t.expandDetails}
               />
-            </ol>
-          </div>
-          <div className="space-y-3">
-            <h2 className="flex items-center gap-2 text-base font-bold">
-              <span className="neo-chip !px-2 !py-0.5 !text-[0.64rem]">{t.joinOrgTitle}</span>
-            </h2>
-            <ol className="space-y-4">
-              {t.joinSteps.map((step, index) => (
-                <StepCard
-                  key={`join-${step.step}`}
-                  step={step}
-                  index={index}
-                  total={joinTotal}
-                  stepOf={t.stepOf}
-                  copy={t.copy}
-                  copied={t.copied}
-                  expandDetails={t.expandDetails}
-                  accentIndex={index + 1}
+            ))}
+          </ol>
+        </div>
+      ) : (
+        <div className="space-y-6">
+          <PrereqStrip title={t.prereqTitle} items={t.selfPrereqs} />
+
+          <section className="neo-card p-5" style={{ boxShadow: '5px 5px 0 var(--shadow)' }}>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="inline-flex h-8 items-center rounded-[4px] border-2 border-line bg-[var(--violet)] px-2.5 font-mono text-xs font-bold text-[#0d0d0d] shadow-[2px_2px_0_var(--shadow)]">
+                {install.label}
+              </span>
+              <h2 className="text-xl font-bold">{install.title}</h2>
+            </div>
+
+            <div
+              className="mt-4 grid min-w-0 gap-2.5 sm:grid-cols-2"
+              role="tablist"
+              aria-label={install.title}
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={installTab === 'mise'}
+                onClick={() => setInstallTab('mise')}
+                className={`flex items-center gap-2 rounded-[4px] border-2 border-line px-3 py-2.5 text-left text-sm font-bold transition-all ${
+                  installTab === 'mise'
+                    ? 'bg-ink text-paper shadow-[3px_3px_0_var(--shadow)]'
+                    : 'bg-surface text-ink shadow-[3px_3px_0_var(--shadow)] hover:-translate-x-[1px] hover:-translate-y-[1px]'
+                }`}
+              >
+                <span className="font-mono text-[0.64rem] opacity-70">01</span>
+                <span>{install.miseTab}</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={installTab === 'binary'}
+                onClick={() => setInstallTab('binary')}
+                className={`flex items-center gap-2 rounded-[4px] border-2 border-line px-3 py-2.5 text-left text-sm font-bold transition-all ${
+                  installTab === 'binary'
+                    ? 'bg-ink text-paper shadow-[3px_3px_0_var(--shadow)]'
+                    : 'bg-surface text-ink shadow-[3px_3px_0_var(--shadow)] hover:-translate-x-[1px] hover:-translate-y-[1px]'
+                }`}
+              >
+                <span className="font-mono text-[0.64rem] opacity-70">02</span>
+                <span>{install.binaryTab}</span>
+              </button>
+            </div>
+
+            <div className="mt-3" role="tabpanel">
+              {installTab === 'mise' ? (
+                <CodePanel
+                  code={install.miseCode}
+                  label="shell"
+                  copyLabel={t.copy}
+                  copiedLabel={t.copied}
                 />
+              ) : (
+                <div className="flex flex-col gap-3 rounded-[4px] border-2 border-line bg-[var(--surface-muted)] p-4 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="text-sm leading-relaxed text-ink-muted">{install.binaryBody}</p>
+                  <a
+                    href={install.binaryLink}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="neo-btn neo-btn-violet neo-btn-sm shrink-0"
+                  >
+                    {install.binaryLinkLabel}
+                  </a>
+                </div>
+              )}
+            </div>
+          </section>
+
+          <ol className="space-y-4">
+            {t.steps.map((step, index) => (
+              <StepCard
+                key={`self-${step.step}`}
+                step={step}
+                index={index}
+                total={t.steps.length}
+                stepOf={t.stepOf}
+                copy={t.copy}
+                copied={t.copied}
+                expandDetails={t.expandDetails}
+              >
+                {index === 1 && <SetupReference table={t.setupTable} pipeline={t.pipeline} />}
+              </StepCard>
+            ))}
+          </ol>
+
+          <section className="neo-card p-5" style={{ boxShadow: '5px 5px 0 var(--shadow)' }}>
+            <h3 className="text-xl font-bold">{t.day2Title}</h3>
+            <div className="mt-4 space-y-3">
+              {t.day2.map((item) => (
+                <details
+                  key={item.title}
+                  className="group rounded-[4px] border-2 border-line bg-surface"
+                >
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 font-semibold">
+                    <span>{item.title}</span>
+                    <span
+                      className="font-mono text-sm font-bold text-[var(--violet)] transition-transform group-open:rotate-45"
+                      aria-hidden="true"
+                    >
+                      +
+                    </span>
+                  </summary>
+                  <div className="space-y-3 border-t-2 border-line px-4 py-3">
+                    <p className="text-sm leading-relaxed text-ink-muted">{item.body}</p>
+                    {item.code && (
+                      <CodePanel
+                        code={item.code}
+                        label="terminal"
+                        copyLabel={t.copy}
+                        copiedLabel={t.copied}
+                      />
+                    )}
+                  </div>
+                </details>
               ))}
-            </ol>
-          </div>
+            </div>
+          </section>
         </div>
       )}
-
-      <section className="neo-card p-5" style={{ boxShadow: '5px 5px 0 var(--shadow)' }}>
-        <h3 className="text-xl font-bold">{t.day2Title}</h3>
-        <div className="mt-4 space-y-3">
-          {t.day2.map((item) => (
-            <details
-              key={item.title}
-              className="group rounded-[4px] border-2 border-line bg-surface"
-            >
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 font-semibold">
-                <span>{item.title}</span>
-                <span
-                  className="font-mono text-sm font-bold text-[var(--violet)] transition-transform group-open:rotate-45"
-                  aria-hidden="true"
-                >
-                  +
-                </span>
-              </summary>
-              <div className="space-y-3 border-t-2 border-line px-4 py-3">
-                <p className="text-sm leading-relaxed text-ink-muted">{item.body}</p>
-                {item.code && (
-                  <CodePanel
-                    code={item.code}
-                    label="terminal"
-                    copyLabel={t.copy}
-                    copiedLabel={t.copied}
-                  />
-                )}
-              </div>
-            </details>
-          ))}
-        </div>
-      </section>
     </div>
   );
 }

@@ -590,6 +590,45 @@ func TestBackfillUsesOSDIOrgEnv(t *testing.T) {
 	}
 }
 
+func TestRootCommandGroups(t *testing.T) {
+	root := NewRootCmd()
+	wantGroups := map[string]string{
+		"governance": "Governance",
+		"query":      "Query & AI",
+		"ops":        "Operations",
+	}
+	groups := root.Groups()
+	if len(groups) != len(wantGroups) {
+		t.Fatalf("root groups = %d, want %d", len(groups), len(wantGroups))
+	}
+	validGroups := make(map[string]bool, len(groups))
+	for _, group := range groups {
+		if group == nil {
+			t.Fatal("root contains nil group")
+		}
+		if title, ok := wantGroups[group.ID]; !ok || title != group.Title {
+			t.Fatalf("unexpected group %q with title %q", group.ID, group.Title)
+		}
+		validGroups[group.ID] = true
+	}
+
+	root.InitDefaultHelpCmd()
+	root.InitDefaultCompletionCmd()
+	checked := 0
+	for _, command := range root.Commands() {
+		if command.Hidden || command.Name() == "help" || command.Name() == "completion" || strings.HasPrefix(command.Name(), "__") {
+			continue
+		}
+		checked++
+		if !validGroups[command.GroupID] {
+			t.Errorf("command %q has invalid GroupID %q", command.Name(), command.GroupID)
+		}
+	}
+	if checked == 0 {
+		t.Fatal("no visible non-builtin subcommands found")
+	}
+}
+
 func TestInitCLI(t *testing.T) {
 	cwd := t.TempDir()
 	old, _ := os.Getwd()

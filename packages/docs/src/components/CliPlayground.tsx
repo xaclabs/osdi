@@ -1,4 +1,14 @@
-import { Check, Copy, ExternalLink, RotateCcw, Terminal } from 'lucide-react';
+import {
+  Check,
+  Copy,
+  ExternalLink,
+  Globe,
+  ListFilter,
+  RotateCcw,
+  SlidersHorizontal,
+  Terminal,
+  TextCursorInput,
+} from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { getContent, type Lang } from '../i18n/content';
 import {
@@ -135,6 +145,18 @@ export default function CliPlayground({ lang, command, apiHref }: Props) {
     return options;
   }, [flagValues.format]);
 
+  const commandFlags = useMemo(
+    () =>
+      flags.filter((flag) => !flag.inherited && flag.name !== 'limit' && flag.name !== 'offset'),
+    [flags],
+  );
+  const paginationFlags = useMemo(
+    () =>
+      flags.filter((flag) => !flag.inherited && (flag.name === 'limit' || flag.name === 'offset')),
+    [flags],
+  );
+  const globalFlags = useMemo(() => flags.filter((flag) => flag.inherited), [flags]);
+
   function setArg(index: number, value: string) {
     setArgValues((prev) => {
       const next = [...prev];
@@ -175,6 +197,126 @@ export default function CliPlayground({ lang, command, apiHref }: Props) {
       : command.safety === 'local-write'
         ? 'var(--lilac)'
         : 'var(--coral)';
+
+  const flagGroups = [
+    {
+      key: 'command',
+      label: t.commandOptionsLabel,
+      icon: SlidersHorizontal,
+      flags: commandFlags,
+    },
+    {
+      key: 'pagination',
+      label: t.paginationLabel,
+      icon: ListFilter,
+      flags: paginationFlags,
+    },
+    {
+      key: 'global',
+      label: t.globalOutputLabel,
+      icon: Globe,
+      flags: globalFlags,
+    },
+  ].filter((group) => group.flags.length > 0);
+
+  function renderFlagField(flag: CliFlagSpec) {
+    const id = `cli-flag-${flag.name}`;
+    if (isBoolFlag(flag)) {
+      const checked = flagValues[flag.name] === 'true';
+      return (
+        <label
+          key={flag.name}
+          htmlFor={id}
+          className="flex min-w-0 cursor-pointer items-start gap-2 rounded-[4px] border-2 border-line bg-[var(--surface-muted)] p-3"
+        >
+          <input
+            id={id}
+            type="checkbox"
+            className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--violet)]"
+            checked={checked}
+            onChange={(event) => setFlag(flag.name, event.target.checked ? 'true' : 'false')}
+          />
+          <span className="min-w-0">
+            <span className="flex flex-wrap items-center gap-1.5">
+              <span className="break-all font-mono text-[0.72rem] font-bold">--{flag.name}</span>
+              {flag.shorthand && (
+                <span className="font-mono text-[0.62rem] text-ink-muted">-{flag.shorthand}</span>
+              )}
+              {flag.inherited && (
+                <span className="rounded-[3px] border border-line px-1 py-0.5 font-mono text-[0.56rem] uppercase tracking-[0.06em] text-ink-muted">
+                  {t.inherited}
+                </span>
+              )}
+            </span>
+            {flag.description && (
+              <span className="mt-1 block text-xs leading-snug text-ink-muted">
+                {flag.description}
+              </span>
+            )}
+          </span>
+        </label>
+      );
+    }
+    const isFormat = flag.name === 'format';
+    return (
+      <label
+        key={flag.name}
+        htmlFor={id}
+        className="block min-w-0 rounded-[4px] border-2 border-line bg-[var(--surface-muted)] p-3"
+      >
+        <span className="flex flex-wrap items-center gap-1.5">
+          <span className="break-all font-mono text-[0.72rem] font-bold">--{flag.name}</span>
+          {flag.shorthand && (
+            <span className="font-mono text-[0.62rem] text-ink-muted">-{flag.shorthand}</span>
+          )}
+          <span className="rounded-[3px] border border-line bg-surface px-1.5 py-0.5 font-mono text-[0.58rem] font-semibold text-ink-muted">
+            {flag.type}
+          </span>
+          {flag.inherited && (
+            <span className="rounded-[3px] border border-line px-1 py-0.5 font-mono text-[0.56rem] uppercase tracking-[0.06em] text-ink-muted">
+              {t.inherited}
+            </span>
+          )}
+        </span>
+        {flag.description && (
+          <span className="mt-1 block text-xs leading-snug text-ink-muted">{flag.description}</span>
+        )}
+        {isFormat ? (
+          <select
+            id={id}
+            aria-label={t.formatLabel}
+            className="neo-input mt-2"
+            value={flagValues[flag.name] ?? ''}
+            onChange={(event) => setFlag(flag.name, event.target.value)}
+          >
+            <option value="">{t.formatAuto}</option>
+            {formatOptions.map((option) => (
+              <option key={option} value={option}>
+                {option}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <input
+            id={id}
+            type="text"
+            inputMode={isNumericFlag(flag) ? 'numeric' : undefined}
+            className="neo-input mt-2"
+            value={flagValues[flag.name] ?? ''}
+            placeholder={flag.default ? `e.g. ${flag.default}` : ''}
+            onChange={(event) => setFlag(flag.name, event.target.value)}
+            spellCheck={false}
+            autoComplete="off"
+          />
+        )}
+        {flag.default && (
+          <span className="mt-1.5 block font-mono text-[0.62rem] text-ink-muted">
+            {t.defaultLabel}: {flag.default}
+          </span>
+        )}
+      </label>
+    );
+  }
 
   return (
     <section
@@ -243,7 +385,15 @@ export default function CliPlayground({ lang, command, apiHref }: Props) {
         <div className="space-y-5">
           {args.length > 0 && (
             <div>
-              <p className="neo-label">{t.argsLabel}</p>
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="neo-label inline-flex items-center gap-1.5">
+                  <TextCursorInput className="h-3.5 w-3.5" />
+                  {t.argsLabel}
+                </p>
+                <span className="rounded-[3px] border-2 border-line bg-[var(--surface-muted)] px-1.5 py-0.5 font-mono text-[0.58rem] font-bold text-ink-muted">
+                  {args.length}
+                </span>
+              </div>
               <div className="mt-2 grid gap-4 md:grid-cols-2">
                 {args.map((arg, index) => {
                   const id = `cli-arg-${index}`;
@@ -282,125 +432,29 @@ export default function CliPlayground({ lang, command, apiHref }: Props) {
             </div>
           )}
 
-          <div>
-            <p className="neo-label">{t.flagsLabel}</p>
-            {flags.length > 0 ? (
-              <div className="mt-2 grid gap-4 md:grid-cols-2">
-                {flags.map((flag) => {
-                  const id = `cli-flag-${flag.name}`;
-                  if (isBoolFlag(flag)) {
-                    const checked = flagValues[flag.name] === 'true';
-                    return (
-                      <label
-                        key={flag.name}
-                        htmlFor={id}
-                        className="flex min-w-0 cursor-pointer items-start gap-2 rounded-[4px] border-2 border-line bg-[var(--surface-muted)] p-3"
-                      >
-                        <input
-                          id={id}
-                          type="checkbox"
-                          className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--violet)]"
-                          checked={checked}
-                          onChange={(event) =>
-                            setFlag(flag.name, event.target.checked ? 'true' : 'false')
-                          }
-                        />
-                        <span className="min-w-0">
-                          <span className="flex flex-wrap items-center gap-1.5">
-                            <span className="break-all font-mono text-[0.72rem] font-bold">
-                              --{flag.name}
-                            </span>
-                            {flag.shorthand && (
-                              <span className="font-mono text-[0.62rem] text-ink-muted">
-                                -{flag.shorthand}
-                              </span>
-                            )}
-                            {flag.inherited && (
-                              <span className="rounded-[3px] border border-line px-1 py-0.5 font-mono text-[0.56rem] uppercase tracking-[0.06em] text-ink-muted">
-                                {t.inherited}
-                              </span>
-                            )}
-                          </span>
-                          {flag.description && (
-                            <span className="mt-1 block text-xs leading-snug text-ink-muted">
-                              {flag.description}
-                            </span>
-                          )}
-                        </span>
-                      </label>
-                    );
-                  }
-                  const isFormat = flag.name === 'format';
-                  return (
-                    <label
-                      key={flag.name}
-                      htmlFor={id}
-                      className="block min-w-0 rounded-[4px] border-2 border-line bg-[var(--surface-muted)] p-3"
-                    >
-                      <span className="flex flex-wrap items-center gap-1.5">
-                        <span className="break-all font-mono text-[0.72rem] font-bold">
-                          --{flag.name}
-                        </span>
-                        {flag.shorthand && (
-                          <span className="font-mono text-[0.62rem] text-ink-muted">
-                            -{flag.shorthand}
-                          </span>
-                        )}
-                        <span className="rounded-[3px] border border-line bg-surface px-1.5 py-0.5 font-mono text-[0.58rem] font-semibold text-ink-muted">
-                          {flag.type}
-                        </span>
-                        {flag.inherited && (
-                          <span className="rounded-[3px] border border-line px-1 py-0.5 font-mono text-[0.56rem] uppercase tracking-[0.06em] text-ink-muted">
-                            {t.inherited}
-                          </span>
-                        )}
-                      </span>
-                      {flag.description && (
-                        <span className="mt-1 block text-xs leading-snug text-ink-muted">
-                          {flag.description}
-                        </span>
-                      )}
-                      {isFormat ? (
-                        <select
-                          id={id}
-                          aria-label={t.formatLabel}
-                          className="neo-input mt-2"
-                          value={flagValues[flag.name] ?? ''}
-                          onChange={(event) => setFlag(flag.name, event.target.value)}
-                        >
-                          <option value="">{t.formatAuto}</option>
-                          {formatOptions.map((option) => (
-                            <option key={option} value={option}>
-                              {option}
-                            </option>
-                          ))}
-                        </select>
-                      ) : (
-                        <input
-                          id={id}
-                          type="text"
-                          inputMode={isNumericFlag(flag) ? 'numeric' : undefined}
-                          className="neo-input mt-2"
-                          value={flagValues[flag.name] ?? ''}
-                          placeholder={flag.default ? `e.g. ${flag.default}` : ''}
-                          onChange={(event) => setFlag(flag.name, event.target.value)}
-                          spellCheck={false}
-                          autoComplete="off"
-                        />
-                      )}
-                      {flag.default && (
-                        <span className="mt-1.5 block font-mono text-[0.62rem] text-ink-muted">
-                          {t.defaultLabel}: {flag.default}
-                        </span>
-                      )}
-                    </label>
-                  );
-                })}
-              </div>
-            ) : (
-              <p className="mt-2 text-xs text-ink-muted">{t.noFlags}</p>
-            )}
-          </div>
+          {flagGroups.length > 0 ? (
+            flagGroups.map((group) => {
+              const Icon = group.icon;
+              return (
+                <div key={group.key}>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="neo-label inline-flex items-center gap-1.5">
+                      <Icon className="h-3.5 w-3.5" />
+                      {group.label}
+                    </p>
+                    <span className="rounded-[3px] border-2 border-line bg-[var(--surface-muted)] px-1.5 py-0.5 font-mono text-[0.58rem] font-bold text-ink-muted">
+                      {group.flags.length}
+                    </span>
+                  </div>
+                  <div className="mt-2 grid gap-4 md:grid-cols-2">
+                    {group.flags.map((flag) => renderFlagField(flag))}
+                  </div>
+                </div>
+              );
+            })
+          ) : (
+            <p className="text-xs text-ink-muted">{t.noFlags}</p>
+          )}
         </div>
       </div>
     </section>
