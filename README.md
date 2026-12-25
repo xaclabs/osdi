@@ -1,82 +1,80 @@
+<div align="center">
+
+<a href="https://osdi.cloud">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/hero-light.svg" />
+    <img alt="OSDI — Open-Source Developer Infrastructure" src="docs/assets/hero-light.svg" width="100%" />
+  </picture>
+</a>
+
+<br />
+<br />
+
 # OSDI — Open-Source Developer Infrastructure
 
 [![CI](https://img.shields.io/github/actions/workflow/status/xaclabs/osdi/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/xaclabs/osdi/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/xaclabs/osdi?style=flat-square&color=8B5CF6)](https://github.com/xaclabs/osdi/releases)
 [![License](https://img.shields.io/badge/license-MIT-22C55E?style=flat-square)](LICENSE)
 [![Go](https://img.shields.io/badge/Go-1.27-00ADD8?style=flat-square&logo=go&logoColor=white)](https://go.dev)
-[![Cloudflare](https://img.shields.io/badge/Cloudflare-Free%20Tier-FF702D?style=flat-square&logo=cloudflare&logoColor=white)](https://workers.cloudflare.com)
 
-Git-governed org config, unified community search, and verifiable contributor credentials.
+Manage teams and repos in pull requests, unify GitHub and Discord into one public hub, and feed clean context to AI agents.
 
-[Website (osdi.cloud)](https://osdi.cloud) · [Live Platform (contrib.xaclabs.dev)](https://contrib.xaclabs.dev) · [Live Config (xaclabs/.osdi)](https://github.com/xaclabs/.osdi) · [API & CLI Reference](https://osdi.cloud/en/reference)
+[![Launch on OSDI Cloud (Recommended)](https://img.shields.io/badge/OSDI_Cloud_(Recommended)-Launch_Now_%E2%86%92-FFD23F?style=for-the-badge&logoColor=0D0D0D&labelColor=0D0D0D)](https://app.osdi.cloud)
 
-## Pillars
+[OSDI Cloud (Recommended)](https://app.osdi.cloud) · [Website (osdi.cloud)](https://osdi.cloud) · [Live Hub (osdi.xaclabs.dev)](https://osdi.xaclabs.dev) · [Live Config (xaclabs/.osdi)](https://github.com/xaclabs/.osdi) · [Reference](https://osdi.cloud/en/reference)
 
-| | |
-| --- | --- |
-| **PR-driven governance** | Declare teams, repos, labels, and roles in `<org>/.osdi` YAML. Review diffs in PRs; apply locally with human confirmation via `osdi apply`. |
-| **Unified hub for humans & AI** | Indexes public GitHub Issues, PRs, Discussions, and Discord forums; auto-syncs `.osdi` on push; exposes a fast read-only CLI (`osdi search`, `context`, `triage`, `llm-guide`) for AI coding agents. |
-| **Verifiable contributor credentials** | Live contribution profiles, animated Neo-Brutalist SVG README cards (`light`/`dark`), and browser-verifiable Ed25519 proofs. |
+</div>
+
+---
+
+<p align="center">
+  <a href="https://osdi.xaclabs.dev">
+    <img src="docs/assets/screenshot-pulse.png" alt="OSDI Org Pulse & Contribution Heatmap" width="100%" />
+  </a>
+</p>
+
+<table>
+  <tr>
+    <td width="50%">
+      <a href="https://osdi.xaclabs.dev/governance">
+        <img src="docs/assets/screenshot-governance.png" alt="OSDI PR-Driven Governance" width="100%" />
+      </a>
+    </td>
+    <td width="50%">
+      <a href="https://app.osdi.cloud">
+        <img src="docs/assets/screenshot-cloud.png" alt="OSDI Cloud Console" width="100%" />
+      </a>
+    </td>
+  </tr>
+</table>
+
+<p align="center">
+  <a href="https://osdi.xaclabs.dev/c/yufeiminds">
+    <img src="docs/assets/screenshot-contributor.png" alt="OSDI Verifiable Contributor Credential & Proof" width="100%" />
+  </a>
+</p>
 
 ## Quick Start
 
-Self-host on the Cloudflare free tier with two commands — zero R2 bucket, zero credit card, and zero secrets in Terraform state or D1:
+**OSDI Cloud (Recommended)** — Sign in at [app.osdi.cloud](https://app.osdi.cloud), install the read-only GitHub App, and initialize `<org>/.osdi` with zero repo secrets:
 
 ```bash
-# 1. Interactive form: generates public repo files (YAML, mise.toml,
-#    workflows, optional infra/ with default local state)
 osdi init
-# 2. Guided wizard: toolchain + Cloudflare values + Terraform apply +
-#    D1 migrations + read-only GitHub App + Ed25519 key + optional Discord,
-#    pushing all secrets atomically to Cloudflare Worker Secrets
-osdi setup
 ```
 
-`osdi setup` lets you choose Self-hosted, OSDI Cloud, or Custom, installs the pinned toolchain via `mise`, collects `zone_id`, `cloudflare_account_id`, and a disposable 3-permission Cloudflare API Token, runs `terraform apply`, applies D1 migrations with `cf`, registers the read-only GitHub App, generates the Ed25519 keypair, optionally connects a Discord bot, and pushes all secrets atomically to Cloudflare Worker Secrets — every check is printed as it runs. Default local Terraform state works out of the box; teams can migrate to HCP Terraform or R2/S3 anytime later. Prefer running the provisioning steps yourself? Use the escape hatches `mise run apply` and `mise run migrate`.
-
-Full walkthrough and multi-org federation: [osdi.cloud/en/deploy](https://osdi.cloud/en/deploy).
-
-## CLI Snapshot
+**Self-hosted** — Run your own instance on Cloudflare:
 
 ```bash
-osdi apply                          # plan and apply org governance locally
-osdi search "timeout" --format md   # unified community search
-osdi context 'gh:acme/core#42'      # thread context for AI agents
-osdi triage --format md             # prioritized triage queue
-osdi llm-guide                      # guidance for coding agents
+osdi init --deploy cloudflare && osdi setup
 ```
 
-## Repository Structure
+## Links
 
-| Path | Purpose |
-| --- | --- |
-| `packages/server` | Cloudflare Worker API, OpenAPI 3.1 contract, D1 + FTS5 search |
-| `packages/web` | OSDI Platform UI — org overview, governance, explore, contributor proofs |
-| `packages/docs` | Website and documentation (Astro + Fumadocs) |
-| `packages/shared` | Shared JSON normalization and Ed25519 verification primitives |
-| `cli/` | Go CLI — `osdi` governance, search, context, triage, and setup |
-| `terraform/cloudflare/` | Reusable Cloudflare deployment module |
-| `actions/` | Reusable GitHub Actions (PR governance plan) |
-| `examples/dot-osdi/` | Reference `<org>/.osdi` YAML and JSON Schema example |
-
-## Local Development
-
-```bash
-mise install && mise run install
-mise run dev:demo   # local API + seeded demo data (:8787)
-mise run dev:web    # OSDI Platform UI (:5173)
-mise run dev:docs   # Website & Reference (:4321)
-```
-
-Running checks: `mise run fmt`, `mise run lint`, `mise run check`.
-
-Before opening a PR, run `mise run check` and keep commits focused. See [CONTRIBUTING.md](CONTRIBUTING.md) for conventions and review expectations.
-
-## Links & License
-
+- [OSDI Cloud (Recommended)](https://app.osdi.cloud) — managed multi-tenant workspaces & custom domains
+- [Website & Docs](https://osdi.cloud) — guides, deploy walkthrough, and OpenAPI / CLI reference
+- [Live Hub (osdi.xaclabs.dev)](https://osdi.xaclabs.dev) — XaC Labs running live on OSDI Cloud
 - [Architecture](docs/architecture.md) — system design, data flow, and trust model
 - [Contributing](CONTRIBUTING.md) — local workflow, PR expectations, and conventions
 - [Security Policy](SECURITY.md) — responsible disclosure and least-privilege model
-- [License (MIT)](LICENSE)
-
-© xaclabs. Released under the MIT License.
+- [License (MIT)](LICENSE) — © xaclabs

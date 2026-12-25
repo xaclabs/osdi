@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" role="img" aria-label="OSDI — Open-Source Developer Infrastructure">
+  <defs>
+    <pattern id="grid-light" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.2" fill="#0d0d0d" fill-opacity="0.14" />
+    </pattern>
+  </defs>
+
+  <!-- Outer canvas -->
+  <rect width="1200" height="320" rx="16" fill="#f4f0e6" />
+  <rect width="1200" height="320" rx="16" fill="url(#grid-light)" />
+  <rect x="2" y="2" width="1196" height="316" rx="14" fill="none" stroke="#0d0d0d" stroke-width="3" />
+
+  <!-- Corner Neo-Brutalist color accents -->
+  <rect x="28" y="24" width="14" height="14" fill="#8b5cf6" stroke="#0d0d0d" stroke-width="2" />
+  <rect x="48" y="24" width="14" height="14" fill="#ff702d" stroke="#0d0d0d" stroke-width="2" />
+  <rect x="68" y="24" width="14" height="14" fill="#22c55e" stroke="#0d0d0d" stroke-width="2" />
+  <rect x="1118" y="282" width="54" height="12" fill="#ffd23f" stroke="#0d0d0d" stroke-width="2" />
+
+  <!-- Centered Neo-Brutalist title plaque -->
+  <rect x="158" y="64" width="896" height="200" rx="12" fill="#0d0d0d" />
+  <rect x="150" y="56" width="896" height="200" rx="12" fill="#fffdf7" stroke="#0d0d0d" stroke-width="3.5" />
+
+  <!-- Official 4-square OSDI logo mark -->
+  <g transform="translate(210, 100)">
+    <rect x="5" y="5" width="112" height="112" rx="12" fill="#0d0d0d" />
+    <rect x="0" y="0" width="112" height="112" rx="12" fill="#ffffff" stroke="#0d0d0d" stroke-width="4" />
+    <rect x="20" y="20" width="32" height="32" fill="#8b5cf6" stroke="#0d0d0d" stroke-width="3" />
+    <rect x="60" y="20" width="32" height="32" fill="#ff702d" stroke="#0d0d0d" stroke-width="3" />
+    <rect x="20" y="60" width="32" height="32" fill="#22c55e" stroke="#0d0d0d" stroke-width="3" />
+    <rect x="60" y="60" width="32" height="32" fill="#0d0d0d" stroke="#0d0d0d" stroke-width="3" />
+  </g>
+
+  <!-- Project name typography -->
+  <text
+    x="362"
+    y="162"
+    font-family="'Space Grotesk', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif"
+    font-size="92"
+    font-weight="900"
+    letter-spacing="10"
+    fill="#0d0d0d"
+  >OSDI</text>
+
+  <rect x="364" y="182" width="600" height="32" rx="4" fill="#ffd23f" stroke="#0d0d0d" stroke-width="2.5" />
+  <text
+    x="664"
+    y="204"
+    text-anchor="middle"
+    font-family="'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace"
+    font-size="17"
+    font-weight="800"
+    letter-spacing="3.5"
+    fill="#0d0d0d"
+  >OPEN-SOURCE DEVELOPER INFRASTRUCTURE</text>
+</svg>
