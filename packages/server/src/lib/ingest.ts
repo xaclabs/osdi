@@ -172,10 +172,22 @@ export function buildPrDetailsUpsert(db: D1Database, pr: PrDetailsInput): D1Prep
          is_draft = excluded.is_draft,
          merged = excluded.merged,
          merged_at = excluded.merged_at,
-         merged_by = excluded.merged_by,
-         additions = excluded.additions,
-         deletions = excluded.deletions,
-         changed_files = excluded.changed_files,
+         merged_by = COALESCE(excluded.merged_by, pr_details.merged_by),
+         additions = CASE
+           WHEN excluded.additions = 0 AND excluded.deletions = 0 AND excluded.changed_files = 0
+           THEN pr_details.additions
+           ELSE excluded.additions
+         END,
+         deletions = CASE
+           WHEN excluded.additions = 0 AND excluded.deletions = 0 AND excluded.changed_files = 0
+           THEN pr_details.deletions
+           ELSE excluded.deletions
+         END,
+         changed_files = CASE
+           WHEN excluded.additions = 0 AND excluded.deletions = 0 AND excluded.changed_files = 0
+           THEN pr_details.changed_files
+           ELSE excluded.changed_files
+         END,
          head_ref = COALESCE(excluded.head_ref, pr_details.head_ref),
          base_ref = COALESCE(excluded.base_ref, pr_details.base_ref)`,
     )

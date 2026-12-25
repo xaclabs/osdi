@@ -2,6 +2,20 @@ import { createApp, getOpenAPIDocument } from './app';
 import type { OSDIConfig, OSDIEnv } from './config';
 import { runScheduled } from './cron/scheduler';
 import { authenticateInternal, type InternalAuth, verifyAdminToken } from './lib/auth';
+import {
+  chunkIngestBatch,
+  type FetchGithubSyncBatchOptions,
+  type FetchGithubSyncBatchResult,
+  fetchGithubSyncBatch,
+  GITHUB_GRAPHQL_URL,
+  GithubSyncHttpError,
+  type IngestBatchPayload,
+  type IngestCommentPayload,
+  type IngestPrDetailsPayload,
+  type IngestThreadPayload,
+  MAX_FTS_BODY_BYTES,
+  truncateBodyText,
+} from './lib/github-sync';
 import { type VerifiedGithubOidc, verifyGithubActionsOidcToken } from './lib/oidc';
 import {
   applyOrgConfig,
@@ -10,7 +24,12 @@ import {
 } from './lib/org-sync';
 import { compileYamlConfig } from './lib/yaml-config';
 import { MIGRATIONS, type MigrationEntry } from './migrations';
-import { handleInternalIngestBatch } from './routes/internal';
+import {
+  type ApplyIngestBatchOptions,
+  type ApplyIngestBatchResult,
+  applyIngestBatch,
+  handleInternalIngestBatch,
+} from './routes/internal';
 import { handleGithubWebhook } from './routes/webhooks';
 
 const app = createApp();
@@ -36,19 +55,40 @@ export default {
   },
 } satisfies ExportedHandler<OSDIEnv>;
 
-export type { InternalAuth, MigrationEntry, OSDIConfig, OSDIEnv, VerifiedGithubOidc };
+export type {
+  ApplyIngestBatchOptions,
+  ApplyIngestBatchResult,
+  FetchGithubSyncBatchOptions,
+  FetchGithubSyncBatchResult,
+  IngestBatchPayload,
+  IngestCommentPayload,
+  IngestPrDetailsPayload,
+  IngestThreadPayload,
+  InternalAuth,
+  MigrationEntry,
+  OSDIConfig,
+  OSDIEnv,
+  VerifiedGithubOidc,
+};
 export {
+  applyIngestBatch,
   applyOrgConfig,
   authenticateInternal,
+  chunkIngestBatch,
   compileYamlConfig,
   createApp,
+  fetchGithubSyncBatch,
+  GITHUB_GRAPHQL_URL,
+  GithubSyncHttpError,
   getOpenAPIDocument,
   handleGithubWebhook,
   handleInternalIngestBatch,
+  MAX_FTS_BODY_BYTES,
   MIGRATIONS,
   runScheduled,
   syncLatestOrgConfigFromGithub,
   syncOrgConfigFromGithub,
+  truncateBodyText,
   verifyAdminToken,
   verifyGithubActionsOidcToken,
 };

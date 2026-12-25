@@ -1,6 +1,7 @@
 export class BudgetExhaustedError extends Error {
   constructor(readonly limit: number) {
     super(`Cron subrequest budget exhausted (${limit})`);
+    this.name = 'BudgetExhaustedError';
   }
 }
 

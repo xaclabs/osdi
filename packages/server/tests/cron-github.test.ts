@@ -117,36 +117,40 @@ describe('Cron P2 GitHub installation self-heal + ETag catch-up + rate limit gua
           'x-ratelimit-reset': String(Math.floor(now / 1000) + 3600),
         });
       }
-      if (url.startsWith('https://api.github.com/repos/acme-core/engine/issues?')) {
-        if (headers.get('if-none-match') === '"issues-etag-1"') {
-          return new Response(null, {
-            status: 304,
-            headers: {
-              etag: '"issues-etag-1"',
-              'x-ratelimit-remaining': '3500',
-              'x-ratelimit-reset': String(Math.floor(now / 1000) + 3600),
-            },
-          });
-        }
+      if (url === 'https://api.github.com/graphql' && (init?.method ?? 'GET') === 'POST') {
+        const body = JSON.parse(String(init?.body ?? '{}')) as { variables?: { q?: string } };
+        const q = body.variables?.q ?? '';
+        const hasSince = q.includes('updated:>=');
         return json(
-          [
-            {
-              id: 500,
-              number: 5,
-              title: 'Caught-up issue',
-              body: 'Found via ETag catch-up',
-              state: 'open',
-              user: { login: 'Alice', type: 'User' },
-              labels: [{ name: 'bug' }],
-              created_at: '2026-06-04T00:00:00.000Z',
-              updated_at: '2026-06-05T00:00:00.000Z',
-              closed_at: null,
-              html_url: 'https://github.com/acme-core/engine/issues/5',
+          {
+            data: {
+              search: {
+                pageInfo: { hasNextPage: false, endCursor: null },
+                nodes: hasSince
+                  ? []
+                  : [
+                      {
+                        __typename: 'Issue',
+                        id: 'I_500',
+                        number: 5,
+                        title: 'Caught-up issue',
+                        body: 'Found via GraphQL reconcile',
+                        state: 'OPEN',
+                        author: { __typename: 'User', login: 'Alice' },
+                        repository: { nameWithOwner: 'acme-core/engine', isPrivate: false },
+                        labels: { nodes: [{ name: 'bug' }] },
+                        createdAt: '2026-06-04T00:00:00.000Z',
+                        updatedAt: '2026-06-05T00:00:00.000Z',
+                        closedAt: null,
+                        url: 'https://github.com/acme-core/engine/issues/5',
+                        comments: { nodes: [] },
+                      },
+                    ],
+              },
             },
-          ],
+          },
           200,
           {
-            etag: '"issues-etag-1"',
             'x-ratelimit-remaining': '4200',
             'x-ratelimit-reset': String(Math.floor(now / 1000) + 3600),
           },
@@ -180,12 +184,11 @@ describe('Cron P2 GitHub installation self-heal + ETag catch-up + rate limit gua
       .prepare(
         "SELECT etag, cursor, next_run_at FROM sync_tasks WHERE task_key = 'gh:reconcile:acme-core/engine'",
       )
-      .first<{ etag: string; cursor: string; next_run_at: number }>();
-    expect(reconcileTask?.etag).toBe('"issues-etag-1"');
+      .first<{ etag: string | null; cursor: string; next_run_at: number }>();
     expect(reconcileTask?.cursor).toBe(new Date(now).toISOString());
     expect(reconcileTask?.next_run_at).toBe(now + 60 * 60_000);
 
-    // Next hour both conditional requests return 304: no duplicate writes, If-None-Match sent.
+    // Next hour installation check returns 304 and GraphQL reconcile queries updated>=cursor.
     const now2 = now + 61 * 60_000;
     const summary2 = await runScheduled(env, { now: now2, fetchImpl });
     expect(summary2.errors).toEqual({});
@@ -194,20 +197,16 @@ describe('Cron P2 GitHub installation self-heal + ETag catch-up + rate limit gua
     );
     expect(installCalls).toHaveLength(2);
     expect(installCalls[1].ifNoneMatch).toBe('"etag-1"');
-    const issueCalls = requests.filter((request) =>
-      request.url.startsWith('https://api.github.com/repos/acme-core/engine/issues?'),
+    const graphqlCalls = requests.filter(
+      (request) => request.url === 'https://api.github.com/graphql',
     );
-    expect(issueCalls).toHaveLength(2);
-    expect(issueCalls[1].ifNoneMatch).toBe('"issues-etag-1"');
+    expect(graphqlCalls).toHaveLength(2);
     const count = await d1.prepare('SELECT COUNT(*) AS c FROM threads').first<{ c: number }>();
     expect(count?.c).toBe(2);
-    const reconcileAfter304 = await d1
-      .prepare(
-        "SELECT etag, cursor FROM sync_tasks WHERE task_key = 'gh:reconcile:acme-core/engine'",
-      )
-      .first<{ etag: string; cursor: string }>();
-    expect(reconcileAfter304?.etag).toBe('"issues-etag-1"');
-    expect(reconcileAfter304?.cursor).toBe(new Date(now).toISOString());
+    const reconcileAfterSecond = await d1
+      .prepare("SELECT cursor FROM sync_tasks WHERE task_key = 'gh:reconcile:acme-core/engine'")
+      .first<{ cursor: string }>();
+    expect(reconcileAfterSecond?.cursor).toBe(new Date(now2).toISOString());
   });
 
   it('pauses P2 tasks until x-ratelimit-reset when x-ratelimit-remaining < 200', async () => {
@@ -440,8 +439,12 @@ describe('Cron P2 GitHub installation self-heal + ETag catch-up + rate limit gua
           'x-ratelimit-remaining': '4500',
         });
       }
-      if (url.startsWith('https://api.github.com/repos/acme-core/') && url.includes('/issues?')) {
-        return json([], 200, { etag: '"issues-etag"', 'x-ratelimit-remaining': '4200' });
+      if (url === 'https://api.github.com/graphql') {
+        return json(
+          { data: { search: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } },
+          200,
+          { 'x-ratelimit-remaining': '4200' },
+        );
       }
       throw new Error(`Unexpected fetch: ${url}`);
     }) as unknown as typeof fetch;
@@ -463,43 +466,46 @@ describe('Cron P2 GitHub installation self-heal + ETag catch-up + rate limit gua
     }
     expect(tokenCalls).toBe(1);
 
-    // Budget exhaustion mid-page must keep the previous since cursor and ETag unchanged.
+    // Budget exhaustion mid-pagination must keep the previous since cursor and ETag unchanged.
     const prevCursor = '2026-05-01T00:00:00.000Z';
     const pageFetch = (async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url === 'https://api.github.com/app/installations/777/access_tokens') {
         return json({ token: 'fresh-token' }, 201, { 'x-ratelimit-remaining': '4500' });
       }
-      if (url.startsWith('https://api.github.com/repos/acme-core/budget/issues?')) {
+      if (url === 'https://api.github.com/graphql') {
         return json(
-          [
-            {
-              number: 1,
-              title: 'PR 1',
-              state: 'open',
-              pull_request: { url: 'https://api.github.com/repos/acme-core/budget/pulls/1' },
-              user: { login: 'alice', type: 'User' },
-              created_at: iso(now - 1000),
-              updated_at: iso(now - 1000),
+          {
+            data: {
+              search: {
+                pageInfo: { hasNextPage: true, endCursor: 'cursor-page-2' },
+                nodes: [
+                  {
+                    __typename: 'PullRequest',
+                    id: 'PR_1',
+                    number: 1,
+                    title: 'PR 1',
+                    body: '',
+                    state: 'OPEN',
+                    isDraft: false,
+                    merged: false,
+                    additions: 12,
+                    deletions: 4,
+                    changedFiles: 2,
+                    author: { __typename: 'User', login: 'alice' },
+                    repository: { nameWithOwner: 'acme-core/budget', isPrivate: false },
+                    labels: { nodes: [] },
+                    comments: { nodes: [] },
+                    reviews: { nodes: [] },
+                    createdAt: iso(now - 1000),
+                    updatedAt: iso(now - 1000),
+                  },
+                ],
+              },
             },
-            {
-              number: 2,
-              title: 'PR 2',
-              state: 'open',
-              pull_request: { url: 'https://api.github.com/repos/acme-core/budget/pulls/2' },
-              user: { login: 'alice', type: 'User' },
-              created_at: iso(now - 1000),
-              updated_at: iso(now - 1000),
-            },
-          ],
+          },
           200,
-          { etag: '"budget-new-etag"', 'x-ratelimit-remaining': '4200' },
-        );
-      }
-      if (url === 'https://api.github.com/repos/acme-core/budget/pulls/1') {
-        return json(
-          { number: 1, draft: false, merged: false, additions: 1, deletions: 0, changed_files: 1 },
-          200,
+          { 'x-ratelimit-remaining': '4200' },
         );
       }
       throw new Error(`Unexpected fetch: ${url}`);
@@ -512,7 +518,7 @@ describe('Cron P2 GitHub installation self-heal + ETag catch-up + rate limit gua
       repoFullName: 'acme-core/budget',
       cursor: prevCursor,
       etag: '"old-etag"',
-      budget: new SubrequestBudget(3, pageFetch),
+      budget: new SubrequestBudget(2, pageFetch),
       now,
     });
     expect(exhausted.status).toBe('skipped');
@@ -520,7 +526,7 @@ describe('Cron P2 GitHub installation self-heal + ETag catch-up + rate limit gua
     expect(exhausted.etag).toBe('"old-etag"');
   });
 
-  it('drops bot-authored issues and PRs before fetching PR details or upserting threads', async () => {
+  it('drops bot-authored issues/PRs and ingests PR LOC stats + reviews in one GraphQL call', async () => {
     const { d1, close } = createTestDb();
     cleanups.push(close);
     const now = Date.parse('2026-06-10T00:00:00.000Z');
@@ -533,48 +539,91 @@ describe('Cron P2 GitHub installation self-heal + ETag catch-up + rate limit gua
       .bind(now, now)
       .run();
     const config = parseConfig(baseConfigInput());
-    let pullCalls = 0;
+    let graphqlCalls = 0;
     const fetchImpl = (async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url === 'https://api.github.com/app/installations/777/access_tokens') {
         return json({ token: 'installation-token' }, 201, { 'x-ratelimit-remaining': '4500' });
       }
-      if (url.startsWith('https://api.github.com/repos/acme-core/engine/issues?')) {
+      if (url === 'https://api.github.com/graphql') {
+        graphqlCalls++;
         return json(
-          [
-            {
-              number: 1,
-              title: 'Bot issue',
-              state: 'open',
-              user: { login: 'dependabot[bot]', type: 'Bot' },
-              created_at: iso(now - 1000),
-              updated_at: iso(now - 1000),
+          {
+            data: {
+              search: {
+                pageInfo: { hasNextPage: false, endCursor: null },
+                nodes: [
+                  {
+                    __typename: 'Issue',
+                    id: 'I_1',
+                    number: 1,
+                    title: 'Bot issue',
+                    body: '',
+                    state: 'OPEN',
+                    author: { __typename: 'Bot', login: 'dependabot[bot]' },
+                    repository: { nameWithOwner: 'acme-core/engine', isPrivate: false },
+                    labels: { nodes: [] },
+                    comments: { nodes: [] },
+                    createdAt: iso(now - 1000),
+                    updatedAt: iso(now - 1000),
+                  },
+                  {
+                    __typename: 'PullRequest',
+                    id: 'PR_2',
+                    number: 2,
+                    title: 'Human PR',
+                    body: 'Fixes #1',
+                    state: 'MERGED',
+                    merged: true,
+                    mergedAt: iso(now - 500),
+                    mergedBy: { __typename: 'User', login: 'Bob' },
+                    isDraft: false,
+                    additions: 120,
+                    deletions: 45,
+                    changedFiles: 7,
+                    headRefName: 'feat/graphql',
+                    baseRefName: 'main',
+                    author: { __typename: 'User', login: 'alice' },
+                    repository: { nameWithOwner: 'acme-core/engine', isPrivate: false },
+                    labels: { nodes: [{ name: 'feature' }] },
+                    comments: { nodes: [] },
+                    reviews: {
+                      nodes: [
+                        {
+                          id: 'PRR_10',
+                          databaseId: 10,
+                          state: 'APPROVED',
+                          body: 'LGTM',
+                          submittedAt: iso(now - 600),
+                          author: { __typename: 'User', login: 'bob' },
+                        },
+                      ],
+                    },
+                    createdAt: iso(now - 1000),
+                    updatedAt: iso(now - 500),
+                  },
+                  {
+                    __typename: 'PullRequest',
+                    id: 'PR_3',
+                    number: 3,
+                    title: 'Bot PR',
+                    body: '',
+                    state: 'OPEN',
+                    author: { __typename: 'Bot', login: 'renovate[bot]' },
+                    repository: { nameWithOwner: 'acme-core/engine', isPrivate: false },
+                    labels: { nodes: [] },
+                    comments: { nodes: [] },
+                    reviews: { nodes: [] },
+                    createdAt: iso(now - 1000),
+                    updatedAt: iso(now - 1000),
+                  },
+                ],
+              },
             },
-            {
-              number: 2,
-              title: 'Human issue',
-              state: 'open',
-              user: { login: 'alice', type: 'User' },
-              created_at: iso(now - 1000),
-              updated_at: iso(now - 1000),
-            },
-            {
-              number: 3,
-              title: 'Bot PR',
-              state: 'open',
-              pull_request: { url: 'https://api.github.com/repos/acme-core/engine/pulls/3' },
-              user: { login: 'renovate[bot]', type: 'Bot' },
-              created_at: iso(now - 1000),
-              updated_at: iso(now - 1000),
-            },
-          ],
+          },
           200,
-          { etag: '"issues-etag"', 'x-ratelimit-remaining': '4200' },
+          { 'x-ratelimit-remaining': '4200' },
         );
-      }
-      if (url.includes('/pulls/')) {
-        pullCalls++;
-        return json({}, 200);
       }
       throw new Error(`Unexpected fetch: ${url}`);
     }) as unknown as typeof fetch;
@@ -590,10 +639,22 @@ describe('Cron P2 GitHub installation self-heal + ETag catch-up + rate limit gua
     });
     expect(result.status).toBe('ok');
     expect(result.processed).toBe(1);
-    expect(pullCalls).toBe(0);
+    expect(graphqlCalls).toBe(1);
     const rows = await d1
       .prepare('SELECT uri, title FROM threads ORDER BY uri')
       .all<{ uri: string; title: string }>();
-    expect(rows.results).toEqual([{ uri: 'gh:acme-core/engine#2', title: 'Human issue' }]);
+    expect(rows.results).toEqual([{ uri: 'gh:acme-core/engine#2', title: 'Human PR' }]);
+    const prDetails = await d1
+      .prepare(
+        'SELECT additions, deletions, changed_files, merged_by FROM pr_details WHERE thread_uri = ?',
+      )
+      .bind('gh:acme-core/engine#2')
+      .first<{ additions: number; deletions: number; changed_files: number; merged_by: string }>();
+    expect(prDetails).toEqual({
+      additions: 120,
+      deletions: 45,
+      changed_files: 7,
+      merged_by: 'bob',
+    });
   });
 });
