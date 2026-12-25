@@ -1,5 +1,20 @@
-import { type KeyboardEvent, useEffect, useMemo, useState } from 'react';
+import { QueryClient, QueryClientProvider, useMutation } from '@tanstack/react-query';
+import {
+  Check,
+  ChevronDown,
+  Code2,
+  Copy,
+  Globe,
+  Loader2,
+  Plus,
+  Send,
+  SlidersHorizontal,
+  Terminal,
+  Trash2,
+} from 'lucide-react';
+import { type KeyboardEvent, type SubmitEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { getContent, type Lang } from '../i18n/content';
+import { type CodeLanguage, HighlightedCode } from '../lib/code-highlight';
 
 export interface ApiPlaygroundParam {
   name: string;
@@ -36,10 +51,29 @@ type ApiTab = 'params' | 'examples' | 'response';
 
 const OPEN_BASE = 'https://osdi.xaclabs.dev';
 const LOCAL_BASE = 'http://localhost:8787';
+const CUSTOM_BASES_KEY = 'osdi.docs.customBases';
+const ACTIVE_BASE_KEY = 'osdi.docs.activeBase';
 const TAB_ORDER: ApiTab[] = ['params', 'examples', 'response'];
+const CODE_LANGUAGES: Record<CodeTab, CodeLanguage> = {
+  curl: 'bash',
+  fetch: 'ts',
+  cli: 'bash',
+};
+const SKELETON_WIDTHS = ['100%', '82%', '64%', '42%'];
+const queryClient = new QueryClient({
+  defaultOptions: {
+    mutations: {
+      retry: 0,
+    },
+  },
+});
 
 function normalizeBase(value: string): string {
   return value.trim().replace(/\/+$/, '');
+}
+
+function displayHost(base: string): string {
+  return base.replace(/^https?:\/\//i, '').replace(/\/+$/, '');
 }
 
 function quoteCli(value: string): string {
@@ -59,13 +93,25 @@ function paramInputType(type: string): string {
   return 'text';
 }
 
-export default function ApiPlayground({ lang, method, path, params, responseTypes = [] }: Props) {
+export default function ApiPlayground(props: Props) {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <ApiPlaygroundInner {...props} />
+    </QueryClientProvider>
+  );
+}
+
+function ApiPlaygroundInner({ lang, method, path, params, responseTypes = [] }: Props) {
   const t = getContent(lang).reference.apiPlayground;
   const pathParams = useMemo(() => params.filter((param) => param.in === 'path'), [params]);
   const queryParams = useMemo(() => params.filter((param) => param.in === 'query'), [params]);
 
   const [baseUrl, setBaseUrl] = useState(OPEN_BASE);
   const [baseFromQuery, setBaseFromQuery] = useState(false);
+  const [customBases, setCustomBases] = useState<string[]>([]);
+  const [serverPanelOpen, setServerPanelOpen] = useState(false);
+  const [customInput, setCustomInput] = useState('');
+  const [customError, setCustomError] = useState<string | null>(null);
   const [pathValues, setPathValues] = useState<Record<string, string>>(() => {
     const initial: Record<string, string> = {};
     for (const param of pathParams) initial[param.name] = param.initialValue ?? '';
@@ -79,23 +125,71 @@ export default function ApiPlayground({ lang, method, path, params, responseType
   const [activeTab, setActiveTab] = useState<ApiTab>('params');
   const [codeTab, setCodeTab] = useState<CodeTab>('curl');
   const [copied, setCopied] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [result, setResult] = useState<Result | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [svgView, setSvgView] = useState<'preview' | 'raw'>('preview');
+
+  const serverSelectorRef = useRef<HTMLButtonElement>(null);
+  const serverPanelRef = useRef<HTMLDivElement>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     try {
+      const storedCustom = JSON.parse(
+        window.localStorage.getItem(CUSTOM_BASES_KEY) ?? '[]',
+      ) as unknown;
+      if (Array.isArray(storedCustom)) {
+        const cleaned = storedCustom
+          .filter((item): item is string => typeof item === 'string')
+          .map(normalizeBase)
+          .filter((item) => /^https?:\/\//i.test(item));
+        setCustomBases([...new Set(cleaned)]);
+      }
+    } catch {
+      /* ignore malformed storage */
+    }
+    try {
       const incoming = new URLSearchParams(window.location.search).get('base');
-      if (!incoming) return;
-      const cleaned = normalizeBase(incoming);
-      if (!/^https?:\/\//i.test(cleaned)) return;
-      setBaseUrl(cleaned);
-      setBaseFromQuery(true);
+      if (incoming) {
+        const cleaned = normalizeBase(incoming);
+        if (/^https?:\/\//i.test(cleaned)) {
+          setBaseUrl(cleaned);
+          setBaseFromQuery(true);
+          return;
+        }
+      }
+      const storedActive = window.localStorage.getItem(ACTIVE_BASE_KEY);
+      if (storedActive) {
+        const cleaned = normalizeBase(storedActive);
+        if (/^https?:\/\//i.test(cleaned)) setBaseUrl(cleaned);
+      }
     } catch {
       /* ignore malformed URLs */
     }
   }, []);
+
+  useEffect(() => {
+    if (!serverPanelOpen) return;
+    function handleKeyDown(event: globalThis.KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setServerPanelOpen(false);
+        serverSelectorRef.current?.focus();
+      }
+    }
+    function handleMouseDown(event: globalThis.MouseEvent) {
+      const target = event.target as Node | null;
+      if (!target) return;
+      if (serverPanelRef.current?.contains(target)) return;
+      if (serverSelectorRef.current?.contains(target)) return;
+      setServerPanelOpen(false);
+    }
+    document.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('mousedown', handleMouseDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('mousedown', handleMouseDown);
+    };
+  }, [serverPanelOpen]);
+
+  useEffect(() => () => abortControllerRef.current?.abort(), []);
 
   const activeBase = normalizeBase(baseUrl) || OPEN_BASE;
 
@@ -195,23 +289,17 @@ export default function ApiPlayground({ lang, method, path, params, responseType
     };
   }, [cliExample, expectsSvg, method, requestUrl]);
 
-  async function copyText(text: string, key: string) {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(key);
-      window.setTimeout(() => setCopied((current) => (current === key ? null : current)), 1600);
-    } catch {
-      /* clipboard unavailable */
-    }
-  }
-
-  async function sendRequest() {
-    setActiveTab('response');
-    setLoading(true);
-    setError(null);
-    const started = performance.now();
-    try {
-      const response = await fetch(requestUrl, { method, cache: 'no-store' });
+  const mutation = useMutation<Result, Error, string>({
+    mutationFn: async (url) => {
+      abortControllerRef.current?.abort();
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+      const started = performance.now();
+      const response = await fetch(url, {
+        method,
+        cache: 'no-store',
+        signal: controller.signal,
+      });
       const contentType = response.headers.get('content-type') ?? '';
       const raw = await response.text();
       let formatted = raw;
@@ -223,21 +311,85 @@ export default function ApiPlayground({ lang, method, path, params, responseType
         }
       }
       if (formatted.length > 60000) formatted = `${formatted.slice(0, 60000)}\n…`;
-      setResult({
+      return {
         status: response.status,
         statusText: response.statusText,
         ok: response.ok,
         durationMs: Math.round(performance.now() - started),
         contentType,
         body: formatted,
-      });
+      };
+    },
+    onSuccess: () => {
       setSvgView('preview');
+    },
+  });
+
+  const loading = mutation.isPending;
+  const result = loading ? null : (mutation.data ?? null);
+  const error = !loading && mutation.error && mutation.error.name !== 'AbortError' ? t.error : null;
+
+  function selectBase(nextBase: string) {
+    const cleaned = normalizeBase(nextBase) || OPEN_BASE;
+    setBaseUrl(cleaned);
+    setBaseFromQuery(false);
+    try {
+      window.localStorage.setItem(ACTIVE_BASE_KEY, cleaned);
     } catch {
-      setResult(null);
-      setError(t.error);
-    } finally {
-      setLoading(false);
+      /* storage unavailable */
     }
+  }
+
+  function addCustomServer(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const cleaned = normalizeBase(customInput);
+    if (!/^https?:\/\//i.test(cleaned)) {
+      setCustomError(t.invalidServerError);
+      return;
+    }
+    setCustomError(null);
+    setCustomInput('');
+    if (cleaned !== OPEN_BASE && cleaned !== LOCAL_BASE) {
+      setCustomBases((prev) => {
+        if (prev.includes(cleaned)) return prev;
+        const next = [...prev, cleaned];
+        try {
+          window.localStorage.setItem(CUSTOM_BASES_KEY, JSON.stringify(next));
+        } catch {
+          /* storage unavailable */
+        }
+        return next;
+      });
+    }
+    selectBase(cleaned);
+  }
+
+  function removeCustomServer(base: string) {
+    setCustomBases((prev) => {
+      const next = prev.filter((item) => item !== base);
+      try {
+        window.localStorage.setItem(CUSTOM_BASES_KEY, JSON.stringify(next));
+      } catch {
+        /* storage unavailable */
+      }
+      return next;
+    });
+    if (activeBase === base) selectBase(OPEN_BASE);
+  }
+
+  async function copyText(text: string, key: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(key);
+      window.setTimeout(() => setCopied((current) => (current === key ? null : current)), 1600);
+    } catch {
+      /* clipboard unavailable */
+    }
+  }
+
+  function sendRequest() {
+    setActiveTab('response');
+    mutation.mutate(requestUrl);
   }
 
   function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, current: ApiTab) {
@@ -253,6 +405,13 @@ export default function ApiPlayground({ lang, method, path, params, responseType
     const next = TAB_ORDER[nextIndex];
     setActiveTab(next);
     document.getElementById(`api-tab-${next}`)?.focus();
+  }
+
+  function renderTabIcon(tab: ApiTab) {
+    if (tab === 'params') return <SlidersHorizontal className="h-3.5 w-3.5" />;
+    if (tab === 'examples') return <Code2 className="h-3.5 w-3.5" />;
+    if (loading) return <Loader2 className="h-3.5 w-3.5 animate-spin" />;
+    return <Terminal className="h-3.5 w-3.5" />;
   }
 
   function renderParamField(param: ApiPlaygroundParam, zone: 'path' | 'query') {
@@ -337,6 +496,13 @@ export default function ApiPlayground({ lang, method, path, params, responseType
     result !== null &&
     (result.contentType.toLowerCase().includes('svg') || /^\s*<svg[\s>]/i.test(result.body));
 
+  const loadingMessage = t.loadingRequest.replace('{method}', method).replace('{url}', requestUrl);
+
+  const presets = [
+    { base: OPEN_BASE, label: t.presetDefault },
+    { base: LOCAL_BASE, label: t.presetLocalLabel },
+  ];
+
   const tabs: Array<{ id: ApiTab; label: string }> = [
     { id: 'params', label: t.tabParams },
     { id: 'examples', label: t.tabExamples },
@@ -344,10 +510,7 @@ export default function ApiPlayground({ lang, method, path, params, responseType
   ];
 
   return (
-    <section
-      className="neo-card min-w-0 overflow-hidden"
-      style={{ boxShadow: '5px 5px 0 var(--shadow)' }}
-    >
+    <section className="neo-card min-w-0" style={{ boxShadow: '5px 5px 0 var(--shadow)' }}>
       <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-line bg-[var(--surface-muted)] px-4 py-3">
         <div className="min-w-0">
           <h2 className="text-lg font-bold leading-tight">{t.title}</h2>
@@ -358,81 +521,195 @@ export default function ApiPlayground({ lang, method, path, params, responseType
         </span>
       </div>
 
-      <div className="space-y-4 p-4 sm:p-5">
-        <div className="min-w-0 rounded-[4px] border-2 border-line bg-[var(--surface-muted)] p-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <label htmlFor="api-playground-base" className="neo-label">
-              {t.baseLabel}
-            </label>
-            <div className="flex flex-wrap gap-1.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setBaseUrl(OPEN_BASE);
-                  setBaseFromQuery(false);
-                }}
-                className={`rounded-[3px] border-2 border-line px-2 py-0.5 font-mono text-[0.62rem] font-semibold transition-colors ${
-                  activeBase === OPEN_BASE
-                    ? 'bg-ink text-paper'
-                    : 'bg-surface hover:bg-[var(--surface-muted)]'
+      <div className="border-b-2 border-line px-4 py-3 sm:px-5">
+        <div className="flex flex-wrap items-center gap-2 md:flex-nowrap">
+          <span className="neo-chip shrink-0 bg-[var(--green)] !text-[#0d0d0d]">{method}</span>
+
+          <div className="relative shrink-0">
+            <button
+              ref={serverSelectorRef}
+              type="button"
+              onClick={() => setServerPanelOpen((open) => !open)}
+              aria-expanded={serverPanelOpen}
+              aria-haspopup="dialog"
+              title={baseFromQuery ? `${t.baseFromQuery} ${activeBase}` : activeBase}
+              className={`inline-flex items-center gap-1.5 rounded-[3px] border-2 border-line px-2.5 py-1.5 font-mono text-[0.68rem] font-bold transition-colors ${
+                serverPanelOpen
+                  ? 'bg-ink text-paper'
+                  : 'bg-surface text-ink hover:bg-[var(--surface-muted)]'
+              }`}
+            >
+              <Globe className="h-3.5 w-3.5 shrink-0" />
+              <span className="max-w-[10rem] truncate">{displayHost(activeBase)}</span>
+              <ChevronDown
+                className={`h-3.5 w-3.5 shrink-0 transition-transform ${
+                  serverPanelOpen ? 'rotate-180' : ''
                 }`}
-                aria-pressed={activeBase === OPEN_BASE}
+              />
+            </button>
+
+            {serverPanelOpen && (
+              <div
+                ref={serverPanelRef}
+                role="dialog"
+                aria-label={t.serverPanelTitle}
+                className="absolute left-0 top-[calc(100%+0.5rem)] z-40 w-[min(22rem,calc(100vw-5rem))] rounded-[4px] border-2 border-line bg-surface p-3 shadow-[4px_4px_0_var(--shadow)]"
               >
-                {t.presetOpen}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setBaseUrl(LOCAL_BASE);
-                  setBaseFromQuery(false);
-                }}
-                className={`rounded-[3px] border-2 border-line px-2 py-0.5 font-mono text-[0.62rem] font-semibold transition-colors ${
-                  activeBase === LOCAL_BASE
-                    ? 'bg-ink text-paper'
-                    : 'bg-surface hover:bg-[var(--surface-muted)]'
-                }`}
-                aria-pressed={activeBase === LOCAL_BASE}
-              >
-                {t.presetLocal}
-              </button>
-            </div>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="neo-label">{t.serverPanelTitle}</p>
+                  {baseFromQuery && (
+                    <span
+                      title={t.baseFromQuery}
+                      className="rounded-[3px] border-2 border-line bg-[var(--green)] px-1.5 py-0.5 font-mono text-[0.58rem] font-bold text-[#0d0d0d]"
+                    >
+                      ?base=
+                    </span>
+                  )}
+                </div>
+
+                <p className="neo-label mt-3">{t.presetsLabel}</p>
+                <div className="mt-1.5 space-y-1.5">
+                  {presets.map((preset) => {
+                    const selected = activeBase === preset.base;
+                    return (
+                      <button
+                        key={preset.base}
+                        type="button"
+                        onClick={() => selectBase(preset.base)}
+                        aria-pressed={selected}
+                        className={`flex w-full items-center justify-between gap-2 rounded-[3px] border-2 border-line px-2.5 py-1.5 text-left transition-colors ${
+                          selected
+                            ? 'bg-ink text-paper'
+                            : 'bg-surface text-ink hover:bg-[var(--surface-muted)]'
+                        }`}
+                      >
+                        <span className="min-w-0">
+                          <span className="block truncate font-mono text-[0.66rem] font-bold">
+                            {preset.base}
+                          </span>
+                          <span
+                            className={`block font-mono text-[0.58rem] font-semibold uppercase tracking-[0.08em] ${
+                              selected ? 'text-[var(--bg)] opacity-75' : 'text-ink-muted'
+                            }`}
+                          >
+                            {preset.label}
+                          </span>
+                        </span>
+                        {selected && <Check className="h-3.5 w-3.5 shrink-0" />}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {customBases.length > 0 && (
+                  <>
+                    <p className="neo-label mt-3">{t.customServersLabel}</p>
+                    <ul className="mt-1.5 space-y-1.5">
+                      {customBases.map((base) => {
+                        const selected = activeBase === base;
+                        return (
+                          <li key={base} className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => selectBase(base)}
+                              aria-pressed={selected}
+                              className={`flex min-w-0 flex-1 items-center justify-between gap-2 rounded-[3px] border-2 border-line px-2.5 py-1.5 text-left transition-colors ${
+                                selected
+                                  ? 'bg-ink text-paper'
+                                  : 'bg-surface text-ink hover:bg-[var(--surface-muted)]'
+                              }`}
+                            >
+                              <span className="truncate font-mono text-[0.66rem] font-bold">
+                                {base}
+                              </span>
+                              {selected && <Check className="h-3.5 w-3.5 shrink-0" />}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => removeCustomServer(base)}
+                              aria-label={`${t.removeServerAria} ${base}`}
+                              title={t.removeServerAria}
+                              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[3px] border-2 border-line bg-surface text-ink transition-colors hover:bg-[var(--coral)] hover:text-[#0d0d0d]"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </>
+                )}
+
+                <form onSubmit={addCustomServer} className="mt-3 border-t-2 border-line pt-3">
+                  <label htmlFor="api-playground-custom-base" className="neo-label">
+                    {t.addServerLabel}
+                  </label>
+                  <div className="mt-1.5 flex items-center gap-1.5">
+                    <input
+                      id="api-playground-custom-base"
+                      type="url"
+                      className="neo-input min-w-0 flex-1 !py-1.5 !text-[0.68rem]"
+                      value={customInput}
+                      onChange={(event) => {
+                        setCustomInput(event.target.value);
+                        if (customError) setCustomError(null);
+                      }}
+                      placeholder={t.addServerPlaceholder}
+                      spellCheck={false}
+                      autoComplete="off"
+                    />
+                    <button type="submit" className="neo-btn neo-btn-sm shrink-0">
+                      <Plus className="h-3.5 w-3.5" />
+                      {t.addServerButton}
+                    </button>
+                  </div>
+                  {customError && (
+                    <p role="alert" className="mt-1.5 font-mono text-[0.62rem] text-[var(--coral)]">
+                      {customError}
+                    </p>
+                  )}
+                </form>
+              </div>
+            )}
           </div>
-          <div className="mt-2 flex min-w-0 flex-wrap items-center gap-2">
-            <input
-              id="api-playground-base"
-              type="url"
-              className="neo-input min-w-0 flex-1 basis-[220px]"
-              value={baseUrl}
-              onChange={(event) => {
-                setBaseUrl(event.target.value);
-                setBaseFromQuery(false);
-              }}
-              placeholder={t.customLabel}
-              spellCheck={false}
-              autoComplete="off"
-            />
+
+          <div className="flex min-w-0 flex-1 basis-[200px] items-center gap-1.5 rounded-[3px] border-2 border-line bg-[var(--surface-muted)] px-2.5 py-1.5">
+            <code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap font-mono text-[0.7rem] text-ink">
+              {resolvedPath}
+              {queryString ? `?${queryString}` : ''}
+            </code>
             <button
               type="button"
-              onClick={sendRequest}
-              disabled={loading}
-              className="neo-btn neo-btn-primary shrink-0"
+              onClick={() => copyText(requestUrl, 'url')}
+              aria-label={t.copyUrlAria}
+              title={copied === 'url' ? t.copied : t.copyUrlAria}
+              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[3px] border-2 border-line bg-surface text-ink transition-colors hover:bg-[var(--surface-muted)]"
             >
-              {loading ? t.sending : t.send}
+              {copied === 'url' ? (
+                <Check className="h-3.5 w-3.5 text-[var(--green)]" />
+              ) : (
+                <Copy className="h-3.5 w-3.5" />
+              )}
             </button>
           </div>
-          {baseFromQuery && (
-            <p className="mt-2 inline-flex items-center gap-1.5 rounded-[3px] border-2 border-line bg-[var(--green)] px-2 py-0.5 font-mono text-[0.62rem] font-bold text-[#0d0d0d]">
-              ✓ {t.baseFromQuery}
-            </p>
-          )}
-          <div className="mt-3 flex min-w-0 flex-wrap items-center gap-2">
-            <span className="neo-label shrink-0">{t.requestUrl}</span>
-            <code className="min-w-0 flex-1 basis-[220px] overflow-x-auto whitespace-pre rounded-[3px] border-2 border-line bg-surface px-2.5 py-1.5 font-mono text-[0.68rem] text-ink">
-              {method} {requestUrl}
-            </code>
-          </div>
-        </div>
 
+          <button
+            type="button"
+            onClick={sendRequest}
+            aria-busy={loading}
+            className="neo-btn neo-btn-primary shrink-0 px-3 py-1.5 font-mono text-xs"
+          >
+            {loading ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Send className="h-3.5 w-3.5" />
+            )}
+            {loading ? t.sending : t.send}
+          </button>
+        </div>
+      </div>
+
+      <div className="space-y-4 p-4 sm:p-5">
         <div>
           <div
             role="tablist"
@@ -458,6 +735,7 @@ export default function ApiPlayground({ lang, method, path, params, responseType
                       : 'bg-surface text-ink hover:bg-[var(--surface-muted)]'
                   }`}
                 >
+                  {renderTabIcon(tab.id)}
                   <span>{tab.label}</span>
                   {tab.id === 'params' && params.length > 0 && (
                     <span
@@ -556,13 +834,18 @@ export default function ApiPlayground({ lang, method, path, params, responseType
                 <button
                   type="button"
                   onClick={() => copyText(snippets[codeTab], 'snippet')}
-                  className="rounded-[3px] border-2 border-line bg-surface px-2 py-0.5 font-mono text-[0.64rem] font-bold hover:bg-[var(--surface-muted)]"
+                  className="inline-flex items-center gap-1 rounded-[3px] border-2 border-line bg-surface px-2 py-0.5 font-mono text-[0.64rem] font-bold hover:bg-[var(--surface-muted)]"
                 >
-                  {copied === 'snippet' ? `✓ ${t.copied}` : t.copy}
+                  {copied === 'snippet' ? (
+                    <Check className="h-3 w-3 text-[var(--green)]" />
+                  ) : (
+                    <Copy className="h-3 w-3" />
+                  )}
+                  {copied === 'snippet' ? t.copied : t.copy}
                 </button>
               </div>
               <pre className="max-h-[360px] overflow-auto bg-[var(--code-bg)] px-3.5 py-3 font-mono text-[0.72rem] leading-[1.65] text-[var(--code-ink)]">
-                {snippets[codeTab]}
+                <HighlightedCode code={snippets[codeTab]} language={CODE_LANGUAGES[codeTab]} />
               </pre>
             </div>
           </div>
@@ -577,7 +860,10 @@ export default function ApiPlayground({ lang, method, path, params, responseType
             <div className="min-w-0 overflow-hidden rounded-[4px] border-2 border-line">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-line bg-[var(--surface-muted)] px-3 py-2">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="neo-label">{t.response}</span>
+                  <span className="neo-label inline-flex items-center gap-1.5">
+                    <Terminal className="h-3.5 w-3.5" />
+                    {t.response}
+                  </span>
                   {result && (
                     <>
                       <span
@@ -621,9 +907,14 @@ export default function ApiPlayground({ lang, method, path, params, responseType
                   <button
                     type="button"
                     onClick={() => copyText(result.body, 'response')}
-                    className="rounded-[3px] border-2 border-line bg-surface px-2 py-0.5 font-mono text-[0.64rem] font-bold hover:bg-[var(--surface-muted)]"
+                    className="inline-flex items-center gap-1 rounded-[3px] border-2 border-line bg-surface px-2 py-0.5 font-mono text-[0.64rem] font-bold hover:bg-[var(--surface-muted)]"
                   >
-                    {copied === 'response' ? `✓ ${t.copied}` : t.copy}
+                    {copied === 'response' ? (
+                      <Check className="h-3 w-3 text-[var(--green)]" />
+                    ) : (
+                      <Copy className="h-3 w-3" />
+                    )}
+                    {copied === 'response' ? t.copied : t.copy}
                   </button>
                 )}
               </div>
@@ -631,7 +922,23 @@ export default function ApiPlayground({ lang, method, path, params, responseType
                 className="min-h-[140px]"
                 style={{ background: 'var(--code-bg)', color: 'var(--code-ink)' }}
               >
-                {error ? (
+                {loading ? (
+                  <div className="px-3.5 py-4" role="status" aria-live="polite">
+                    <p className="flex items-center gap-2 font-mono text-[0.72rem] leading-relaxed text-[var(--code-ink)]">
+                      <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[var(--violet)]" />
+                      <span className="min-w-0 break-all">{loadingMessage}</span>
+                    </p>
+                    <div className="mt-3 space-y-2" aria-hidden="true">
+                      {SKELETON_WIDTHS.map((width) => (
+                        <div
+                          key={width}
+                          className="h-3 animate-pulse rounded-[2px] bg-[#9ca3af]/20"
+                          style={{ width }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                ) : error ? (
                   <p className="px-3.5 py-4 font-mono text-[0.72rem] leading-relaxed text-[var(--coral)]">
                     {error}
                   </p>
@@ -646,7 +953,7 @@ export default function ApiPlayground({ lang, method, path, params, responseType
                     </div>
                   ) : (
                     <pre className="max-h-[420px] overflow-auto whitespace-pre-wrap break-words px-3.5 py-3 font-mono text-[0.72rem] leading-[1.6]">
-                      {result.body}
+                      <HighlightedCode code={result.body} language={isSvgResult ? 'xml' : 'json'} />
                     </pre>
                   )
                 ) : (

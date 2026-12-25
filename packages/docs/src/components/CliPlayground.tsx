@@ -1,3 +1,4 @@
+import { Check, Copy, ExternalLink, RotateCcw, Terminal } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { getContent, type Lang } from '../i18n/content';
 import {
@@ -6,6 +7,7 @@ import {
   type CliFlagSpec,
   commandBinary,
 } from '../lib/cli-spec';
+import { HighlightedCode } from '../lib/code-highlight';
 
 interface Props {
   lang: Lang;
@@ -194,8 +196,9 @@ export default function CliPlayground({ lang, command, apiHref }: Props) {
           {apiHref && (
             <a
               href={apiHref}
-              className="inline-flex items-center rounded-[3px] border-2 border-line bg-surface px-2.5 py-1 font-mono text-[0.68rem] font-bold text-ink transition-colors hover:bg-[var(--surface-muted)]"
+              className="inline-flex items-center gap-1.5 rounded-[3px] border-2 border-line bg-surface px-2.5 py-1 font-mono text-[0.68rem] font-bold text-ink transition-colors hover:bg-[var(--surface-muted)]"
             >
+              <ExternalLink className="h-3 w-3" />
               {t.tryInApi}
             </a>
           )}
@@ -205,27 +208,35 @@ export default function CliPlayground({ lang, command, apiHref }: Props) {
       <div className="space-y-5 p-4 sm:p-5">
         <div className="min-w-0 overflow-hidden rounded-[4px] border-2 border-line">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-line bg-[var(--surface-muted)] px-3 py-1.5">
-            <span className="neo-label">{t.commandPreview}</span>
+            <span className="neo-label inline-flex items-center gap-1.5">
+              <Terminal className="h-3.5 w-3.5" />
+              {t.commandPreview}
+            </span>
             <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => copyText(commandLine, 'command')}
-                className="rounded-[3px] border-2 border-line bg-surface px-2 py-0.5 font-mono text-[0.64rem] font-bold hover:bg-[var(--surface-muted)]"
+                className="inline-flex items-center gap-1 rounded-[3px] border-2 border-line bg-surface px-2 py-0.5 font-mono text-[0.64rem] font-bold hover:bg-[var(--surface-muted)]"
               >
-                {copied === 'command' ? `✓ ${t.copied}` : t.copyCommand}
+                {copied === 'command' ? (
+                  <Check className="h-3 w-3 text-[var(--green)]" />
+                ) : (
+                  <Copy className="h-3 w-3" />
+                )}
+                {copied === 'command' ? t.copied : t.copyCommand}
               </button>
               <button
                 type="button"
                 onClick={reset}
-                className="rounded-[3px] border-2 border-line bg-surface px-2 py-0.5 font-mono text-[0.64rem] font-bold hover:bg-[var(--surface-muted)]"
+                className="inline-flex items-center gap-1 rounded-[3px] border-2 border-line bg-surface px-2 py-0.5 font-mono text-[0.64rem] font-bold hover:bg-[var(--surface-muted)]"
               >
+                <RotateCcw className="h-3 w-3" />
                 {t.reset}
               </button>
             </div>
           </div>
           <pre className="overflow-x-auto bg-[var(--code-bg)] px-3.5 py-3 font-mono text-[0.72rem] leading-[1.65] text-[var(--code-ink)]">
-            <span className="select-none text-[#9ca3af]">$ </span>
-            {commandLine}
+            <HighlightedCode code={`$ ${commandLine}`} language="bash" />
           </pre>
         </div>
 

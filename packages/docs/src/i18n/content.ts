@@ -350,11 +350,19 @@ export interface ReferenceLandingCopy {
 export interface ApiPlaygroundCopy {
   title: string;
   subtitle: string;
-  baseLabel: string;
-  presetOpen: string;
-  presetLocal: string;
-  customLabel: string;
+  serverPanelTitle: string;
+  presetsLabel: string;
+  presetDefault: string;
+  presetLocalLabel: string;
+  customServersLabel: string;
+  addServerLabel: string;
+  addServerPlaceholder: string;
+  addServerButton: string;
+  invalidServerError: string;
+  removeServerAria: string;
+  copyUrlAria: string;
   baseFromQuery: string;
+  loadingRequest: string;
   pathParamsLabel: string;
   queryParamsLabel: string;
   noParams: string;
@@ -369,7 +377,6 @@ export interface ApiPlaygroundCopy {
   tabCli: string;
   copy: string;
   copied: string;
-  requestUrl: string;
   send: string;
   sending: string;
   response: string;
@@ -1217,11 +1224,19 @@ osdi setup  # maintenance menu → remove temporary token`,
     apiPlayground: {
       title: 'API Playground',
       subtitle: 'Build a live read-only GET request from the OpenAPI spec.',
-      baseLabel: 'Base URL',
-      presetOpen: 'osdi.xaclabs.dev',
-      presetLocal: 'localhost:8787',
-      customLabel: 'Custom',
+      serverPanelTitle: 'Server settings',
+      presetsLabel: 'Presets',
+      presetDefault: 'Default',
+      presetLocalLabel: 'Local',
+      customServersLabel: 'Custom servers',
+      addServerLabel: 'Add custom base URL',
+      addServerPlaceholder: 'https://your-org.osdi.cloud',
+      addServerButton: 'Add',
+      invalidServerError: 'Enter a valid http(s) URL.',
+      removeServerAria: 'Remove server',
+      copyUrlAria: 'Copy full URL',
       baseFromQuery: 'Base URL loaded from ?base=',
+      loadingRequest: 'Fetching {method} {url}…',
       pathParamsLabel: 'Path parameters',
       queryParamsLabel: 'Query parameters',
       noParams: 'This endpoint takes no parameters.',
@@ -1236,7 +1251,6 @@ osdi setup  # maintenance menu → remove temporary token`,
       tabCli: 'osdi CLI',
       copy: 'Copy',
       copied: 'Copied!',
-      requestUrl: 'Request URL',
       send: 'Send Request',
       sending: 'Sending…',
       response: 'Response',
@@ -1263,7 +1277,7 @@ osdi setup  # maintenance menu → remove temporary token`,
       requiredLabel: 'required',
       optionalLabel: 'optional',
       inherited: 'inherited',
-      tryInApi: 'Try in API Playground ↗',
+      tryInApi: 'Try in API Playground',
       safety: {
         readOnly: 'Read-only',
         localWrite: 'Local write',
@@ -2007,11 +2021,19 @@ osdi setup  # 维护菜单 → 删除临时 Token`,
     apiPlayground: {
       title: 'API 调试台',
       subtitle: '根据 OpenAPI 规范构建只读 GET 请求并直接发送。',
-      baseLabel: 'Base URL',
-      presetOpen: 'osdi.xaclabs.dev',
-      presetLocal: 'localhost:8787',
-      customLabel: '自定义',
+      serverPanelTitle: '服务器设置',
+      presetsLabel: '预设服务器',
+      presetDefault: '默认',
+      presetLocalLabel: '本地开发',
+      customServersLabel: '自定义服务器',
+      addServerLabel: '添加自定义 Base URL',
+      addServerPlaceholder: 'https://your-org.osdi.cloud',
+      addServerButton: '添加',
+      invalidServerError: '请输入有效的 http(s) 地址。',
+      removeServerAria: '移除服务器',
+      copyUrlAria: '复制完整地址',
       baseFromQuery: '已从 ?base= 读取 Base URL',
+      loadingRequest: '正在请求 {method} {url}…',
       pathParamsLabel: '路径参数',
       queryParamsLabel: '查询参数',
       noParams: '该接口没有参数。',
@@ -2026,7 +2048,6 @@ osdi setup  # 维护菜单 → 删除临时 Token`,
       tabCli: 'osdi CLI',
       copy: '复制',
       copied: '已复制！',
-      requestUrl: '请求地址',
       send: '发送请求',
       sending: '发送中…',
       response: '响应',
@@ -2053,7 +2074,7 @@ osdi setup  # 维护菜单 → 删除临时 Token`,
       requiredLabel: '必填',
       optionalLabel: '可选',
       inherited: '继承',
-      tryInApi: '在 API 调试台试跑 ↗',
+      tryInApi: '在 API 调试台试跑',
       safety: {
         readOnly: '只读',
         localWrite: '本地写入',
