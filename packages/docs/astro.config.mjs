@@ -22,7 +22,7 @@ function wrapTables() {
 }
 
 export default defineConfig({
-  site: 'https://osdi.xaclabs.dev',
+  site: 'https://osdi.cloud',
   output: 'static',
   integrations: [fumadocs({ hastPlugins: [wrapTables] })],
   vite: {

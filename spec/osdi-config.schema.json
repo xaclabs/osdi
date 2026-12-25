@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://osdi.xaclabs.dev/schemas/osdi-config.schema.json",
+  "$id": "https://osdi.cloud/schemas/osdi-config.schema.json",
   "title": "OSDI Organization Configuration",
   "description": "Schema for OSDI organization configuration YAML files stored in an <org>/.osdi repository. Any YAML file may declare any subset of the top-level keys; files are merged by the OSDI CLI.",
   "type": "object",

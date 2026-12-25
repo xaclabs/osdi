@@ -6,7 +6,7 @@ interface Props {
 }
 
 const FILES: Record<string, string> = {
-  'osdi.yaml': `# yaml-language-server: $schema=https://osdi.xaclabs.dev/schemas/osdi-config.schema.json
+  'osdi.yaml': `# yaml-language-server: $schema=https://osdi.cloud/schemas/osdi-config.schema.json
 # OSDI organization configuration.
 
 organization:
@@ -30,7 +30,7 @@ organization:
     allow_squash_merge: true
     allow_merge_commit: false
     delete_branch_on_merge: true`,
-  'members.yaml': `# yaml-language-server: $schema=https://osdi.xaclabs.dev/schemas/osdi-config.schema.json
+  'members.yaml': `# yaml-language-server: $schema=https://osdi.cloud/schemas/osdi-config.schema.json
 # GitHub is the primary governance identity; other platforms bind via identities.
 
 members:
@@ -58,7 +58,7 @@ members:
     bio: Runtime engineer
     identities:
       discord: "765432109876543210"`,
-  'groups.yaml': `# yaml-language-server: $schema=https://osdi.xaclabs.dev/schemas/osdi-config.schema.json
+  'groups.yaml': `# yaml-language-server: $schema=https://osdi.cloud/schemas/osdi-config.schema.json
 # Organizational groups and optional GitHub Team mappings.
 
 groups:
@@ -94,7 +94,7 @@ groups:
     description: Cross-project technical steering
     leads: [alice]
     members: [bob, carol]`,
-  'labels.yaml': `# yaml-language-server: $schema=https://osdi.xaclabs.dev/schemas/osdi-config.schema.json
+  'labels.yaml': `# yaml-language-server: $schema=https://osdi.cloud/schemas/osdi-config.schema.json
 # Reusable label sets referenced by repo_defaults or individual repositories.
 
 label_sets:
@@ -119,7 +119,7 @@ label_sets:
     sig/security:
       color: "b60205"
       description: Security and disclosure`,
-  'sources.yaml': `# yaml-language-server: $schema=https://osdi.xaclabs.dev/schemas/osdi-config.schema.json
+  'sources.yaml': `# yaml-language-server: $schema=https://osdi.cloud/schemas/osdi-config.schema.json
 # Read-only external sources. Uniform space_id + channel_id across platforms.
 
 sources:
@@ -137,7 +137,7 @@ sources:
 #   channel_id: "C09876543"
 #   kind: channel
 #   group: sig-runtime`,
-  'repos/core.yaml': `# yaml-language-server: $schema=https://osdi.xaclabs.dev/schemas/osdi-config.schema.json
+  'repos/core.yaml': `# yaml-language-server: $schema=https://osdi.cloud/schemas/osdi-config.schema.json
 # Repositories inherit organization.repo_defaults and declare only differences.
 
 repos:

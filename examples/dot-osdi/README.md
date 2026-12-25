@@ -31,10 +31,10 @@ Configuration is written in YAML and validated by the OSDI Go CLI. Merging YAML 
 
 ## JSON Schema and IDE Integration
 
-Every YAML file begins with a schema directive for the authoritative JSON Schema (Draft 2020-12) at `spec/osdi-config.schema.json`, published at `https://osdi.xaclabs.dev/schemas/osdi-config.schema.json`:
+Every YAML file begins with a schema directive for the authoritative JSON Schema (Draft 2020-12) at `spec/osdi-config.schema.json`, published at `https://osdi.cloud/schemas/osdi-config.schema.json`:
 
 ```yaml
-# yaml-language-server: $schema=https://osdi.xaclabs.dev/schemas/osdi-config.schema.json
+# yaml-language-server: $schema=https://osdi.cloud/schemas/osdi-config.schema.json
 ```
 
 Editors using the YAML Language Server (VS Code with the Red Hat YAML extension, Neovim with `yamlls`, and similar) use this directive to provide autocomplete, hover documentation, and inline validation for all top-level keys (`organization`, `sources`, `members`, `groups`, `label_sets`, `repos`). Any YAML file may declare any subset of these keys; the CLI merges all `.yaml` and `.yml` files in the repository. Unknown keys are rejected so typos are caught in the editor before CI runs `osdi validate`.

@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=https://osdi.xaclabs.dev/schemas/osdi-config.schema.json
+# yaml-language-server: $schema=https://osdi.cloud/schemas/osdi-config.schema.json
 # Repository declarations inherit organization.repo_defaults and declare only differences.
 
 repos:

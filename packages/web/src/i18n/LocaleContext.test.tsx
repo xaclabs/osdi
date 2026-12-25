@@ -30,7 +30,7 @@ describe('LocaleProvider bilingual support', () => {
     expect(screen.getByRole('link', { name: 'Explore' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Contributors' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Status' })).toBeInTheDocument();
-    const expectedEnApiDocs = `https://osdi.xaclabs.dev/en/reference/api/?base=${encodeURIComponent(window.location.origin)}`;
+    const expectedEnApiDocs = `https://osdi.cloud/en/reference/api/?base=${encodeURIComponent(window.location.origin)}`;
     const enApiDocsLinks = screen.getAllByRole('link', { name: 'API Docs' });
     expect(enApiDocsLinks.length).toBeGreaterThan(0);
     for (const link of enApiDocsLinks) {
@@ -48,7 +48,7 @@ describe('LocaleProvider bilingual support', () => {
     expect(screen.getByRole('link', { name: '探索检索' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '贡献者' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '运行状态' })).toBeInTheDocument();
-    const expectedZhApiDocs = `https://osdi.xaclabs.dev/zh/reference/api/?base=${encodeURIComponent(window.location.origin)}`;
+    const expectedZhApiDocs = `https://osdi.cloud/zh/reference/api/?base=${encodeURIComponent(window.location.origin)}`;
     const zhApiDocsLinks = screen.getAllByRole('link', { name: 'API 文档' });
     expect(zhApiDocsLinks.length).toBeGreaterThan(0);
     for (const link of zhApiDocsLinks) {

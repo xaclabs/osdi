@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=https://osdi.xaclabs.dev/schemas/osdi-config.schema.json
+# yaml-language-server: $schema=https://osdi.cloud/schemas/osdi-config.schema.json
 # Organization members. GitHub is the primary governance identity; other community
 # platforms bind through the extensible identities map.
 
