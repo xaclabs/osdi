@@ -54,6 +54,11 @@ export interface ContributorCardInput {
   firstSeenAt: number;
   lastActiveAt: number;
   theme?: ContributorCardTheme;
+  verifiedLabel?: string;
+  verifyPrefix?: string;
+  verifyPath?: string;
+  subtitle?: string;
+  overflowSummary?: boolean;
 }
 
 interface CardPalette {
@@ -177,8 +182,11 @@ export function renderContributorCardSvg(input: ContributorCardInput): string {
   const additionsLabel = compactNumber(additions);
   const deletionsLabel = compactNumber(deletions);
 
-  const verifiedLabel = 'VERIFIED CONTRIBUTOR';
-  const verifiedPillWidth = 176;
+  const verifiedLabel = input.verifiedLabel || 'VERIFIED CONTRIBUTOR';
+  // Keep the historical default pill width; custom labels scale with their length.
+  const verifiedPillWidth = input.verifiedLabel
+    ? Math.max(150, Math.min(230, Math.ceil(verifiedLabel.length * 7.2 + 34)))
+    : 176;
   const activeRangeX = 756;
   const activeRangeWidthEstimate = 23 * 6.6;
   const siteNameRightEstimate = 58 + shortSiteName.length * 8.6;
@@ -222,12 +230,23 @@ export function renderContributorCardSvg(input: ContributorCardInput): string {
     .join('\n        ');
 
   const roleColors = [p.lilac, p.violet, p.coral];
-  const roles = input.roles.slice(0, 3);
+  const useOverflowSummary = input.overflowSummary === true && input.roles.length > 3;
+  const roles = useOverflowSummary
+    ? [
+        ...input.roles.slice(0, 2).map((role) => ({
+          label: `${role.github_org} · ${role.org_role}`,
+        })),
+        { label: `+${input.roles.length - 2} more orgs` },
+      ]
+    : input.roles.slice(0, 3).map((role) => ({
+        label: `${role.github_org} · ${role.org_role}`,
+      }));
 
   // Decorative mono verification barcode derived deterministically from the login.
   // The path display login is capped so the footer verification block never collides with role chips.
-  const verifyPath = `/c/${truncate(shortLogin, 11)}/proof.json`;
-  const verifyText = `ED25519 VERIFIED · ${verifyPath}`;
+  const verifyPrefix = input.verifyPrefix || 'ED25519 VERIFIED';
+  const verifyPath = input.verifyPath || `/c/${truncate(shortLogin, 11)}/proof.json`;
+  const verifyText = `${verifyPrefix} · ${verifyPath}`;
   const verifyTextWidth = Math.ceil(verifyText.length * 6.35);
   const verifyStart = 924 - verifyTextWidth;
   const barcodeEnd = verifyStart - 10;
@@ -253,9 +272,7 @@ export function renderContributorCardSvg(input: ContributorCardInput): string {
     roles.length > 0
       ? roles
           .map((role, index) => {
-            const label = escapeXml(
-              truncate(`${role.github_org} · ${role.org_role}`, chipLabelMax),
-            );
+            const label = escapeXml(truncate(role.label, chipLabelMax));
             const x = 24 + index * chipStride;
             const fill = roleColors[index % roleColors.length];
             return `<g transform="translate(${x},289)">
@@ -336,7 +353,7 @@ export function renderContributorCardSvg(input: ContributorCardInput): string {
     <text x="58" y="45" font-size="14" font-weight="800" fill="${p.ink}">${siteName}</text>
     <rect x="${pillX}" y="29" width="${verifiedPillWidth}" height="22" rx="11" fill="${p.pillBg}" stroke="${p.green}" stroke-width="1.5"/>
     <circle class="pulse" cx="${pillX + 13}" cy="40" r="3.2" fill="${p.green}"/>
-    <text class="mono" x="${pillX + 23}" y="43.5" font-size="10" font-weight="700" letter-spacing="0.6" fill="${p.pillText}">${verifiedLabel}</text>
+    <text class="mono" x="${pillX + 23}" y="43.5" font-size="10" font-weight="700" letter-spacing="0.6" fill="${p.pillText}">${escapeXml(verifiedLabel)}</text>
     <text class="mono" x="${activeRangeX}" y="44" font-size="11" fill="${p.muted}" text-anchor="end">${activeRange}</text>
     <rect x="772" y="28" width="152" height="24" rx="12" fill="${p.panel}" stroke="${p.ink}" stroke-width="2"/>
     <text class="mono" x="848" y="44" font-size="11" font-weight="700" text-anchor="middle"><tspan fill="${p.green}">+${additionsLabel}</tspan><tspan fill="${p.muted}"> / </tspan><tspan fill="${p.coral}">−${deletionsLabel}</tspan></text>
@@ -350,9 +367,10 @@ export function renderContributorCardSvg(input: ContributorCardInput): string {
     <text x="134" y="156" font-size="28" font-weight="800" fill="${p.onAccent}" text-anchor="middle">${initials}</text>
     <text x="134" y="222" font-size="21" font-weight="800" fill="${p.ink}" text-anchor="middle">@${login}</text>
     <text x="134" y="243" font-size="11.5" fill="${p.muted}" text-anchor="middle">${escapeXml(
-      roles.length > 0
-        ? truncate(`${roles[0].github_org} · ${roles[0].org_role}`, 26)
-        : shortSiteName,
+      input.subtitle ||
+        (input.roles.length > 0
+          ? truncate(`${input.roles[0].github_org} · ${input.roles[0].org_role}`, 26)
+          : shortSiteName),
     )}</text>
   </g>
 

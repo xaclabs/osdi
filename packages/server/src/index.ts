@@ -22,6 +22,12 @@ import {
   syncLatestOrgConfigFromGithub,
   syncOrgConfigFromGithub,
 } from './lib/org-sync';
+import {
+  type ContributorCardInput,
+  type ContributorCardTheme,
+  escapeXml,
+  renderContributorCardSvg,
+} from './lib/svg';
 import { compileYamlConfig } from './lib/yaml-config';
 import { MIGRATIONS, type MigrationEntry } from './migrations';
 import {
@@ -58,6 +64,8 @@ export default {
 export type {
   ApplyIngestBatchOptions,
   ApplyIngestBatchResult,
+  ContributorCardInput,
+  ContributorCardTheme,
   FetchGithubSyncBatchOptions,
   FetchGithubSyncBatchResult,
   IngestBatchPayload,
@@ -77,6 +85,7 @@ export {
   chunkIngestBatch,
   compileYamlConfig,
   createApp,
+  escapeXml,
   fetchGithubSyncBatch,
   GITHUB_GRAPHQL_URL,
   GithubSyncHttpError,
@@ -85,6 +94,7 @@ export {
   handleInternalIngestBatch,
   MAX_FTS_BODY_BYTES,
   MIGRATIONS,
+  renderContributorCardSvg,
   runScheduled,
   syncLatestOrgConfigFromGithub,
   syncOrgConfigFromGithub,
