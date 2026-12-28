@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { escapeXml, renderContributorCardSvg as renderContributorCardSvgFromIndex } from '../src';
 import { createApp } from '../src/app';
 import { canonicalizeJson, verifyPayload } from '../src/lib/crypto';
 import { renderContributorCardSvg } from '../src/lib/svg';
@@ -314,6 +315,50 @@ describe('Verifiable contributor proof and SVG card', () => {
     expect(big).toContain('−842k');
     expect(big).not.toContain('+1254300');
     expect(big).toContain('>99999<');
+  });
+
+  it('exports renderContributorCardSvg with optional passport customization from the server entrypoint', () => {
+    const base = {
+      login: 'alice',
+      siteName: 'OSDI',
+      totals: {
+        prs_opened: 1,
+        prs_merged: 2,
+        prs_reviewed: 3,
+        issues_opened: 4,
+        discussions_opened: 0,
+        discussions_answered: 5,
+        total_additions: 100,
+        total_deletions: 20,
+      },
+      firstSeenAt: Date.parse('2026-05-01T00:00:00.000Z'),
+      lastActiveAt: Date.parse('2026-05-02T00:00:00.000Z'),
+    };
+
+    const defaultSvg = renderContributorCardSvgFromIndex({ ...base, roles: [] });
+    expect(defaultSvg).toContain('VERIFIED CONTRIBUTOR');
+    expect(defaultSvg).toContain('ED25519 VERIFIED · /c/alice/proof.json');
+
+    const passportSvg = renderContributorCardSvgFromIndex({
+      ...base,
+      roles: [
+        { github_org: 'acme-core', org_role: 'owner' },
+        { github_org: 'osdi-labs', org_role: 'maintainer' },
+        { github_org: 'signal-org', org_role: 'reviewer' },
+        { github_org: 'fourth-org', org_role: 'member' },
+        { github_org: 'fifth-org', org_role: 'member' },
+      ],
+      verifiedLabel: 'OSDI CLOUD PASSPORT',
+      verifyPrefix: 'OSDI PASSPORT',
+      verifyPath: '/u/alice/proof.json',
+      subtitle: '4 verified orgs',
+      overflowSummary: true,
+    });
+    expect(passportSvg).toContain('OSDI CLOUD PASSPORT');
+    expect(passportSvg).toContain('OSDI PASSPORT · /u/alice/proof.json');
+    expect(passportSvg).toContain('4 verified orgs');
+    expect(passportSvg).toContain('+3 more orgs');
+    expect(escapeXml('<passport>')).toBe('&lt;passport&gt;');
   });
 
   it('escapes all interpolated strings in the SVG card template', () => {
