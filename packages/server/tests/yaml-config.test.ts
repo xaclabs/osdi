@@ -278,6 +278,257 @@ describe('compileYamlConfig golden parity', () => {
   });
 });
 
+describe('compileYamlConfig rulesets parity', () => {
+  const opts = { commitSha: 'sha', compiledAt: 42 };
+
+  it('inherits, overrides, normalizes and sorts repository rulesets deterministically', () => {
+    const compiled = compileYamlConfig(
+      {
+        'osdi.yaml': `organization:
+  github_org: acme
+  repo_defaults:
+    rulesets:
+      main:
+        target: branch
+        enforcement: active
+        include: ["refs/heads/main", "~DEFAULT_BRANCH", "refs/heads/main"]
+        exclude: ["refs/heads/tmp"]
+        bypass_actors:
+          - actor_type: Team
+            actor_id: 42
+            bypass_mode: pull_request
+          - actor_type: RepositoryRole
+            actor_id: 5
+        rules:
+          deletion: true
+          non_fast_forward: true
+          required_linear_history: true
+          required_signatures: true
+          pull_request:
+            required_approving_review_count: 2
+            dismiss_stale_reviews_on_push: true
+            require_code_owner_review: true
+            require_last_push_approval: true
+            required_review_thread_resolution: true
+          required_status_checks:
+            strict_required_status_checks_policy: true
+            checks: [test, build, test]
+      release-tags:
+        target: tag
+        enforcement: evaluate
+        include: ["v*"]
+        rules:
+          deletion: true
+`,
+        'repos/app.yaml': `repos:
+  app:
+    description: app
+    rulesets:
+      main:
+        enforcement: disabled
+      tag-guard:
+        target: tag
+        include: ["v*"]
+        rules:
+          deletion: true
+`,
+        'repos/plain.yaml': 'repos:\n  plain: {}\n',
+      },
+      opts,
+    );
+    const app = compiled.repos.find((repo) => repo.name === 'app')!;
+    expect(app.rulesets?.map((rs) => rs.name)).toEqual(['main', 'release-tags', 'tag-guard']);
+    expect(app.rulesets?.[0]).toEqual({
+      name: 'main',
+      target: 'branch',
+      enforcement: 'disabled',
+      include: ['~DEFAULT_BRANCH'],
+      exclude: [],
+      bypass_actors: [],
+      rules: {
+        deletion: false,
+        non_fast_forward: false,
+        required_linear_history: false,
+        required_signatures: false,
+      },
+    });
+    const inherited = app.rulesets?.[1];
+    expect(inherited).toEqual({
+      name: 'release-tags',
+      target: 'tag',
+      enforcement: 'evaluate',
+      include: ['v*'],
+      exclude: [],
+      bypass_actors: [],
+      rules: {
+        deletion: true,
+        non_fast_forward: false,
+        required_linear_history: false,
+        required_signatures: false,
+      },
+    });
+    expect(app.rulesets?.[2]).toEqual({
+      name: 'tag-guard',
+      target: 'tag',
+      enforcement: 'active',
+      include: ['v*'],
+      exclude: [],
+      bypass_actors: [],
+      rules: {
+        deletion: true,
+        non_fast_forward: false,
+        required_linear_history: false,
+        required_signatures: false,
+      },
+    });
+
+    // Org-default rulesets are fully canonically normalized when inherited.
+    const inheritedCompiled = compileYamlConfig(
+      {
+        'osdi.yaml': `organization:
+  github_org: acme
+  repo_defaults:
+    rulesets:
+      main:
+        include: [b, a, b]
+        exclude: [y, x]
+        bypass_actors:
+          - actor_type: Team
+            actor_id: 9
+          - actor_type: Integration
+            actor_id: 3
+            bypass_mode: pull_request
+        rules:
+          required_status_checks:
+            checks: [z, a, m, a]
+`,
+        'repos/app.yaml': 'repos:\n  app: {}\n',
+        'repos/tag.yaml':
+          'repos:\n  tag:\n    rulesets:\n      tags:\n        target: tag\n        rules:\n          deletion: true\n',
+      },
+      opts,
+    );
+    const main = inheritedCompiled.repos.find((repo) => repo.name === 'app')!.rulesets?.[0];
+    expect(main).toEqual({
+      name: 'main',
+      target: 'branch',
+      enforcement: 'active',
+      include: ['a', 'b'],
+      exclude: ['x', 'y'],
+      bypass_actors: [
+        { actor_type: 'Integration', actor_id: 3, bypass_mode: 'pull_request' },
+        { actor_type: 'Team', actor_id: 9, bypass_mode: 'always' },
+      ],
+      rules: {
+        deletion: false,
+        non_fast_forward: false,
+        required_linear_history: false,
+        required_signatures: false,
+        required_status_checks: {
+          strict_required_status_checks_policy: false,
+          checks: ['a', 'm', 'z'],
+        },
+      },
+    });
+    const tagRuleset = inheritedCompiled.repos
+      .find((repo) => repo.name === 'tag')!
+      .rulesets?.find((rs) => rs.name === 'tags');
+    expect(tagRuleset?.include).toEqual([]);
+    // Omitting rulesets entirely must omit the key from compiled repos.
+    const plainCompiled = compileYamlConfig(
+      {
+        'osdi.yaml': 'organization:\n  github_org: acme\n',
+        'repos/plain.yaml': 'repos:\n  plain: {}\n',
+      },
+      opts,
+    );
+    const plain = plainCompiled.repos[0];
+    expect(Object.hasOwn(plain, 'rulesets')).toBe(false);
+    expect(JSON.stringify(plain)).not.toContain('rulesets');
+  });
+
+  it('rejects invalid ruleset fields, enums and value ranges', () => {
+    const wrap = (rulesetYaml: string) =>
+      `organization:\n  github_org: acme\nrepos:\n  app:\n    rulesets:\n      main:\n${rulesetYaml}`;
+    expect(() => compileYamlConfig({ 'osdi.yaml': wrap('        bogus: true\n') }, opts)).toThrow(
+      /Unknown field/,
+    );
+    expect(() => compileYamlConfig({ 'osdi.yaml': wrap('        target: repo\n') }, opts)).toThrow(
+      /Invalid ruleset target/,
+    );
+    expect(() =>
+      compileYamlConfig({ 'osdi.yaml': wrap('        enforcement: nope\n') }, opts),
+    ).toThrow(/Invalid ruleset enforcement/);
+    expect(() => compileYamlConfig({ 'osdi.yaml': wrap('        include: [""]\n') }, opts)).toThrow(
+      /Invalid ruleset include/,
+    );
+    expect(() => compileYamlConfig({ 'osdi.yaml': wrap('        exclude: [""]\n') }, opts)).toThrow(
+      /Invalid ruleset exclude/,
+    );
+    expect(() =>
+      compileYamlConfig(
+        { 'osdi.yaml': wrap('        bypass_actors:\n          - actor_type: Bogus\n') },
+        opts,
+      ),
+    ).toThrow(/Invalid ruleset actor_type/);
+    expect(() =>
+      compileYamlConfig(
+        {
+          'osdi.yaml': wrap(
+            '        bypass_actors:\n          - actor_type: Team\n            nope: 1\n',
+          ),
+        },
+        opts,
+      ),
+    ).toThrow(/Unknown field/);
+    expect(() =>
+      compileYamlConfig(
+        {
+          'osdi.yaml': wrap(
+            '        bypass_actors:\n          - actor_type: Team\n            bypass_mode: sometimes\n',
+          ),
+        },
+        opts,
+      ),
+    ).toThrow(/Invalid ruleset bypass_mode/);
+    expect(() =>
+      compileYamlConfig(
+        {
+          'osdi.yaml': wrap(
+            '        rules:\n          pull_request:\n            required_approving_review_count: 11\n',
+          ),
+        },
+        opts,
+      ),
+    ).toThrow(/Invalid required_approving_review_count/);
+    expect(() =>
+      compileYamlConfig(
+        {
+          'osdi.yaml': wrap(
+            '        rules:\n          required_status_checks:\n            checks: [""]\n',
+          ),
+        },
+        opts,
+      ),
+    ).toThrow(/Invalid required status check/);
+    expect(() =>
+      compileYamlConfig(
+        { 'osdi.yaml': wrap('        rules:\n          unknown_rule: true\n') },
+        opts,
+      ),
+    ).toThrow(/Unknown field/);
+    expect(() =>
+      compileYamlConfig(
+        {
+          'osdi.yaml':
+            'organization:\n  github_org: acme\n  repo_defaults:\n    rulesets:\n      "": {}\n',
+        },
+        opts,
+      ),
+    ).toThrow(/Invalid ruleset name/);
+  });
+});
+
 function writeTarString(header: Uint8Array, offset: number, length: number, value: string): void {
   const bytes = encoder.encode(value);
   header.set(bytes.subarray(0, length), offset);

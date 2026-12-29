@@ -351,6 +351,29 @@ func (c *Client) ReadLiveState(ctx context.Context, org string, targets ManagedT
 		Members: map[string]OrgMemberState{},
 	}
 
+	// Organization profile (used for display_name/description/website sync).
+	var apiOrg struct {
+		Login       string `json:"login"`
+		Name        string `json:"name"`
+		Description string `json:"description"`
+		Blog        string `json:"blog"`
+	}
+	if err := c.get(ctx, fmt.Sprintf("/orgs/%s", esc(org)), &apiOrg); err != nil {
+		if status, ok := forbiddenOrNotFound(err); ok {
+			state.OrgProfileUnavailable = true
+			state.Warnings = append(state.Warnings, fmt.Sprintf(
+				"could not read organization profile for %s (%d): %s; skipping organization profile sync", org, status, err))
+		} else {
+			return nil, err
+		}
+	} else {
+		state.OrgProfile = OrgProfileState{
+			Name:        apiOrg.Name,
+			Description: apiOrg.Description,
+			Blog:        apiOrg.Blog,
+		}
+	}
+
 	managedRepos := map[string]bool{}
 	for _, r := range targets.Repos {
 		managedRepos[strings.ToLower(strings.TrimSpace(r))] = true
@@ -372,11 +395,12 @@ func (c *Client) ReadLiveState(ctx context.Context, org string, targets ManagedT
 			parent = NormalizeSlug(t.Parent.Slug)
 		}
 		ts := TeamState{
-			Slug:       slug,
-			Name:       t.Name,
-			Privacy:    strings.ToLower(strings.TrimSpace(t.Privacy)),
-			ParentTeam: parent,
-			Members:    map[string]string{},
+			Slug:        slug,
+			Name:        t.Name,
+			Description: t.Description,
+			Privacy:     strings.ToLower(strings.TrimSpace(t.Privacy)),
+			ParentTeam:  parent,
+			Members:     map[string]string{},
 		}
 		if managedTeams[slug] {
 			members, err := c.listTeamMemberships(ctx, org, slug)
@@ -419,8 +443,21 @@ func (c *Client) ReadLiveState(ctx context.Context, org string, targets ManagedT
 				AllowRebaseMerge:    r.AllowRebaseMerge,
 				DeleteBranchOnMerge: r.DeleteBranchOnMerge,
 			},
-			Teams:  map[string]string{},
-			Labels: []osdiconfig.Label{},
+			Teams:    map[string]string{},
+			Labels:   []osdiconfig.Label{},
+			Rulesets: map[string]RepoRulesetState{},
+		}
+	}
+	desiredRulesetNames := map[string]map[string]bool{}
+	for key, names := range targets.RepoRulesets {
+		desired := map[string]bool{}
+		for _, name := range names {
+			if trimmed := strings.ToLower(strings.TrimSpace(name)); trimmed != "" {
+				desired[trimmed] = true
+			}
+		}
+		if len(desired) > 0 {
+			desiredRulesetNames[strings.ToLower(strings.TrimSpace(key))] = desired
 		}
 	}
 	for key := range managedRepos {
@@ -471,6 +508,15 @@ func (c *Client) ReadLiveState(ctx context.Context, org string, targets ManagedT
 				Description: l.Description,
 			})
 		}
+		rulesets, unavailable, warning, err := c.readRepoRulesets(ctx, org, name, desiredRulesetNames[key])
+		if err != nil {
+			return nil, err
+		}
+		if warning != "" {
+			state.Warnings = append(state.Warnings, warning)
+		}
+		rs.Rulesets = rulesets
+		rs.RulesetsUnavailable = unavailable
 		state.Repos[key] = rs
 	}
 
@@ -544,10 +590,11 @@ func permissionFromMap(m map[string]bool) string {
 
 // ---- Mutating methods used by osdi apply ----
 
-func (c *Client) CreateTeam(ctx context.Context, org, slug, privacy, parentSlug string) error {
+func (c *Client) CreateTeam(ctx context.Context, org, slug, privacy, parentSlug, description string) error {
 	body := map[string]any{
-		"name":    slug,
-		"privacy": privacy,
+		"name":        slug,
+		"privacy":     privacy,
+		"description": description,
 	}
 	if parentSlug != "" {
 		id, err := c.teamID(ctx, org, parentSlug)
@@ -560,8 +607,14 @@ func (c *Client) CreateTeam(ctx context.Context, org, slug, privacy, parentSlug 
 	return err
 }
 
-func (c *Client) UpdateTeam(ctx context.Context, org, slug, privacy, parentSlug string, parentChanged bool) error {
-	body := map[string]any{"privacy": privacy}
+func (c *Client) UpdateTeam(ctx context.Context, org, slug, privacy, parentSlug string, parentChanged bool, description string) error {
+	body := map[string]any{}
+	if privacy != "" {
+		body["privacy"] = privacy
+	}
+	if description != "" {
+		body["description"] = description
+	}
 	if parentChanged {
 		if parentSlug == "" {
 			body["parent_team_id"] = nil

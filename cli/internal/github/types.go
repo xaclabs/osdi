@@ -13,29 +13,48 @@ type ManagedTargets struct {
 	Repos            []string
 	Teams            []string
 	IncludeOrgMember bool
+	// RepoRulesets maps lowercase repo name to desired ruleset names so the
+	// client can fetch full detail only for rulesets managed by OSDI.
+	RepoRulesets map[string][]string
+}
+
+// RepoRulesetState is a live GitHub repository ruleset with its API ID.
+type RepoRulesetState struct {
+	ID      int64
+	Ruleset osdiconfig.RepoRuleset
 }
 
 // RepoState is the live GitHub repository state relevant to governance.
 type RepoState struct {
-	Exists      bool
-	Name        string
-	FullName    string
-	Description string
-	Homepage    string
-	Topics      []string
-	Archived    bool
-	Settings    osdiconfig.RepoSettings
-	Teams       map[string]string // team slug -> permission
-	Labels      []osdiconfig.Label
+	Exists              bool
+	Name                string
+	FullName            string
+	Description         string
+	Homepage            string
+	Topics              []string
+	Archived            bool
+	Settings            osdiconfig.RepoSettings
+	Teams               map[string]string // team slug -> permission
+	Labels              []osdiconfig.Label
+	Rulesets            map[string]RepoRulesetState // lowercase name -> state
+	RulesetsUnavailable bool
 }
 
 // TeamState is the live GitHub organization team state.
 type TeamState struct {
-	Slug       string
-	Name       string
-	Privacy    string
-	ParentTeam string
-	Members    map[string]string // github login -> role (member|maintainer)
+	Slug        string
+	Name        string
+	Description string
+	Privacy     string
+	ParentTeam  string
+	Members     map[string]string // github login -> role (member|maintainer)
+}
+
+// OrgProfileState is the live GitHub organization profile.
+type OrgProfileState struct {
+	Name        string
+	Description string
+	Blog        string
 }
 
 // OrgMemberState is a live organization membership role.
@@ -46,10 +65,13 @@ type OrgMemberState struct {
 
 // LiveState is the full live snapshot needed by the diff engine.
 type LiveState struct {
-	Org     string
-	Teams   map[string]TeamState
-	Repos   map[string]RepoState
-	Members map[string]OrgMemberState
+	Org                   string
+	OrgProfile            OrgProfileState
+	OrgProfileUnavailable bool
+	Teams                 map[string]TeamState
+	Repos                 map[string]RepoState
+	Members               map[string]OrgMemberState
+	Warnings              []string
 }
 
 // Reader reads live GitHub state for an organization.

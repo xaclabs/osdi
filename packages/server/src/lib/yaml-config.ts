@@ -9,6 +9,36 @@ import { parseDocument } from 'yaml';
  * canonical `manifest.ir.json` JSON shape (schema_version 1).
  */
 
+export interface CompiledRepoRuleset {
+  name: string;
+  target: string;
+  enforcement: string;
+  include: string[];
+  exclude: string[];
+  bypass_actors: Array<{
+    actor_type: string;
+    actor_id?: number;
+    bypass_mode: string;
+  }>;
+  rules: {
+    deletion: boolean;
+    non_fast_forward: boolean;
+    required_linear_history: boolean;
+    required_signatures: boolean;
+    pull_request?: {
+      required_approving_review_count: number;
+      dismiss_stale_reviews_on_push: boolean;
+      require_code_owner_review: boolean;
+      require_last_push_approval: boolean;
+      required_review_thread_resolution: boolean;
+    };
+    required_status_checks?: {
+      strict_required_status_checks_policy: boolean;
+      checks: string[];
+    };
+  };
+}
+
 export interface CompiledOrgConfig {
   schema_version: 1;
   github_org: string;
@@ -70,6 +100,7 @@ export interface CompiledOrgConfig {
     };
     labels: Array<{ name: string; color: string; description: string }>;
     team_permissions: Record<string, string>;
+    rulesets?: CompiledRepoRuleset[];
   }>;
 }
 
@@ -131,6 +162,7 @@ interface RawOrganization {
     allow_merge_commit?: boolean;
     allow_rebase_merge?: boolean;
     delete_branch_on_merge?: boolean;
+    rulesets: Array<{ rawName: string; raw: RawRepoRuleset }>;
   };
 }
 
@@ -169,6 +201,44 @@ interface RawLabel {
   description: string;
 }
 
+interface RawBypassActor {
+  actor_type: string;
+  actor_id?: number;
+  bypass_mode?: string;
+}
+
+interface RawPullRequest {
+  required_approving_review_count?: number;
+  dismiss_stale_reviews_on_push: boolean;
+  require_code_owner_review: boolean;
+  require_last_push_approval: boolean;
+  required_review_thread_resolution: boolean;
+}
+
+interface RawRequiredStatusChecks {
+  strict_required_status_checks_policy: boolean;
+  checks: string[];
+}
+
+interface RawRulesetRules {
+  deletion: boolean;
+  non_fast_forward: boolean;
+  required_linear_history: boolean;
+  required_signatures: boolean;
+  pull_request?: RawPullRequest;
+  required_status_checks?: RawRequiredStatusChecks;
+}
+
+interface RawRepoRuleset {
+  target?: string;
+  enforcement?: string;
+  includePresent: boolean;
+  include: string[];
+  exclude: string[];
+  bypass_actors: RawBypassActor[];
+  rules: RawRulesetRules;
+}
+
 interface RawRepo {
   description: string;
   homepage: string;
@@ -179,6 +249,7 @@ interface RawRepo {
   labelSets: string[];
   labels: Array<{ rawName: string; raw: RawLabel }>;
   team_permissions: Array<{ rawKey: string; value: string }>;
+  rulesets: Array<{ rawName: string; raw: RawRepoRuleset }>;
   has_issues?: boolean;
   has_discussions?: boolean;
   has_wiki?: boolean;
@@ -328,6 +399,23 @@ function readOptionalString(
   return value;
 }
 
+function readOptionalInt(
+  diags: ParseDiags,
+  file: string,
+  context: string,
+  obj: PlainObject,
+  key: string,
+): number | undefined {
+  if (!Object.hasOwn(obj, key)) return undefined;
+  const value = obj[key];
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== 'number' || !Number.isInteger(value)) {
+    diags.add(file, 'Invalid value', `${context}.${key} must be an integer`);
+    return undefined;
+  }
+  return value;
+}
+
 function readBool(
   diags: ParseDiags,
   file: string,
@@ -447,6 +535,7 @@ const REPO_DEFAULTS_FIELDS = [
   'allow_merge_commit',
   'allow_rebase_merge',
   'delete_branch_on_merge',
+  'rulesets',
 ] as const;
 
 const SOURCE_FIELDS = ['provider', 'name', 'space_id', 'channel_id', 'kind', 'group'] as const;
@@ -471,7 +560,33 @@ const REPO_FIELDS = [
   'allow_merge_commit',
   'allow_rebase_merge',
   'delete_branch_on_merge',
+  'rulesets',
 ] as const;
+const RULESET_FIELDS = [
+  'target',
+  'enforcement',
+  'include',
+  'exclude',
+  'bypass_actors',
+  'rules',
+] as const;
+const BYPASS_ACTOR_FIELDS = ['actor_type', 'actor_id', 'bypass_mode'] as const;
+const RULESET_RULES_FIELDS = [
+  'deletion',
+  'non_fast_forward',
+  'required_linear_history',
+  'required_signatures',
+  'pull_request',
+  'required_status_checks',
+] as const;
+const PULL_REQUEST_FIELDS = [
+  'required_approving_review_count',
+  'dismiss_stale_reviews_on_push',
+  'require_code_owner_review',
+  'require_last_push_approval',
+  'required_review_thread_resolution',
+] as const;
+const REQUIRED_STATUS_CHECKS_FIELDS = ['strict_required_status_checks_policy', 'checks'] as const;
 const TOP_LEVEL_FIELDS = [
   'organization',
   'sources',
@@ -552,6 +667,12 @@ function parseRawOrganization(
           ctx,
           repoDefaultsValue,
           'delete_branch_on_merge',
+        ),
+        rulesets: parseRawRulesetsMap(
+          diags,
+          file,
+          'organization.repo_defaults.rulesets',
+          repoDefaultsValue.rulesets,
         ),
       };
     }
@@ -634,6 +755,181 @@ function parseRawGroup(diags: ParseDiags, file: string, context: string, value: 
   return raw;
 }
 
+function parseRawRulesetsMap(
+  diags: ParseDiags,
+  file: string,
+  context: string,
+  value: unknown,
+): Array<{ rawName: string; raw: RawRepoRuleset }> {
+  if (value === undefined || value === null) return [];
+  if (!isPlainObject(value)) {
+    diags.add(file, 'Invalid value', `${context} must be a mapping`);
+    return [];
+  }
+  const out: Array<{ rawName: string; raw: RawRepoRuleset }> = [];
+  for (const rawKey of sortedKeys(value)) {
+    out.push({
+      rawName: rawKey,
+      raw: parseRawRepoRuleset(diags, file, `${context}.${rawKey}`, value[rawKey]),
+    });
+  }
+  return out;
+}
+
+function parseRawRepoRuleset(
+  diags: ParseDiags,
+  file: string,
+  context: string,
+  value: unknown,
+): RawRepoRuleset {
+  const obj = readMapping(diags, file, context, value);
+  if (!obj) {
+    return {
+      includePresent: false,
+      include: [],
+      exclude: [],
+      bypass_actors: [],
+      rules: {
+        deletion: false,
+        non_fast_forward: false,
+        required_linear_history: false,
+        required_signatures: false,
+      },
+    };
+  }
+  checkKnownFields(diags, file, context, obj, RULESET_FIELDS);
+  const includePresent =
+    Object.hasOwn(obj, 'include') && obj.include !== undefined && obj.include !== null;
+  const raw: RawRepoRuleset = {
+    target: readOptionalString(diags, file, context, obj, 'target'),
+    enforcement: readOptionalString(diags, file, context, obj, 'enforcement'),
+    includePresent,
+    include: includePresent ? readStringArray(diags, file, context, obj, 'include') : [],
+    exclude: readStringArray(diags, file, context, obj, 'exclude'),
+    bypass_actors: [],
+    rules: {
+      deletion: false,
+      non_fast_forward: false,
+      required_linear_history: false,
+      required_signatures: false,
+    },
+  };
+
+  const actorsValue = obj.bypass_actors;
+  if (actorsValue !== undefined && actorsValue !== null) {
+    if (!Array.isArray(actorsValue)) {
+      diags.add(file, 'Invalid value', `${context}.bypass_actors must be an array`);
+    } else {
+      for (let i = 0; i < actorsValue.length; i++) {
+        const entry = actorsValue[i];
+        const actorCtx = `${context}.bypass_actors[${i}]`;
+        if (!isPlainObject(entry)) {
+          diags.add(file, 'Invalid value', `${actorCtx} must be a mapping`);
+          continue;
+        }
+        checkKnownFields(diags, file, actorCtx, entry, BYPASS_ACTOR_FIELDS);
+        raw.bypass_actors.push({
+          actor_type: readString(diags, file, actorCtx, entry, 'actor_type'),
+          actor_id: readOptionalInt(diags, file, actorCtx, entry, 'actor_id'),
+          bypass_mode: readOptionalString(diags, file, actorCtx, entry, 'bypass_mode'),
+        });
+      }
+    }
+  }
+
+  const rulesValue = obj.rules;
+  if (rulesValue !== undefined && rulesValue !== null) {
+    if (!isPlainObject(rulesValue)) {
+      diags.add(file, 'Invalid value', `${context}.rules must be a mapping`);
+    } else {
+      const rulesCtx = `${context}.rules`;
+      checkKnownFields(diags, file, rulesCtx, rulesValue, RULESET_RULES_FIELDS);
+      raw.rules.deletion = readBool(diags, file, rulesCtx, rulesValue, 'deletion');
+      raw.rules.non_fast_forward = readBool(diags, file, rulesCtx, rulesValue, 'non_fast_forward');
+      raw.rules.required_linear_history = readBool(
+        diags,
+        file,
+        rulesCtx,
+        rulesValue,
+        'required_linear_history',
+      );
+      raw.rules.required_signatures = readBool(
+        diags,
+        file,
+        rulesCtx,
+        rulesValue,
+        'required_signatures',
+      );
+      const prValue = rulesValue.pull_request;
+      if (prValue !== undefined && prValue !== null) {
+        if (!isPlainObject(prValue)) {
+          diags.add(file, 'Invalid value', `${rulesCtx}.pull_request must be a mapping`);
+        } else {
+          const prCtx = `${rulesCtx}.pull_request`;
+          checkKnownFields(diags, file, prCtx, prValue, PULL_REQUEST_FIELDS);
+          raw.rules.pull_request = {
+            required_approving_review_count: readOptionalInt(
+              diags,
+              file,
+              prCtx,
+              prValue,
+              'required_approving_review_count',
+            ),
+            dismiss_stale_reviews_on_push: readBool(
+              diags,
+              file,
+              prCtx,
+              prValue,
+              'dismiss_stale_reviews_on_push',
+            ),
+            require_code_owner_review: readBool(
+              diags,
+              file,
+              prCtx,
+              prValue,
+              'require_code_owner_review',
+            ),
+            require_last_push_approval: readBool(
+              diags,
+              file,
+              prCtx,
+              prValue,
+              'require_last_push_approval',
+            ),
+            required_review_thread_resolution: readBool(
+              diags,
+              file,
+              prCtx,
+              prValue,
+              'required_review_thread_resolution',
+            ),
+          };
+        }
+      }
+      const scValue = rulesValue.required_status_checks;
+      if (scValue !== undefined && scValue !== null) {
+        if (!isPlainObject(scValue)) {
+          diags.add(file, 'Invalid value', `${rulesCtx}.required_status_checks must be a mapping`);
+        } else {
+          const scCtx = `${rulesCtx}.required_status_checks`;
+          checkKnownFields(diags, file, scCtx, scValue, REQUIRED_STATUS_CHECKS_FIELDS);
+          raw.rules.required_status_checks = {
+            strict_required_status_checks_policy: readBool(
+              diags,
+              file,
+              scCtx,
+              scValue,
+              'strict_required_status_checks_policy',
+            ),
+            checks: readStringArray(diags, file, scCtx, scValue, 'checks'),
+          };
+        }
+      }
+    }
+  }
+  return raw;
+}
+
 function parseRawRepo(diags: ParseDiags, file: string, context: string, value: unknown): RawRepo {
   const obj = readMapping(diags, file, context, value);
   if (!obj) {
@@ -647,6 +943,7 @@ function parseRawRepo(diags: ParseDiags, file: string, context: string, value: u
       labelSets: [],
       labels: [],
       team_permissions: [],
+      rulesets: [],
     };
   }
   checkKnownFields(diags, file, context, obj, REPO_FIELDS);
@@ -662,6 +959,7 @@ function parseRawRepo(diags: ParseDiags, file: string, context: string, value: u
     labelSets: labelSetsPresent ? readStringArray(diags, file, context, obj, 'label_sets') : [],
     labels: [],
     team_permissions: [],
+    rulesets: parseRawRulesetsMap(diags, file, `${context}.rulesets`, obj.rulesets),
     has_issues: readOptionalBool(diags, file, context, obj, 'has_issues'),
     has_discussions: readOptionalBool(diags, file, context, obj, 'has_discussions'),
     has_wiki: readOptionalBool(diags, file, context, obj, 'has_wiki'),
@@ -866,6 +1164,237 @@ function applyRawSettings(
     allow_rebase_merge: overrides.allow_rebase_merge ?? base.allow_rebase_merge,
     delete_branch_on_merge: overrides.delete_branch_on_merge ?? base.delete_branch_on_merge,
   };
+}
+
+const CANONICAL_ACTOR_TYPES: Record<string, string> = {
+  repositoryrole: 'RepositoryRole',
+  team: 'Team',
+  integration: 'Integration',
+  organizationadmin: 'OrganizationAdmin',
+};
+
+function canonicalActorType(value: string): string {
+  const trimmed = value.trim();
+  return CANONICAL_ACTOR_TYPES[trimmed.toLowerCase()] ?? trimmed;
+}
+
+function isValidActorType(value: string): boolean {
+  return Object.hasOwn(CANONICAL_ACTOR_TYPES, value.trim().toLowerCase());
+}
+
+function canonicalStringList(input: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const value of input) {
+    const trimmed = value.trim();
+    if (trimmed === '' || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    out.push(trimmed);
+  }
+  out.sort();
+  return out;
+}
+
+function rulesetIncludeDefault(target: string): string[] {
+  return target.trim().toLowerCase() === 'tag' ? [] : ['~DEFAULT_BRANCH'];
+}
+
+function decodeRepoRuleset(
+  add: (file: string, summary: string, detail: string) => void,
+  file: string,
+  name: string,
+  raw: RawRepoRuleset,
+): CompiledRepoRuleset {
+  let target = 'branch';
+  if (raw.target !== undefined) {
+    target = raw.target.trim().toLowerCase();
+    if (target !== 'branch' && target !== 'tag') {
+      add(
+        file,
+        'Invalid ruleset target',
+        `ruleset ${JSON.stringify(name)} target ${JSON.stringify(target)} must be branch or tag`,
+      );
+    }
+  }
+  let enforcement = 'active';
+  if (raw.enforcement !== undefined) {
+    enforcement = raw.enforcement.trim().toLowerCase();
+    if (enforcement !== 'active' && enforcement !== 'evaluate' && enforcement !== 'disabled') {
+      add(
+        file,
+        'Invalid ruleset enforcement',
+        `ruleset ${JSON.stringify(name)} enforcement ${JSON.stringify(enforcement)} must be active, evaluate, or disabled`,
+      );
+    }
+  }
+
+  let include: string[];
+  if (!raw.includePresent) {
+    include = rulesetIncludeDefault(target);
+  } else {
+    const values: string[] = [];
+    for (const value of raw.include) {
+      const trimmed = value.trim();
+      if (trimmed === '') {
+        add(
+          file,
+          'Invalid ruleset include',
+          `ruleset ${JSON.stringify(name)} include entries must be non-empty strings`,
+        );
+        continue;
+      }
+      values.push(trimmed);
+    }
+    include = canonicalStringList(values);
+  }
+
+  const excludeValues: string[] = [];
+  for (const value of raw.exclude) {
+    const trimmed = value.trim();
+    if (trimmed === '') {
+      add(
+        file,
+        'Invalid ruleset exclude',
+        `ruleset ${JSON.stringify(name)} exclude entries must be non-empty strings`,
+      );
+      continue;
+    }
+    excludeValues.push(trimmed);
+  }
+
+  const actors: CompiledRepoRuleset['bypass_actors'] = [];
+  for (const rawActor of raw.bypass_actors) {
+    const actorType = rawActor.actor_type.trim();
+    if (actorType === '') {
+      add(
+        file,
+        'Missing ruleset actor_type',
+        `ruleset ${JSON.stringify(name)} bypass actor must declare actor_type`,
+      );
+      continue;
+    }
+    if (!isValidActorType(actorType)) {
+      add(
+        file,
+        'Invalid ruleset actor_type',
+        `ruleset ${JSON.stringify(name)} actor_type ${JSON.stringify(actorType)} must be RepositoryRole, Team, Integration, or OrganizationAdmin`,
+      );
+      continue;
+    }
+    let bypassMode = 'always';
+    if (rawActor.bypass_mode !== undefined) {
+      bypassMode = rawActor.bypass_mode.trim().toLowerCase();
+      if (bypassMode !== 'always' && bypassMode !== 'pull_request') {
+        add(
+          file,
+          'Invalid ruleset bypass_mode',
+          `ruleset ${JSON.stringify(name)} bypass_mode ${JSON.stringify(bypassMode)} must be always or pull_request`,
+        );
+        continue;
+      }
+    }
+    const actor: CompiledRepoRuleset['bypass_actors'][number] = {
+      actor_type: canonicalActorType(actorType),
+      ...(rawActor.actor_id !== undefined && rawActor.actor_id !== 0
+        ? { actor_id: rawActor.actor_id }
+        : {}),
+      bypass_mode: bypassMode,
+    };
+    actors.push(actor);
+  }
+  actors.sort((a, b) => {
+    if (a.actor_type !== b.actor_type) return a.actor_type < b.actor_type ? -1 : 1;
+    const aid = a.actor_id ?? 0;
+    const bid = b.actor_id ?? 0;
+    if (aid !== bid) return aid - bid;
+    if (a.bypass_mode !== b.bypass_mode) return a.bypass_mode < b.bypass_mode ? -1 : 1;
+    return 0;
+  });
+
+  const rules: CompiledRepoRuleset['rules'] = {
+    deletion: raw.rules.deletion,
+    non_fast_forward: raw.rules.non_fast_forward,
+    required_linear_history: raw.rules.required_linear_history,
+    required_signatures: raw.rules.required_signatures,
+  };
+  if (raw.rules.pull_request) {
+    const pr = raw.rules.pull_request;
+    const count = pr.required_approving_review_count ?? 0;
+    if (count < 0 || count > 10) {
+      add(
+        file,
+        'Invalid required_approving_review_count',
+        `ruleset ${JSON.stringify(name)} required_approving_review_count ${count} must be between 0 and 10`,
+      );
+    }
+    rules.pull_request = {
+      required_approving_review_count: count,
+      dismiss_stale_reviews_on_push: pr.dismiss_stale_reviews_on_push,
+      require_code_owner_review: pr.require_code_owner_review,
+      require_last_push_approval: pr.require_last_push_approval,
+      required_review_thread_resolution: pr.required_review_thread_resolution,
+    };
+  }
+  if (raw.rules.required_status_checks) {
+    const sc = raw.rules.required_status_checks;
+    const checks: string[] = [];
+    for (const value of sc.checks) {
+      const trimmed = value.trim();
+      if (trimmed === '') {
+        add(
+          file,
+          'Invalid required status check',
+          `ruleset ${JSON.stringify(name)} checks entries must be non-empty strings`,
+        );
+        continue;
+      }
+      checks.push(trimmed);
+    }
+    rules.required_status_checks = {
+      strict_required_status_checks_policy: sc.strict_required_status_checks_policy,
+      checks: canonicalStringList(checks),
+    };
+  }
+
+  return {
+    name: name.trim(),
+    target,
+    enforcement,
+    include: canonicalStringList(include),
+    exclude: canonicalStringList(excludeValues),
+    bypass_actors: actors,
+    rules,
+  };
+}
+
+function decodeRulesetsMap(
+  add: (file: string, summary: string, detail: string) => void,
+  file: string,
+  context: string,
+  rawRulesets: Array<{ rawName: string; raw: RawRepoRuleset }>,
+): Map<string, CompiledRepoRuleset> {
+  const out = new Map<string, CompiledRepoRuleset>();
+  const seenLower = new Map<string, string>();
+  for (const { rawName, raw } of rawRulesets) {
+    const name = rawName.trim();
+    if (name === '') {
+      add(file, 'Invalid ruleset name', `${context} contains an empty ruleset name`);
+      continue;
+    }
+    const lower = name.toLowerCase();
+    const prev = seenLower.get(lower);
+    if (prev !== undefined) {
+      add(
+        file,
+        'Duplicate ruleset',
+        `${context} ruleset ${JSON.stringify(name)} duplicates ${JSON.stringify(prev)}`,
+      );
+      continue;
+    }
+    seenLower.set(lower, name);
+    out.set(name, decodeRepoRuleset(add, file, name, raw));
+  }
+  return out;
 }
 
 export interface CompileYamlConfigOptions {
@@ -1087,6 +1616,7 @@ export function compileYamlConfig(
   let pruneUnmanagedLabels = false;
   const defaultsLabelSets: string[] = [];
   let defaultsSettings: SettingsShape = { ...DEFAULT_REPO_SETTINGS };
+  let defaultsRulesets = new Map<string, CompiledRepoRuleset>();
 
   if (!org) {
     add(
@@ -1145,6 +1675,12 @@ export function compileYamlConfig(
         defaultsLabelSets.push(refName);
       }
       defaultsSettings = applyRawSettings(defaultsSettings, rd);
+      defaultsRulesets = decodeRulesetsMap(
+        add,
+        org.file,
+        'organization.repo_defaults.rulesets',
+        rd.rulesets,
+      );
     }
   }
 
@@ -1572,6 +2108,22 @@ export function compileYamlConfig(
       if (permission !== undefined) teamPermissions[slug] = permission;
     }
     repo.team_permissions = teamPermissions;
+
+    const rulesetMap = new Map<string, CompiledRepoRuleset>(defaultsRulesets);
+    const repoSpecificRulesets = decodeRulesetsMap(
+      add,
+      re.file,
+      `repo ${JSON.stringify(re.name)} rulesets`,
+      raw.rulesets,
+    );
+    for (const [name, ruleset] of repoSpecificRulesets) {
+      rulesetMap.set(name, ruleset);
+    }
+    if (rulesetMap.size > 0) {
+      repo.rulesets = Array.from(rulesetMap.entries())
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        .map(([, ruleset]) => ruleset);
+    }
     decodedRepos.push(repo);
   }
 

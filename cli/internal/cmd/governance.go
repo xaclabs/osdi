@@ -30,9 +30,19 @@ func githubClientFor(cmd *cobra.Command) (*github.Client, error) {
 }
 
 func managedTargetsFor(ir *osdiconfig.IR) github.ManagedTargets {
-	targets := github.ManagedTargets{IncludeOrgMember: ir.Organization.ManageOrgMembers}
+	targets := github.ManagedTargets{
+		IncludeOrgMember: ir.Organization.ManageOrgMembers,
+		RepoRulesets:     map[string][]string{},
+	}
 	for _, r := range ir.Repos {
 		targets.Repos = append(targets.Repos, r.Name)
+		if len(r.Rulesets) > 0 {
+			names := make([]string, 0, len(r.Rulesets))
+			for _, rs := range r.Rulesets {
+				names = append(names, rs.Name)
+			}
+			targets.RepoRulesets[strings.ToLower(r.Name)] = names
+		}
 	}
 	for _, g := range ir.Groups {
 		if g.GitHubTeam != nil {
@@ -40,6 +50,17 @@ func managedTargetsFor(ir *osdiconfig.IR) github.ManagedTargets {
 		}
 	}
 	return targets
+}
+
+func filterPlanTargets(cmd *cobra.Command, plan *reconcile.Plan) (*reconcile.Plan, error) {
+	targets, err := cmd.Flags().GetStringSlice("target")
+	if err != nil {
+		return nil, err
+	}
+	if len(targets) == 0 {
+		return plan, nil
+	}
+	return plan.FilterTargets(targets)
 }
 
 // livePlanFor compiles OSDI YAML and reads live GitHub state without requiring
@@ -78,6 +99,10 @@ func newPlanCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := context.Background()
 			_, plan, _, err := livePlanFor(ctx, cmd)
+			if err != nil {
+				return err
+			}
+			plan, err = filterPlanTargets(cmd, plan)
 			if err != nil {
 				return err
 			}
@@ -137,6 +162,7 @@ func newPlanCmd() *cobra.Command {
 	}
 	cmd.Flags().String("dir", ".", "Path to the <org>/.osdi directory")
 	cmd.Flags().String("token", "", "GitHub token override (default: GH_TOKEN/GITHUB_TOKEN, then gh auth token)")
+	cmd.Flags().StringSlice("target", nil, "Filter plan to matching targets (repo:<name>, team:<slug>, org_profile, org_member, or resource type); repeatable")
 	cmd.Flags().Bool("detailed-exitcode", false, "Exit 2 when drift/changes are detected (0 = no changes, 1 = error)")
 	return cmd
 }
@@ -152,7 +178,27 @@ func newApplyCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			plan, err = filterPlanTargets(cmd, plan)
+			if err != nil {
+				return err
+			}
 			out := cmd.OutOrStdout()
+			if flagBool(cmd, "only-safe") {
+				_, moderate, destructive, _ := plan.Counts()
+				skipped := moderate + destructive
+				filtered := &reconcile.Plan{Org: plan.Org, Warnings: append([]string{}, plan.Warnings...)}
+				for _, a := range plan.Actions {
+					if a.Risk == reconcile.RiskSafe {
+						filtered.Actions = append(filtered.Actions, a)
+					}
+				}
+				plan = filtered
+				if skipped > 0 {
+					if _, err := fmt.Fprintf(out, "Skipping %d non-safe action(s) (--only-safe).\n", skipped); err != nil {
+						return err
+					}
+				}
+			}
 			tree := reconcile.RenderTree(plan, output.IsTTY(out))
 			if !strings.HasSuffix(tree, "\n") {
 				tree += "\n"
@@ -170,7 +216,15 @@ func newApplyCmd() *cobra.Command {
 			if !confirmed {
 				return fmt.Errorf("aborted: no changes were applied")
 			}
-			applied, err := reconcile.Apply(ctx, plan, ghClient)
+			applied, err := reconcile.ApplyWithProgress(ctx, plan, ghClient, func(index, total int, action reconcile.Action, stepErr error) {
+				if stepErr != nil {
+					_, _ = fmt.Fprintf(out, "[%d/%d] ✗ %s %s %s — %s: %v\n",
+						index, total, action.Risk.Tag(), action.Resource, action.Target, action.Summary, stepErr)
+					return
+				}
+				_, _ = fmt.Fprintf(out, "[%d/%d] ✓ %s %s %s — %s\n",
+					index, total, action.Risk.Tag(), action.Resource, action.Target, action.Summary)
+			})
 			if err != nil {
 				if _, writeErr := fmt.Fprintf(out, "Applied %d change(s) before failure.\n", applied); writeErr != nil {
 					return writeErr
@@ -185,5 +239,7 @@ func newApplyCmd() *cobra.Command {
 	}
 	cmd.Flags().String("dir", ".", "Path to the <org>/.osdi directory")
 	cmd.Flags().String("token", "", "GitHub token override (default: GH_TOKEN/GITHUB_TOKEN, then gh auth token)")
+	cmd.Flags().StringSlice("target", nil, "Filter apply to matching targets (repo:<name>, team:<slug>, org_profile, org_member, or resource type); repeatable")
+	cmd.Flags().Bool("only-safe", false, "Only apply SAFE-risk changes and skip MODERATE/DESTRUCTIVE actions")
 	return cmd
 }

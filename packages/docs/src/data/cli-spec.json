@@ -22,6 +22,22 @@
           "inherited": false
         },
         {
+          "name": "only-safe",
+          "shorthand": "",
+          "type": "bool",
+          "default": "false",
+          "description": "Only apply SAFE-risk changes and skip MODERATE/DESTRUCTIVE actions",
+          "inherited": false
+        },
+        {
+          "name": "target",
+          "shorthand": "",
+          "type": "stringSlice",
+          "default": "[]",
+          "description": "Filter apply to matching targets (repo:<name>, team:<slug>, org_profile, org_member, or resource type); repeatable",
+          "inherited": false
+        },
+        {
           "name": "token",
           "shorthand": "",
           "type": "string",
@@ -1152,6 +1168,14 @@
           "type": "string",
           "default": ".",
           "description": "Path to the <org>/.osdi directory",
+          "inherited": false
+        },
+        {
+          "name": "target",
+          "shorthand": "",
+          "type": "stringSlice",
+          "default": "[]",
+          "description": "Filter plan to matching targets (repo:<name>, team:<slug>, org_profile, org_member, or resource type); repeatable",
           "inherited": false
         },
         {

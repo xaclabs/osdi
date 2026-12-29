@@ -50,7 +50,9 @@
       "type": "object",
       "description": "A GitHub label definition.",
       "additionalProperties": false,
-      "required": ["color"],
+      "required": [
+        "color"
+      ],
       "properties": {
         "color": {
           "type": "string",
@@ -114,6 +116,13 @@
         "delete_branch_on_merge": {
           "type": "boolean",
           "description": "Whether head branches are deleted automatically after merge by default."
+        },
+        "rulesets": {
+          "type": "object",
+          "description": "Repository rulesets applied to repositories by default. A repository inherits these by ruleset name and may override an inherited ruleset by declaring the same name.",
+          "additionalProperties": {
+            "$ref": "#/$defs/repoRuleset"
+          }
         }
       }
     },
@@ -121,7 +130,9 @@
       "type": "object",
       "description": "Top-level organization metadata, endpoints, safety switches, and repository defaults.",
       "additionalProperties": false,
-      "required": ["github_org"],
+      "required": [
+        "github_org"
+      ],
       "properties": {
         "github_org": {
           "type": "string",
@@ -170,7 +181,13 @@
       "type": "object",
       "description": "A read-only external collection source using the platform-neutral space_id and channel_id identifiers.",
       "additionalProperties": false,
-      "required": ["provider", "name", "space_id", "channel_id", "kind"],
+      "required": [
+        "provider",
+        "name",
+        "space_id",
+        "channel_id",
+        "kind"
+      ],
       "properties": {
         "provider": {
           "type": "string",
@@ -194,7 +211,10 @@
         },
         "kind": {
           "type": "string",
-          "enum": ["forum", "channel"],
+          "enum": [
+            "forum",
+            "channel"
+          ],
           "description": "Source channel kind: \"forum\" or \"channel\"."
         },
         "group": {
@@ -208,7 +228,9 @@
       "type": "object",
       "description": "An organization member with a primary GitHub identity and optional identities on other platforms.",
       "additionalProperties": false,
-      "required": ["github"],
+      "required": [
+        "github"
+      ],
       "properties": {
         "name": {
           "type": "string",
@@ -221,7 +243,11 @@
         },
         "org_role": {
           "type": "string",
-          "enum": ["owner", "member", "emeritus"],
+          "enum": [
+            "owner",
+            "member",
+            "emeritus"
+          ],
           "default": "member",
           "description": "Organization governance role. Defaults to \"member\"."
         },
@@ -250,7 +276,10 @@
         },
         "privacy": {
           "type": "string",
-          "enum": ["closed", "secret"],
+          "enum": [
+            "closed",
+            "secret"
+          ],
           "description": "GitHub Team visibility: \"closed\" or \"secret\"."
         },
         "parent_team": {
@@ -267,7 +296,12 @@
       "properties": {
         "kind": {
           "type": "string",
-          "enum": ["committee", "sig", "wg", "team"],
+          "enum": [
+            "committee",
+            "sig",
+            "wg",
+            "team"
+          ],
           "default": "team",
           "description": "Group kind: \"committee\", \"sig\", \"wg\", or \"team\". Defaults to \"team\"."
         },
@@ -348,7 +382,13 @@
           "description": "Map of GitHub Team slug to repository permission level.",
           "additionalProperties": {
             "type": "string",
-            "enum": ["pull", "triage", "push", "maintain", "admin"]
+            "enum": [
+              "pull",
+              "triage",
+              "push",
+              "maintain",
+              "admin"
+            ]
           }
         },
         "has_issues": {
@@ -382,6 +422,158 @@
         "delete_branch_on_merge": {
           "type": "boolean",
           "description": "Whether head branches are deleted automatically after merge for this repository."
+        },
+        "rulesets": {
+          "type": "object",
+          "description": "Repository-specific rulesets keyed by ruleset name. Entries override inherited organization.repo_defaults.rulesets with the same name; setting enforcement to \"disabled\" opts out cleanly.",
+          "additionalProperties": {
+            "$ref": "#/$defs/repoRuleset"
+          }
+        }
+      }
+    },
+    "repoRuleset": {
+      "type": "object",
+      "description": "A GitHub repository ruleset applied to branches or tags.",
+      "additionalProperties": false,
+      "properties": {
+        "target": {
+          "type": "string",
+          "enum": [
+            "branch",
+            "tag"
+          ],
+          "default": "branch",
+          "description": "Ruleset target: \"branch\" or \"tag\". Defaults to \"branch\"."
+        },
+        "enforcement": {
+          "type": "string",
+          "enum": [
+            "active",
+            "evaluate",
+            "disabled"
+          ],
+          "default": "active",
+          "description": "Ruleset enforcement level: \"active\", \"evaluate\", or \"disabled\". Defaults to \"active\"."
+        },
+        "include": {
+          "type": "array",
+          "description": "Ref name patterns included by the ruleset. Defaults to [\"~DEFAULT_BRANCH\"] when omitted for branch rulesets.",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "exclude": {
+          "type": "array",
+          "default": [],
+          "description": "Ref name patterns excluded from the ruleset.",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "bypass_actors": {
+          "type": "array",
+          "description": "Actors allowed to bypass the ruleset.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "actor_type"
+            ],
+            "properties": {
+              "actor_type": {
+                "type": "string",
+                "enum": [
+                  "RepositoryRole",
+                  "Team",
+                  "Integration",
+                  "OrganizationAdmin"
+                ],
+                "description": "Kind of actor allowed to bypass the ruleset."
+              },
+              "actor_id": {
+                "type": "integer",
+                "description": "GitHub actor identifier (for example a team ID or repository role ID)."
+              },
+              "bypass_mode": {
+                "type": "string",
+                "enum": [
+                  "always",
+                  "pull_request"
+                ],
+                "default": "always",
+                "description": "How the actor may bypass the ruleset: \"always\" or \"pull_request\"."
+              }
+            }
+          }
+        },
+        "rules": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Rules enforced by the ruleset.",
+          "properties": {
+            "deletion": {
+              "type": "boolean",
+              "description": "Block branch or tag deletion."
+            },
+            "non_fast_forward": {
+              "type": "boolean",
+              "description": "Block non-fast-forward pushes."
+            },
+            "required_linear_history": {
+              "type": "boolean",
+              "description": "Require linear commit history."
+            },
+            "required_signatures": {
+              "type": "boolean",
+              "description": "Require signed commits."
+            },
+            "pull_request": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Pull request review requirements.",
+              "properties": {
+                "required_approving_review_count": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 10,
+                  "description": "Number of approving reviews required (0..10)."
+                },
+                "dismiss_stale_reviews_on_push": {
+                  "type": "boolean"
+                },
+                "require_code_owner_review": {
+                  "type": "boolean"
+                },
+                "require_last_push_approval": {
+                  "type": "boolean"
+                },
+                "required_review_thread_resolution": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "required_status_checks": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Required status check requirements.",
+              "properties": {
+                "strict_required_status_checks_policy": {
+                  "type": "boolean"
+                },
+                "checks": {
+                  "type": "array",
+                  "description": "GitHub status check context names.",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          }
         }
       }
     }

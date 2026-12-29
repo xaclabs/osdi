@@ -118,6 +118,50 @@ type Repo struct {
 	Settings        RepoSettings      `json:"settings"`
 	Labels          []Label           `json:"labels"`
 	TeamPermissions map[string]string `json:"team_permissions"`
+	Rulesets        []RepoRuleset     `json:"rulesets,omitempty"`
+}
+
+// RepoRuleset is a canonical GitHub repository ruleset declaration.
+type RepoRuleset struct {
+	Name         string               `json:"name"`
+	Target       string               `json:"target"`
+	Enforcement  string               `json:"enforcement"`
+	Include      []string             `json:"include"`
+	Exclude      []string             `json:"exclude"`
+	BypassActors []RulesetBypassActor `json:"bypass_actors"`
+	Rules        RulesetRules         `json:"rules"`
+}
+
+// RulesetBypassActor is an actor allowed to bypass a repository ruleset.
+type RulesetBypassActor struct {
+	ActorType  string `json:"actor_type"`
+	ActorID    int    `json:"actor_id,omitempty"`
+	BypassMode string `json:"bypass_mode"`
+}
+
+// RulesetRules are the rules enforced by a repository ruleset.
+type RulesetRules struct {
+	Deletion              bool                 `json:"deletion"`
+	NonFastForward        bool                 `json:"non_fast_forward"`
+	RequiredLinearHistory bool                 `json:"required_linear_history"`
+	RequiredSignatures    bool                 `json:"required_signatures"`
+	PullRequest           *RulesetPullRequest  `json:"pull_request,omitempty"`
+	RequiredStatusChecks  *RulesetStatusChecks `json:"required_status_checks,omitempty"`
+}
+
+// RulesetPullRequest configures pull request review requirements.
+type RulesetPullRequest struct {
+	RequiredApprovingReviewCount   int  `json:"required_approving_review_count"`
+	DismissStaleReviewsOnPush      bool `json:"dismiss_stale_reviews_on_push"`
+	RequireCodeOwnerReview         bool `json:"require_code_owner_review"`
+	RequireLastPushApproval        bool `json:"require_last_push_approval"`
+	RequiredReviewThreadResolution bool `json:"required_review_thread_resolution"`
+}
+
+// RulesetStatusChecks configures required status check requirements.
+type RulesetStatusChecks struct {
+	StrictRequiredStatusChecksPolicy bool     `json:"strict_required_status_checks_policy"`
+	Checks                           []string `json:"checks"`
 }
 
 // DefaultRepoSettings returns OSDI's conservative default repository settings.

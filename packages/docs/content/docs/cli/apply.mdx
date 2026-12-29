@@ -14,4 +14,6 @@ osdi apply [flags]
 | Flag | Shorthand | Default | Description |
 | --- | --- | --- | --- |
 | `--dir` |  | `.` | Path to the &lt;org&gt;/.osdi directory |
+| `--only-safe` |  | `false` | Only apply SAFE-risk changes and skip MODERATE/DESTRUCTIVE actions |
+| `--target` |  | `[]` | Filter apply to matching targets (repo:&lt;name&gt;, team:&lt;slug&gt;, org_profile, org_member, or resource type); repeatable |
 | `--token` |  | `""` | GitHub token override (default: GH_TOKEN/GITHUB_TOKEN, then gh auth token) |
