@@ -431,18 +431,24 @@ on:
 
 permissions:
   contents: read
+  pull-requests: write
 
 jobs:
-  validate:
-    name: Validate YAML (all PRs, zero secrets)
+  plan:
+    name: Validate and plan OSDI changes (all PRs, zero secrets)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Validate OSDI configuration
+      - name: Validate, diff OSDI configuration and update sticky PR comment
         uses: xaclabs/osdi/actions/osdi-plan@v1
         with:
           version: latest
-          run_plan: "false"
+          run_plan: "true"
+          plan_mode: "config-diff"
+          post_comment: "true"
+          # Zero-secret offline semantic diff against origin/<base branch>.
+          # comment_token defaults to github.token for the sticky PR comment;
+          # external fork PRs fall back to the step summary when comments are read-only.
           # Building from source instead? Set version: source and add:
           # - uses: actions/setup-go@v5
           #   with:
@@ -454,8 +460,8 @@ jobs:
   # plan_token: the built-in token lacks org team scopes.
   # Freshly initialized repositories pass CI with zero GitHub Secrets.
   #
-  # plan:
-  #   name: Plan (trusted same-repository PRs)
+  # live-plan:
+  #   name: Plan live GitHub diff (trusted same-repository PRs)
   #   if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
   #   runs-on: ubuntu-latest
   #   permissions:
@@ -468,6 +474,7 @@ jobs:
   #       with:
   #         version: latest
   #         run_plan: "true"
+  #         plan_mode: "live"
   #         post_comment: "true"
   #         plan_token: ${{ secrets.OSDI_PLAN_TOKEN }}
   #         comment_token: ${{ github.token }}

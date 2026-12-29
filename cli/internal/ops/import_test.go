@@ -353,8 +353,19 @@ func TestImportOrgFullFlow(t *testing.T) {
 		t.Fatalf("sources.yaml should be a commented starter template")
 	}
 	workflow := readTestFile(t, dir, ".github/workflows/osdi-plan.yml")
-	if !strings.Contains(workflow, "xaclabs/osdi/actions/osdi-plan@v1") || !strings.Contains(workflow, `run_plan: "false"`) {
-		t.Fatalf("workflow does not match osdi init:\n%s", workflow)
+	if !strings.Contains(workflow, "xaclabs/osdi/actions/osdi-plan@v1") ||
+		!strings.Contains(workflow, `run_plan: "true"`) ||
+		!strings.Contains(workflow, `plan_mode: "config-diff"`) {
+		t.Fatalf("workflow does not match osdi init zero-secret plan default:\n%s", workflow)
+	}
+	for _, line := range strings.Split(workflow, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "#") {
+			continue
+		}
+		if strings.Contains(trimmed, "secrets.") {
+			t.Fatalf("imported workflow must be zero-secret in active job, found: %q", line)
+		}
 	}
 
 	// Self-validation must always succeed with zero diagnostics.
