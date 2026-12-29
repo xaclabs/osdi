@@ -73,6 +73,7 @@ dual-mode human/machine output.`,
 
 	addGrouped("governance",
 		newInitCmd(),
+		newImportCmd(),
 		newValidateCmd(),
 		newPlanCmd(),
 		newApplyCmd(),
