@@ -89,15 +89,53 @@ type rawOrganization struct {
 }
 
 type rawRepoDefaults struct {
-	LabelSets           []string `yaml:"label_sets"`
-	HasIssues           *bool    `yaml:"has_issues"`
-	HasDiscussions      *bool    `yaml:"has_discussions"`
-	HasWiki             *bool    `yaml:"has_wiki"`
-	HasProjects         *bool    `yaml:"has_projects"`
-	AllowSquashMerge    *bool    `yaml:"allow_squash_merge"`
-	AllowMergeCommit    *bool    `yaml:"allow_merge_commit"`
-	AllowRebaseMerge    *bool    `yaml:"allow_rebase_merge"`
-	DeleteBranchOnMerge *bool    `yaml:"delete_branch_on_merge"`
+	LabelSets           []string                  `yaml:"label_sets"`
+	HasIssues           *bool                     `yaml:"has_issues"`
+	HasDiscussions      *bool                     `yaml:"has_discussions"`
+	HasWiki             *bool                     `yaml:"has_wiki"`
+	HasProjects         *bool                     `yaml:"has_projects"`
+	AllowSquashMerge    *bool                     `yaml:"allow_squash_merge"`
+	AllowMergeCommit    *bool                     `yaml:"allow_merge_commit"`
+	AllowRebaseMerge    *bool                     `yaml:"allow_rebase_merge"`
+	DeleteBranchOnMerge *bool                     `yaml:"delete_branch_on_merge"`
+	Rulesets            map[string]rawRepoRuleset `yaml:"rulesets"`
+}
+
+type rawRepoRuleset struct {
+	Target       *string          `yaml:"target"`
+	Enforcement  *string          `yaml:"enforcement"`
+	Include      *[]string        `yaml:"include"`
+	Exclude      []string         `yaml:"exclude"`
+	BypassActors []rawBypassActor `yaml:"bypass_actors"`
+	Rules        rawRulesetRules  `yaml:"rules"`
+}
+
+type rawBypassActor struct {
+	ActorType  string  `yaml:"actor_type"`
+	ActorID    *int    `yaml:"actor_id"`
+	BypassMode *string `yaml:"bypass_mode"`
+}
+
+type rawRulesetRules struct {
+	Deletion              bool                     `yaml:"deletion"`
+	NonFastForward        bool                     `yaml:"non_fast_forward"`
+	RequiredLinearHistory bool                     `yaml:"required_linear_history"`
+	RequiredSignatures    bool                     `yaml:"required_signatures"`
+	PullRequest           *rawPullRequest          `yaml:"pull_request"`
+	RequiredStatusChecks  *rawRequiredStatusChecks `yaml:"required_status_checks"`
+}
+
+type rawPullRequest struct {
+	RequiredApprovingReviewCount   *int `yaml:"required_approving_review_count"`
+	DismissStaleReviewsOnPush      bool `yaml:"dismiss_stale_reviews_on_push"`
+	RequireCodeOwnerReview         bool `yaml:"require_code_owner_review"`
+	RequireLastPushApproval        bool `yaml:"require_last_push_approval"`
+	RequiredReviewThreadResolution bool `yaml:"required_review_thread_resolution"`
+}
+
+type rawRequiredStatusChecks struct {
+	StrictRequiredStatusChecksPolicy bool     `yaml:"strict_required_status_checks_policy"`
+	Checks                           []string `yaml:"checks"`
 }
 
 type rawSource struct {
@@ -137,22 +175,23 @@ type rawLabel struct {
 }
 
 type rawRepo struct {
-	Description         string              `yaml:"description"`
-	Homepage            string              `yaml:"homepage"`
-	Topics              []string            `yaml:"topics"`
-	Archived            bool                `yaml:"archived"`
-	Owners              []string            `yaml:"owners"`
-	LabelSets           *[]string           `yaml:"label_sets"`
-	Labels              map[string]rawLabel `yaml:"labels"`
-	TeamPermissions     map[string]string   `yaml:"team_permissions"`
-	HasIssues           *bool               `yaml:"has_issues"`
-	HasDiscussions      *bool               `yaml:"has_discussions"`
-	HasWiki             *bool               `yaml:"has_wiki"`
-	HasProjects         *bool               `yaml:"has_projects"`
-	AllowSquashMerge    *bool               `yaml:"allow_squash_merge"`
-	AllowMergeCommit    *bool               `yaml:"allow_merge_commit"`
-	AllowRebaseMerge    *bool               `yaml:"allow_rebase_merge"`
-	DeleteBranchOnMerge *bool               `yaml:"delete_branch_on_merge"`
+	Description         string                    `yaml:"description"`
+	Homepage            string                    `yaml:"homepage"`
+	Topics              []string                  `yaml:"topics"`
+	Archived            bool                      `yaml:"archived"`
+	Owners              []string                  `yaml:"owners"`
+	LabelSets           *[]string                 `yaml:"label_sets"`
+	Labels              map[string]rawLabel       `yaml:"labels"`
+	TeamPermissions     map[string]string         `yaml:"team_permissions"`
+	HasIssues           *bool                     `yaml:"has_issues"`
+	HasDiscussions      *bool                     `yaml:"has_discussions"`
+	HasWiki             *bool                     `yaml:"has_wiki"`
+	HasProjects         *bool                     `yaml:"has_projects"`
+	AllowSquashMerge    *bool                     `yaml:"allow_squash_merge"`
+	AllowMergeCommit    *bool                     `yaml:"allow_merge_commit"`
+	AllowRebaseMerge    *bool                     `yaml:"allow_rebase_merge"`
+	DeleteBranchOnMerge *bool                     `yaml:"delete_branch_on_merge"`
+	Rulesets            map[string]rawRepoRuleset `yaml:"rulesets"`
 }
 
 // ---- Parsed entities with source locations. ----
@@ -225,6 +264,7 @@ type repoEntity struct {
 type repoDefaultsData struct {
 	labelSets []string
 	settings  RepoSettings
+	rulesets  map[string]RepoRuleset
 }
 
 type compiler struct {
@@ -499,7 +539,7 @@ func (c *compiler) compileSemantics(opts CompileOptions) (*IR, bool) {
 	// ---- Organization ----
 	var orgName string
 	org := Organization{}
-	defaults := repoDefaultsData{settings: DefaultRepoSettings()}
+	defaults := repoDefaultsData{settings: DefaultRepoSettings(), rulesets: map[string]RepoRuleset{}}
 	if c.org == nil {
 		c.addFileLine(c.dir, "Missing organization", "exactly one organization mapping with github_org is required in the .osdi directory")
 	} else {
@@ -565,6 +605,7 @@ func (c *compiler) compileSemantics(opts CompileOptions) (*IR, bool) {
 				allowRebaseMerge:    rd.AllowRebaseMerge,
 				deleteBranchOnMerge: rd.DeleteBranchOnMerge,
 			})
+			defaults.rulesets = c.decodeRulesets(c.org.file, fieldNode(rdNode, "rulesets"), rd.Rulesets, "organization.repo_defaults.rulesets")
 		}
 	}
 
@@ -983,6 +1024,24 @@ func (c *compiler) compileSemantics(opts CompileOptions) (*IR, bool) {
 			}
 		}
 
+		// Rulesets inherit by name from organization.repo_defaults.rulesets;
+		// declaring the same ruleset name on a repo overrides that ruleset.
+		rulesetMap := make(map[string]RepoRuleset, len(defaults.rulesets))
+		for name, rs := range defaults.rulesets {
+			rulesetMap[name] = rs
+		}
+		repoRulesets := c.decodeRulesets(re.file, fieldNode(re.node, "rulesets"), raw.Rulesets, fmt.Sprintf("repo %q rulesets", re.name))
+		for name, rs := range repoRulesets {
+			rulesetMap[name] = rs
+		}
+		if len(rulesetMap) > 0 {
+			names := sortedKeys(rulesetMap)
+			r.Rulesets = make([]RepoRuleset, 0, len(names))
+			for _, name := range names {
+				r.Rulesets = append(r.Rulesets, rulesetMap[name])
+			}
+		}
+
 		decodedRepos = append(decodedRepos, r)
 	}
 
@@ -1133,6 +1192,187 @@ func (c *compiler) decodeLabel(file string, labelNode *yaml.Node, name string, r
 			fmt.Sprintf("label %q color %q must be 6 hexadecimal digits (e.g. d73a4a)", name, lbl.Color))
 	}
 	return &lbl
+}
+
+// ---- Ruleset decoding ----
+
+func (c *compiler) decodeRulesets(file string, mapNode *yaml.Node, raw map[string]rawRepoRuleset, context string) map[string]RepoRuleset {
+	out := map[string]RepoRuleset{}
+	seenLower := map[string]string{}
+	for _, rawName := range sortedKeys(raw) {
+		name := strings.TrimSpace(rawName)
+		keyNode, valNode := mappingValue(mapNode, rawName)
+		pos := nodePos(file, keyNode)
+		if keyNode == nil {
+			pos = nodePos(file, mapNode)
+		}
+		if name == "" {
+			c.add(pos, "Invalid ruleset name", fmt.Sprintf("%s contains an empty ruleset name", context))
+			continue
+		}
+		lower := strings.ToLower(name)
+		if prev, dup := seenLower[lower]; dup {
+			c.add(pos, "Duplicate ruleset", fmt.Sprintf("%s ruleset %q duplicates %q", context, name, prev))
+			continue
+		}
+		seenLower[lower] = name
+		out[name] = c.decodeRepoRuleset(file, valNode, name, raw[rawName], context+"."+name)
+	}
+	return out
+}
+
+func (c *compiler) decodeRepoRuleset(file string, node *yaml.Node, name string, raw rawRepoRuleset, context string) RepoRuleset {
+	rs := RepoRuleset{
+		Name:         name,
+		Target:       "branch",
+		Enforcement:  "active",
+		Include:      []string{},
+		Exclude:      []string{},
+		BypassActors: []RulesetBypassActor{},
+	}
+
+	if raw.Target != nil {
+		target := strings.ToLower(strings.TrimSpace(*raw.Target))
+		if target != "branch" && target != "tag" {
+			c.add(nodeFieldPos(file, node, "target"), "Invalid ruleset target",
+				fmt.Sprintf("ruleset %q target %q must be branch or tag", name, target))
+		} else {
+			rs.Target = target
+		}
+	}
+	if raw.Enforcement != nil {
+		enforcement := strings.ToLower(strings.TrimSpace(*raw.Enforcement))
+		if enforcement != "active" && enforcement != "evaluate" && enforcement != "disabled" {
+			c.add(nodeFieldPos(file, node, "enforcement"), "Invalid ruleset enforcement",
+				fmt.Sprintf("ruleset %q enforcement %q must be active, evaluate, or disabled", name, enforcement))
+		} else {
+			rs.Enforcement = enforcement
+		}
+	}
+
+	if raw.Include == nil {
+		rs.Include = RulesetIncludeDefault(rs.Target)
+	} else {
+		includeNode := fieldNode(node, "include")
+		include := make([]string, 0, len(*raw.Include))
+		for i, value := range *raw.Include {
+			trimmed := strings.TrimSpace(value)
+			if trimmed == "" {
+				item := sequenceItemNode(includeNode, i)
+				pos := nodePos(file, item)
+				if item == nil {
+					pos = nodeFieldPos(file, node, "include")
+				}
+				c.add(pos, "Invalid ruleset include", fmt.Sprintf("ruleset %q include entries must be non-empty strings", name))
+				continue
+			}
+			include = append(include, trimmed)
+		}
+		rs.Include = canonicalStringList(include)
+	}
+
+	excludeNode := fieldNode(node, "exclude")
+	exclude := make([]string, 0, len(raw.Exclude))
+	for i, value := range raw.Exclude {
+		trimmed := strings.TrimSpace(value)
+		if trimmed == "" {
+			item := sequenceItemNode(excludeNode, i)
+			pos := nodePos(file, item)
+			if item == nil {
+				pos = nodeFieldPos(file, node, "exclude")
+			}
+			c.add(pos, "Invalid ruleset exclude", fmt.Sprintf("ruleset %q exclude entries must be non-empty strings", name))
+			continue
+		}
+		exclude = append(exclude, trimmed)
+	}
+	rs.Exclude = canonicalStringList(exclude)
+
+	actorsNode := fieldNode(node, "bypass_actors")
+	for i, ra := range raw.BypassActors {
+		var actorNode *yaml.Node
+		if actorsNode != nil && actorsNode.Kind == yaml.SequenceNode && i < len(actorsNode.Content) {
+			actorNode = actorsNode.Content[i]
+		}
+		actorType := strings.TrimSpace(ra.ActorType)
+		if actorType == "" {
+			c.add(nodeFieldPos(file, actorNode, "actor_type"), "Missing ruleset actor_type",
+				fmt.Sprintf("ruleset %q bypass actor must declare actor_type", name))
+			continue
+		}
+		if !IsValidRulesetActorType(actorType) {
+			c.add(nodeFieldPos(file, actorNode, "actor_type"), "Invalid ruleset actor_type",
+				fmt.Sprintf("ruleset %q actor_type %q must be RepositoryRole, Team, Integration, or OrganizationAdmin", name, actorType))
+			continue
+		}
+		actor := RulesetBypassActor{
+			ActorType:  CanonicalRulesetActorType(actorType),
+			BypassMode: "always",
+		}
+		if ra.ActorID != nil {
+			actor.ActorID = *ra.ActorID
+		}
+		if ra.BypassMode != nil {
+			mode := strings.ToLower(strings.TrimSpace(*ra.BypassMode))
+			if mode != "always" && mode != "pull_request" {
+				c.add(nodeFieldPos(file, actorNode, "bypass_mode"), "Invalid ruleset bypass_mode",
+					fmt.Sprintf("ruleset %q bypass_mode %q must be always or pull_request", name, mode))
+				continue
+			}
+			actor.BypassMode = mode
+		}
+		rs.BypassActors = append(rs.BypassActors, actor)
+	}
+
+	rs.Rules = RulesetRules{
+		Deletion:              raw.Rules.Deletion,
+		NonFastForward:        raw.Rules.NonFastForward,
+		RequiredLinearHistory: raw.Rules.RequiredLinearHistory,
+		RequiredSignatures:    raw.Rules.RequiredSignatures,
+	}
+	if raw.Rules.PullRequest != nil {
+		pr := raw.Rules.PullRequest
+		prNode := fieldNode(fieldNode(node, "rules"), "pull_request")
+		count := 0
+		if pr.RequiredApprovingReviewCount != nil {
+			count = *pr.RequiredApprovingReviewCount
+			if count < 0 || count > 10 {
+				c.add(nodeFieldPos(file, prNode, "required_approving_review_count"), "Invalid required_approving_review_count",
+					fmt.Sprintf("ruleset %q required_approving_review_count %d must be between 0 and 10", name, count))
+			}
+		}
+		rs.Rules.PullRequest = &RulesetPullRequest{
+			RequiredApprovingReviewCount:   count,
+			DismissStaleReviewsOnPush:      pr.DismissStaleReviewsOnPush,
+			RequireCodeOwnerReview:         pr.RequireCodeOwnerReview,
+			RequireLastPushApproval:        pr.RequireLastPushApproval,
+			RequiredReviewThreadResolution: pr.RequiredReviewThreadResolution,
+		}
+	}
+	if raw.Rules.RequiredStatusChecks != nil {
+		sc := raw.Rules.RequiredStatusChecks
+		scNode := fieldNode(fieldNode(node, "rules"), "required_status_checks")
+		checksNode := fieldNode(scNode, "checks")
+		checks := make([]string, 0, len(sc.Checks))
+		for i, value := range sc.Checks {
+			trimmed := strings.TrimSpace(value)
+			if trimmed == "" {
+				item := sequenceItemNode(checksNode, i)
+				pos := nodePos(file, item)
+				if item == nil {
+					pos = nodeFieldPos(file, scNode, "checks")
+				}
+				c.add(pos, "Invalid required status check", fmt.Sprintf("ruleset %q checks entries must be non-empty strings", name))
+				continue
+			}
+			checks = append(checks, trimmed)
+		}
+		rs.Rules.RequiredStatusChecks = &RulesetStatusChecks{
+			StrictRequiredStatusChecksPolicy: sc.StrictRequiredStatusChecksPolicy,
+			Checks:                           canonicalStringList(checks),
+		}
+	}
+	return CanonicalizeRepoRuleset(rs)
 }
 
 // ---- Repo settings helpers ----

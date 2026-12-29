@@ -1300,3 +1300,199 @@ func TestDeterministicJSONAcrossRuns(t *testing.T) {
 		t.Fatalf("compilation is not deterministic:\n%s\nvs\n%s", b1, b2)
 	}
 }
+
+func TestRulesetsInheritanceOverrideAndNormalization(t *testing.T) {
+	dir := t.TempDir()
+	writeFiles(t, dir, map[string]string{
+		"osdi.yaml": `organization:
+  github_org: acme
+  repo_defaults:
+    rulesets:
+      main:
+        target: branch
+        enforcement: active
+        include: ["refs/heads/main", "~DEFAULT_BRANCH"]
+        exclude: ["refs/heads/tmp"]
+        bypass_actors:
+          - actor_type: Team
+            actor_id: 42
+            bypass_mode: pull_request
+          - actor_type: RepositoryRole
+            actor_id: 5
+        rules:
+          deletion: true
+          non_fast_forward: true
+          required_linear_history: true
+          required_signatures: true
+          pull_request:
+            required_approving_review_count: 2
+            dismiss_stale_reviews_on_push: true
+            require_code_owner_review: true
+            require_last_push_approval: true
+            required_review_thread_resolution: true
+          required_status_checks:
+            strict_required_status_checks_policy: true
+            checks: [test, build]
+      release-tags:
+        target: tag
+        enforcement: evaluate
+        include: ["v*"]
+        rules:
+          deletion: true
+`,
+		"repos/app.yaml": `repos:
+  app:
+    description: app
+    rulesets:
+      main:
+        enforcement: disabled
+      tag-guard:
+        target: tag
+        include: ["v*"]
+        rules:
+          deletion: true
+`,
+	})
+	ir, err := Compile(dir, fixedOpts())
+	if err != nil {
+		t.Fatalf("Compile: %v", err)
+	}
+	if len(ir.Repos) != 1 {
+		t.Fatalf("repos = %+v", ir.Repos)
+	}
+	repo := ir.Repos[0]
+	if len(repo.Rulesets) != 3 {
+		t.Fatalf("rulesets = %+v", repo.Rulesets)
+	}
+	// Deterministic sort by name: main, release-tags, tag-guard.
+	if repo.Rulesets[0].Name != "main" || repo.Rulesets[1].Name != "release-tags" || repo.Rulesets[2].Name != "tag-guard" {
+		t.Fatalf("ruleset order = %q, %q, %q", repo.Rulesets[0].Name, repo.Rulesets[1].Name, repo.Rulesets[2].Name)
+	}
+	main := repo.Rulesets[0]
+	if main.Enforcement != "disabled" {
+		t.Fatalf("repo override of main ruleset not applied: %+v", main)
+	}
+	// Overriding the same ruleset name replaces the inherited ruleset entirely.
+	if main.Rules.Deletion {
+		t.Fatalf("repo override should replace inherited rules: %+v", main)
+	}
+	if main.Target != "branch" || len(main.Include) != 1 || main.Include[0] != "~DEFAULT_BRANCH" {
+		t.Fatalf("overridden main ruleset defaults wrong: %+v", main)
+	}
+	// Inherited release-tags with target tag preserves explicit include.
+	rel := repo.Rulesets[1]
+	if rel.Target != "tag" || rel.Enforcement != "evaluate" || len(rel.Include) != 1 || rel.Include[0] != "v*" {
+		t.Fatalf("inherited release-tags wrong: %+v", rel)
+	}
+	tagGuard := repo.Rulesets[2]
+	if tagGuard.Enforcement != "active" || !tagGuard.Rules.Deletion {
+		t.Fatalf("repo-specific ruleset wrong: %+v", tagGuard)
+	}
+	if tagGuard.Include == nil || len(tagGuard.Include) != 1 || tagGuard.Include[0] != "v*" {
+		t.Fatalf("tag-guard include wrong: %+v", tagGuard)
+	}
+}
+
+func TestRulesetDefaultsAndSorting(t *testing.T) {
+	dir := t.TempDir()
+	writeFiles(t, dir, map[string]string{
+		"osdi.yaml": `organization:
+  github_org: acme
+  repo_defaults:
+    rulesets:
+      zed:
+        include: [b, a, b]
+        exclude: [y, x]
+        bypass_actors:
+          - actor_type: Team
+            actor_id: 9
+          - actor_type: Integration
+            actor_id: 3
+            bypass_mode: pull_request
+        rules:
+          required_status_checks:
+            checks: [z, a, m, a]
+`,
+		"repos/app.yaml": `repos:
+  app: {}
+`,
+	})
+	ir, err := Compile(dir, fixedOpts())
+	if err != nil {
+		t.Fatalf("Compile: %v", err)
+	}
+	rs := ir.Repos[0].Rulesets[0]
+	if rs.Target != "branch" || rs.Enforcement != "active" {
+		t.Fatalf("defaults wrong: %+v", rs)
+	}
+	if strings.Join(rs.Include, ",") != "a,b" || strings.Join(rs.Exclude, ",") != "x,y" {
+		t.Fatalf("include/exclude not normalized: %+v", rs)
+	}
+	if len(rs.BypassActors) != 2 || rs.BypassActors[0].ActorType != "Integration" || rs.BypassActors[0].BypassMode != "pull_request" || rs.BypassActors[1].BypassMode != "always" {
+		t.Fatalf("bypass actors not normalized/sorted: %+v", rs.BypassActors)
+	}
+	if rs.Rules.RequiredStatusChecks == nil || strings.Join(rs.Rules.RequiredStatusChecks.Checks, ",") != "a,m,z" {
+		t.Fatalf("checks not sorted: %+v", rs.Rules.RequiredStatusChecks)
+	}
+
+	// A tag ruleset with include omitted gets an empty include list.
+	tagDir := t.TempDir()
+	writeFiles(t, tagDir, map[string]string{
+		"osdi.yaml": "organization:\n  github_org: acme\n",
+		"repos/app.yaml": `repos:
+  app:
+    rulesets:
+      tags:
+        target: tag
+        rules:
+          deletion: true
+`,
+	})
+	irTag, err := Compile(tagDir, fixedOpts())
+	if err != nil {
+		t.Fatalf("Compile tag: %v", err)
+	}
+	if inc := irTag.Repos[0].Rulesets[0].Include; inc == nil || len(inc) != 0 {
+		t.Fatalf("tag include default = %#v, want empty slice", inc)
+	}
+
+	// Omitting rulesets entirely keeps the IR JSON free of a rulesets key.
+	plainDir := t.TempDir()
+	writeFiles(t, plainDir, map[string]string{
+		"osdi.yaml": "organization:\n  github_org: acme\nrepos:\n  app: {}\n",
+	})
+	plainIR, err := Compile(plainDir, fixedOpts())
+	if err != nil {
+		t.Fatalf("Compile plain: %v", err)
+	}
+	data, err := MarshalIR(plainIR)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), `"rulesets"`) {
+		t.Fatalf("IR JSON must omit empty rulesets: %s", data)
+	}
+}
+
+func TestRulesetValidationErrors(t *testing.T) {
+	base := `organization:
+  github_org: acme
+repos:
+  app:
+    rulesets:
+      main:
+`
+	_ = compileExpectError(t, map[string]string{"osdi.yaml": base + "        bogus: true\n"}, "Unknown field")
+	_ = compileExpectError(t, map[string]string{"osdi.yaml": base + "        target: repo\n"}, "Invalid ruleset target")
+	_ = compileExpectError(t, map[string]string{"osdi.yaml": base + "        enforcement: nope\n"}, "Invalid ruleset enforcement")
+	_ = compileExpectError(t, map[string]string{"osdi.yaml": base + "        include: [\"\"]\n"}, "Invalid ruleset include")
+	_ = compileExpectError(t, map[string]string{"osdi.yaml": base + "        exclude: [\"\"]\n"}, "Invalid ruleset exclude")
+	_ = compileExpectError(t, map[string]string{"osdi.yaml": base + "        bypass_actors:\n          - actor_type: Bogus\n"}, "Invalid ruleset actor_type")
+	_ = compileExpectError(t, map[string]string{"osdi.yaml": base + "        bypass_actors:\n          - actor_type: Team\n            bypass_mode: sometimes\n"}, "Invalid ruleset bypass_mode")
+	_ = compileExpectError(t, map[string]string{"osdi.yaml": base + "        rules:\n          pull_request:\n            required_approving_review_count: 11\n"}, "Invalid required_approving_review_count")
+	_ = compileExpectError(t, map[string]string{"osdi.yaml": base + "        rules:\n          required_status_checks:\n            checks: [\"\"]\n"}, "Invalid required status check")
+	_ = compileExpectError(t, map[string]string{"osdi.yaml": base + "        rules:\n          unknown_rule: true\n"}, "Unknown field")
+	_ = compileExpectError(t, map[string]string{
+		"osdi.yaml": "organization:\n  github_org: acme\n  repo_defaults:\n    rulesets:\n      \"\": {}\n",
+	}, "Invalid ruleset name")
+}

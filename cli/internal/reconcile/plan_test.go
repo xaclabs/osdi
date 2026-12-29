@@ -65,13 +65,14 @@ func baseIR() *osdiconfig.IR {
 
 func liveBase() *github.LiveState {
 	return &github.LiveState{
-		Org: "acme-core",
+		Org:        "acme-core",
+		OrgProfile: github.OrgProfileState{Name: "Acme Core"},
 		Teams: map[string]github.TeamState{
 			"sig-runtime": {
-				Slug: "sig-runtime", Privacy: "closed",
+				Slug: "sig-runtime", Description: "Runtime", Privacy: "closed",
 				Members: map[string]string{"alice": "member", "bob": "member", "carol": "member"},
 			},
-			"ops":         {Slug: "ops", Privacy: "closed", Members: map[string]string{}},
+			"ops":         {Slug: "ops", Description: "Ops", Privacy: "closed", Members: map[string]string{}},
 			"legacy-team": {Slug: "legacy-team", Privacy: "secret", Members: map[string]string{}},
 		},
 		Repos: map[string]github.RepoState{
@@ -304,8 +305,9 @@ func TestComputeNoChangesForMatchingState(t *testing.T) {
 		},
 	}
 	live := &github.LiveState{
-		Org:   "acme",
-		Teams: map[string]github.TeamState{},
+		Org:        "acme",
+		OrgProfile: github.OrgProfileState{Name: "Acme"},
+		Teams:      map[string]github.TeamState{},
 		Repos: map[string]github.RepoState{
 			"core": {
 				Exists: true, Name: "core", FullName: "acme/core", Description: "d", Homepage: "h",
@@ -377,11 +379,11 @@ func (f *fakeApplier) rec(format string, args ...any) error {
 	return nil
 }
 
-func (f *fakeApplier) CreateTeam(ctx context.Context, org, slug, privacy, parentSlug string) error {
-	return f.rec("create_team %s parent=%s", slug, parentSlug)
+func (f *fakeApplier) CreateTeam(ctx context.Context, org, slug, privacy, parentSlug, description string) error {
+	return f.rec("create_team %s parent=%s description=%s", slug, parentSlug, description)
 }
-func (f *fakeApplier) UpdateTeam(ctx context.Context, org, slug, privacy, parentSlug string, parentChanged bool) error {
-	return f.rec("update_team %s privacy=%s parent=%s changed=%v", slug, privacy, parentSlug, parentChanged)
+func (f *fakeApplier) UpdateTeam(ctx context.Context, org, slug, privacy, parentSlug string, parentChanged bool, description string) error {
+	return f.rec("update_team %s privacy=%s parent=%s changed=%v description=%s", slug, privacy, parentSlug, parentChanged, description)
 }
 func (f *fakeApplier) SetTeamMembership(ctx context.Context, org, slug, login, role string) error {
 	return f.rec("set_team_membership %s %s %s", slug, login, role)
@@ -394,6 +396,18 @@ func (f *fakeApplier) SetOrgMembership(ctx context.Context, org, login, role str
 }
 func (f *fakeApplier) RemoveOrgMembership(ctx context.Context, org, login string) error {
 	return f.rec("remove_org_membership %s", login)
+}
+func (f *fakeApplier) UpdateOrgProfile(ctx context.Context, org string, fields map[string]any) error {
+	keys := make([]string, 0, len(fields))
+	for k := range fields {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	parts := make([]string, 0, len(keys))
+	for _, k := range keys {
+		parts = append(parts, fmt.Sprintf("%s=%v", k, fields[k]))
+	}
+	return f.rec("update_org_profile %s %s", org, strings.Join(parts, ","))
 }
 func (f *fakeApplier) CreateRepo(ctx context.Context, org, name, description, homepage string) error {
 	return f.rec("create_repo %s", name)
@@ -441,6 +455,12 @@ func (f *fakeApplier) UpdateLabel(ctx context.Context, org, repo, name, color, d
 }
 func (f *fakeApplier) DeleteLabel(ctx context.Context, org, repo, name string) error {
 	return f.rec("delete_label %s %s", repo, name)
+}
+func (f *fakeApplier) CreateRepoRuleset(ctx context.Context, org, repo string, ruleset osdiconfig.RepoRuleset) error {
+	return f.rec("create_repo_ruleset %s %s", repo, ruleset.Name)
+}
+func (f *fakeApplier) UpdateRepoRuleset(ctx context.Context, org, repo string, id int64, ruleset osdiconfig.RepoRuleset) error {
+	return f.rec("update_repo_ruleset %s %s id=%d", repo, ruleset.Name, id)
 }
 
 func TestPromptConfirmation(t *testing.T) {
@@ -655,5 +675,383 @@ func TestComputeCreateRepoDoesNotEmitRedundantFieldUpdates(t *testing.T) {
 	unarchive := findAction(plan, "repo_setting", "unarchive_repo", "archived")
 	if unarchive != nil {
 		t.Fatalf("unexpected unarchive for new repo: %+v", unarchive)
+	}
+}
+
+func rulesetIR(rulesets ...osdiconfig.RepoRuleset) *osdiconfig.IR {
+	ir := baseIR()
+	ir.Repos[0].Rulesets = rulesets
+	return ir
+}
+
+func TestRulesetPlanCreateUpdateRiskAndUnmanaged(t *testing.T) {
+	desired := osdiconfig.RepoRuleset{
+		Name:         "main",
+		Target:       "branch",
+		Enforcement:  "active",
+		Include:      []string{"~DEFAULT_BRANCH"},
+		Exclude:      []string{},
+		BypassActors: []osdiconfig.RulesetBypassActor{},
+		Rules: osdiconfig.RulesetRules{
+			Deletion:       true,
+			NonFastForward: true,
+			PullRequest: &osdiconfig.RulesetPullRequest{
+				RequiredApprovingReviewCount: 2,
+			},
+			RequiredStatusChecks: &osdiconfig.RulesetStatusChecks{
+				Checks: []string{"ci"},
+			},
+		},
+	}
+	ir := rulesetIR(desired)
+
+	// Not found live -> create MODERATE.
+	live := liveBase()
+	lr := live.Repos["engine"]
+	lr.Rulesets = map[string]github.RepoRulesetState{}
+	live.Repos["engine"] = lr
+	plan := Compute(ir, live)
+	create := findAction(plan, "repo_ruleset", "create_repo_ruleset", "main")
+	if create == nil || create.Risk != RiskModerate || create.Target != "acme-core/engine" {
+		t.Fatalf("missing create_repo_ruleset: %+v", plan.Actions)
+	}
+
+	// Equal live state -> no ruleset actions.
+	sameLive := liveBase()
+	lr = sameLive.Repos["engine"]
+	lr.Rulesets = map[string]github.RepoRulesetState{
+		"main": {ID: 7, Ruleset: osdiconfig.CanonicalizeRepoRuleset(desired)},
+	}
+	sameLive.Repos["engine"] = lr
+	plan = Compute(ir, sameLive)
+	if a := findAction(plan, "repo_ruleset", "update_repo_ruleset", "main"); a != nil {
+		t.Fatalf("expected no update for equal ruleset: %+v", a)
+	}
+	if a := findAction(plan, "repo_ruleset", "create_repo_ruleset", "main"); a != nil {
+		t.Fatalf("expected no create for existing ruleset: %+v", a)
+	}
+
+	// Non-weakening change -> MODERATE.
+	changed := osdiconfig.CanonicalizeRepoRuleset(desired)
+	changed.Rules.RequiredStatusChecks.Checks = []string{"ci", "lint"}
+	modLive := liveBase()
+	lr = modLive.Repos["engine"]
+	lr.Rulesets = map[string]github.RepoRulesetState{
+		"main": {ID: 7, Ruleset: osdiconfig.CanonicalizeRepoRuleset(desired)},
+	}
+	modLive.Repos["engine"] = lr
+	plan = Compute(rulesetIR(changed), modLive)
+	a := findAction(plan, "repo_ruleset", "update_repo_ruleset", "main")
+	if a == nil || a.Risk != RiskModerate {
+		t.Fatalf("expected MODERATE update_repo_ruleset, got %+v", a)
+	}
+	if a.Args["id"] != int64(7) {
+		t.Fatalf("update args id = %#v", a.Args["id"])
+	}
+
+	// Enforcement weakening active -> disabled is DESTRUCTIVE.
+	weakened := osdiconfig.CanonicalizeRepoRuleset(desired)
+	weakened.Enforcement = "disabled"
+	plan = Compute(rulesetIR(weakened), sameLive)
+	if a := findAction(plan, "repo_ruleset", "update_repo_ruleset", "main"); a == nil || a.Risk != RiskDestructive {
+		t.Fatalf("enforcement weakening must be DESTRUCTIVE: %+v", a)
+	}
+	// active -> evaluate is also DESTRUCTIVE.
+	evaluated := osdiconfig.CanonicalizeRepoRuleset(desired)
+	evaluated.Enforcement = "evaluate"
+	plan = Compute(rulesetIR(evaluated), sameLive)
+	if a := findAction(plan, "repo_ruleset", "update_repo_ruleset", "main"); a == nil || a.Risk != RiskDestructive {
+		t.Fatalf("active->evaluate must be DESTRUCTIVE: %+v", a)
+	}
+
+	// deletion turned off is DESTRUCTIVE.
+	noDeletion := osdiconfig.CanonicalizeRepoRuleset(desired)
+	noDeletion.Rules.Deletion = false
+	plan = Compute(rulesetIR(noDeletion), sameLive)
+	if a := findAction(plan, "repo_ruleset", "update_repo_ruleset", "main"); a == nil || a.Risk != RiskDestructive {
+		t.Fatalf("disabling deletion must be DESTRUCTIVE: %+v", a)
+	}
+
+	// non_fast_forward turned off is DESTRUCTIVE.
+	noNFF := osdiconfig.CanonicalizeRepoRuleset(desired)
+	noNFF.Rules.NonFastForward = false
+	plan = Compute(rulesetIR(noNFF), sameLive)
+	if a := findAction(plan, "repo_ruleset", "update_repo_ruleset", "main"); a == nil || a.Risk != RiskDestructive {
+		t.Fatalf("disabling non_fast_forward must be DESTRUCTIVE: %+v", a)
+	}
+
+	// Review count decrease is DESTRUCTIVE; increase is MODERATE.
+	fewer := osdiconfig.CanonicalizeRepoRuleset(desired)
+	fewer.Rules.PullRequest.RequiredApprovingReviewCount = 1
+	plan = Compute(rulesetIR(fewer), sameLive)
+	if a := findAction(plan, "repo_ruleset", "update_repo_ruleset", "main"); a == nil || a.Risk != RiskDestructive {
+		t.Fatalf("review count decrease must be DESTRUCTIVE: %+v", a)
+	}
+	more := osdiconfig.CanonicalizeRepoRuleset(desired)
+	more.Rules.PullRequest.RequiredApprovingReviewCount = 3
+	plan = Compute(rulesetIR(more), sameLive)
+	if a := findAction(plan, "repo_ruleset", "update_repo_ruleset", "main"); a == nil || a.Risk != RiskModerate {
+		t.Fatalf("review count increase must be MODERATE: %+v", a)
+	}
+
+	// Undeclared live rulesets are informational unmanaged only.
+	unmanagedLive := liveBase()
+	lr = unmanagedLive.Repos["engine"]
+	lr.Rulesets = map[string]github.RepoRulesetState{
+		"main":    {ID: 7, Ruleset: osdiconfig.CanonicalizeRepoRuleset(desired)},
+		"stale":   {ID: 8, Ruleset: osdiconfig.RepoRuleset{Name: "stale", Target: "branch", Enforcement: "active"}},
+		"legacy2": {ID: 9, Ruleset: osdiconfig.RepoRuleset{Name: "legacy2", Target: "tag", Enforcement: "disabled"}},
+	}
+	unmanagedLive.Repos["engine"] = lr
+	plan = Compute(ir, unmanagedLive)
+	if a := findAction(plan, "repo_ruleset", "unmanaged_ruleset", "legacy2"); a == nil || a.Risk != RiskUnmanaged {
+		t.Fatalf("expected unmanaged legacy2 ruleset: %+v", plan.Actions)
+	}
+	if a := findAction(plan, "repo_ruleset", "unmanaged_ruleset", "stale"); a == nil || a.Risk != RiskUnmanaged {
+		t.Fatalf("expected unmanaged stale ruleset: %+v", plan.Actions)
+	}
+	for _, action := range plan.Actions {
+		if action.Op == "update_repo_ruleset" || action.Op == "create_repo_ruleset" || action.Op == "delete_repo_ruleset" {
+			t.Fatalf("unmanaged ruleset must never be modified or deleted: %+v", action)
+		}
+	}
+}
+
+func TestRulesetWarningsPropagatedAndUnavailableSkipsDiff(t *testing.T) {
+	desired := osdiconfig.RepoRuleset{Name: "main", Target: "branch", Enforcement: "active", Include: []string{"~DEFAULT_BRANCH"}}
+	live := liveBase()
+	lr := live.Repos["engine"]
+	lr.Rulesets = map[string]github.RepoRulesetState{}
+	lr.RulesetsUnavailable = true
+	live.Repos["engine"] = lr
+	live.Warnings = []string{"rulesets forbidden for acme-core/engine"}
+	plan := Compute(rulesetIR(desired), live)
+	if len(plan.Warnings) == 0 || !strings.Contains(plan.Warnings[0], "rulesets forbidden") {
+		t.Fatalf("warnings not surfaced: %+v", plan.Warnings)
+	}
+	if a := findAction(plan, "repo_ruleset", "create_repo_ruleset", "main"); a != nil {
+		t.Fatalf("unavailable rulesets must skip ruleset diff: %+v", a)
+	}
+}
+
+func TestOrgProfileSyncPlan(t *testing.T) {
+	ir := baseIR()
+	ir.Organization.Description = "New org description"
+	ir.Organization.Website = "https://new.acme.dev"
+	live := liveBase()
+	live.OrgProfile = github.OrgProfileState{
+		Name:        "Old Name",
+		Description: "Old org description",
+		Blog:        "https://old.acme.dev",
+	}
+	plan := Compute(ir, live)
+	display := findAction(plan, "org_profile", "update_org_profile", "display_name")
+	if display == nil || display.Risk != RiskSafe || display.Target != "acme-core" {
+		t.Fatalf("display_name action wrong: %+v", display)
+	}
+	if display.Args["field"] != "name" || display.Args["value"] != ir.Organization.DisplayName {
+		t.Fatalf("display_name args = %+v", display.Args)
+	}
+	desc := findAction(plan, "org_profile", "update_org_profile", "description")
+	if desc == nil || desc.Risk != RiskSafe || desc.Args["field"] != "description" || desc.Args["value"] != "New org description" {
+		t.Fatalf("description action wrong: %+v", desc)
+	}
+	website := findAction(plan, "org_profile", "update_org_profile", "website")
+	if website == nil || website.Risk != RiskSafe || website.Args["field"] != "blog" || website.Args["value"] != "https://new.acme.dev" {
+		t.Fatalf("website action wrong: %+v", website)
+	}
+	// Matching profile emits nothing; empty desired fields never emit.
+	matching := liveBase()
+	matching.OrgProfile = github.OrgProfileState{Name: ir.Organization.DisplayName}
+	plan = Compute(ir, matching)
+	if a := findAction(plan, "org_profile", "update_org_profile", "display_name"); a != nil {
+		t.Fatalf("matching display_name must not emit: %+v", a)
+	}
+	// Unavailable org profile skips sync.
+	unavailable := liveBase()
+	unavailable.OrgProfileUnavailable = true
+	plan = Compute(ir, unavailable)
+	if a := findAction(plan, "org_profile", "update_org_profile", ""); a != nil {
+		t.Fatalf("unavailable org profile must skip sync: %+v", a)
+	}
+}
+
+func TestTeamDescriptionSyncPlan(t *testing.T) {
+	ir := baseIR()
+	live := liveBase()
+	// sig-runtime already matches ("Runtime"); change live description to drift.
+	liveTeam := live.Teams["sig-runtime"]
+	liveTeam.Description = "Old team description"
+	live.Teams["sig-runtime"] = liveTeam
+	plan := Compute(ir, live)
+	a := findAction(plan, "team", "update_team_description", "sig-runtime")
+	if a == nil || a.Risk != RiskSafe || a.Args["description"] != "Runtime" {
+		t.Fatalf("update_team_description wrong: %+v", a)
+	}
+	if a := findAction(plan, "team", "update_team_description", "ops"); a != nil {
+		t.Fatalf("matching description must not emit: %+v", a)
+	}
+
+	// New team create carries description in args.
+	createLive := liveBase()
+	delete(createLive.Teams, "ops")
+	plan = Compute(ir, createLive)
+	create := findAction(plan, "team", "create_team", "ops")
+	if create == nil || create.Args["description"] != "Ops" {
+		t.Fatalf("create_team must carry description: %+v", create)
+	}
+}
+
+func TestFilterTargets(t *testing.T) {
+	plan := &Plan{
+		Org:      "acme-core",
+		Warnings: []string{"warn"},
+		Actions: []Action{
+			{Resource: "repo_setting", Target: "acme-core/engine", Op: "update_repo_field", Key: "description", Risk: RiskSafe, Args: map[string]any{"repo": "engine"}},
+			{Resource: "repo_ruleset", Target: "acme-core/engine", Op: "create_repo_ruleset", Key: "main", Risk: RiskModerate, Args: map[string]any{"repo": "engine"}},
+			{Resource: "repo_setting", Target: "acme-core/cli", Op: "update_repo_field", Key: "description", Risk: RiskSafe, Args: map[string]any{"repo": "cli"}},
+			{Resource: "team", Target: "acme-core/sig-runtime", Op: "update_team_description", Key: "sig-runtime", Risk: RiskSafe, Args: map[string]any{"slug": "sig-runtime"}},
+			{Resource: "team_member", Target: "acme-core/sig-runtime/alice", Op: "add_team_member", Key: "sig-runtime/alice", Risk: RiskModerate, Args: map[string]any{"slug": "sig-runtime", "login": "alice"}},
+			{Resource: "repo_team_permission", Target: "acme-core/engine", Op: "add_repo_team_permission", Key: "sig-runtime", Risk: RiskModerate, Args: map[string]any{"repo": "engine", "slug": "sig-runtime"}},
+			{Resource: "org_profile", Target: "acme-core", Op: "update_org_profile", Key: "description", Risk: RiskSafe, Args: map[string]any{"field": "description", "value": "x"}},
+			{Resource: "org_member", Target: "acme-core/alice", Op: "add_org_member", Key: "alice", Risk: RiskModerate, Args: map[string]any{"login": "alice"}},
+		},
+	}
+	// repo:<name> matches all repo-scoped actions for that repo, case-insensitive.
+	filtered, err := plan.FilterTargets([]string{"REPO:Engine"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(filtered.Actions) != 3 {
+		t.Fatalf("repo filter actions = %+v", filtered.Actions)
+	}
+	for _, a := range filtered.Actions {
+		if !strings.Contains(a.Target, "engine") {
+			t.Fatalf("repo filter leaked action: %+v", a)
+		}
+	}
+	if len(filtered.Warnings) != 1 {
+		t.Fatalf("warnings lost: %+v", filtered.Warnings)
+	}
+	// team:<slug> matches team + team_member for that slug.
+	filtered, err = plan.FilterTargets([]string{"team:sig-runtime"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(filtered.Actions) != 2 {
+		t.Fatalf("team filter actions = %+v", filtered.Actions)
+	}
+	// Resource type filters and multiple repeatable targets.
+	filtered, err = plan.FilterTargets([]string{"repo_ruleset", "org_profile", "org_member"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(filtered.Actions) != 3 {
+		t.Fatalf("resource filter actions = %+v", filtered.Actions)
+	}
+	filtered, err = plan.FilterTargets([]string{"repo:cli", "team:sig-runtime"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(filtered.Actions) != 3 {
+		t.Fatalf("multi target filter actions = %+v", filtered.Actions)
+	}
+	// Malformed/unknown targets error.
+	for _, bad := range []string{"", "repo:", "team:", "unknown:thing", "bogus", "repo:has space"} {
+		if _, err := plan.FilterTargets([]string{bad}); err == nil {
+			t.Fatalf("expected error for target %q", bad)
+		}
+	}
+	// Original plan must not be mutated.
+	if len(plan.Actions) != 8 {
+		t.Fatalf("original plan mutated: %d", len(plan.Actions))
+	}
+}
+
+func TestApplyRulesetOrgProfileTeamDescriptionAndProgress(t *testing.T) {
+	rs := osdiconfig.RepoRuleset{
+		Name: "main", Target: "branch", Enforcement: "active",
+		Include: []string{"~DEFAULT_BRANCH"}, Exclude: []string{}, BypassActors: []osdiconfig.RulesetBypassActor{},
+		Rules: osdiconfig.RulesetRules{Deletion: true},
+	}
+	plan := &Plan{Org: "acme-core", Actions: []Action{
+		{Resource: "org_profile", Target: "acme-core", Op: "update_org_profile", Key: "display_name", Risk: RiskSafe, Summary: "org name", Args: map[string]any{"field": "name", "value": "Acme"}},
+		{Resource: "org_profile", Target: "acme-core", Op: "update_org_profile", Key: "description", Risk: RiskSafe, Summary: "org desc", Args: map[string]any{"field": "description", "value": "Desc"}},
+		{Resource: "org_profile", Target: "acme-core", Op: "update_org_profile", Key: "website", Risk: RiskSafe, Summary: "org site", Args: map[string]any{"field": "blog", "value": "https://acme.dev"}},
+		{Resource: "team", Target: "acme-core/sig", Op: "create_team", Risk: RiskModerate, Summary: "create", Args: map[string]any{"slug": "sig", "privacy": "closed", "parent": "", "description": "SIG desc"}},
+		{Resource: "team", Target: "acme-core/sig", Op: "update_team_privacy", Risk: RiskModerate, Summary: "privacy", Args: map[string]any{"slug": "sig", "privacy": "secret"}},
+		{Resource: "team", Target: "acme-core/sig", Op: "update_team_description", Risk: RiskSafe, Summary: "desc", Args: map[string]any{"slug": "sig", "description": "New desc", "privacy": "secret"}},
+		{Resource: "repo_ruleset", Target: "acme-core/engine", Op: "create_repo_ruleset", Key: "main", Risk: RiskModerate, Summary: "create rs", Args: map[string]any{"repo": "engine", "ruleset": rs}},
+		{Resource: "repo_ruleset", Target: "acme-core/engine", Op: "update_repo_ruleset", Key: "main", Risk: RiskModerate, Summary: "update rs", Args: map[string]any{"repo": "engine", "ruleset": rs, "id": int64(9)}},
+	}}
+	f := &fakeApplier{}
+	var steps []string
+	n, err := ApplyWithProgress(context.Background(), plan, f, func(index, total int, a Action, stepErr error) {
+		if stepErr != nil {
+			steps = append(steps, fmt.Sprintf("%d/%d ERR %s", index, total, a.Op))
+			return
+		}
+		steps = append(steps, fmt.Sprintf("%d/%d OK %s", index, total, a.Op))
+	})
+	if err != nil {
+		t.Fatalf("ApplyWithProgress: %v", err)
+	}
+	if n != 8 {
+		t.Fatalf("applied = %d calls=%v", n, f.calls)
+	}
+	if len(steps) != 8 || steps[0] != "1/8 OK create_team" {
+		t.Fatalf("progress steps = %v", steps)
+	}
+	// 3 org profile actions grouped into one PATCH-style call.
+	orgCalls := 0
+	teamCalls := 0
+	for _, c := range f.calls {
+		if strings.HasPrefix(c, "update_org_profile acme-core") {
+			orgCalls++
+			if !strings.Contains(c, "blog=https://acme.dev") || !strings.Contains(c, "description=Desc") || !strings.Contains(c, "name=Acme") {
+				t.Fatalf("org profile group wrong: %s", c)
+			}
+		}
+		if strings.HasPrefix(c, "update_team sig") {
+			teamCalls++
+			if !strings.Contains(c, "privacy=secret") || !strings.Contains(c, "description=New desc") {
+				t.Fatalf("team update group wrong: %s", c)
+			}
+		}
+	}
+	if orgCalls != 1 {
+		t.Fatalf("expected 1 grouped org profile call, calls=%v", f.calls)
+	}
+	if teamCalls != 1 {
+		t.Fatalf("expected 1 grouped team update call, calls=%v", f.calls)
+	}
+	joined := strings.Join(f.calls, " | ")
+	if !strings.Contains(joined, "create_team sig parent= description=SIG desc") {
+		t.Fatalf("create_team description missing: %s", joined)
+	}
+	if !strings.Contains(joined, "create_repo_ruleset engine main") || !strings.Contains(joined, "update_repo_ruleset engine main id=9") {
+		t.Fatalf("ruleset calls missing: %s", joined)
+	}
+
+	// Progress reports the failing step and stops partial application.
+	failPlan := &Plan{Org: "acme-core", Actions: []Action{
+		{Resource: "team", Target: "acme-core/alpha", Op: "create_team", Risk: RiskModerate, Summary: "a", Args: map[string]any{"slug": "alpha", "privacy": "closed", "parent": "", "description": ""}},
+		{Resource: "repo", Target: "acme-core/b", Op: "create_repo", Risk: RiskModerate, Summary: "b", Args: map[string]any{"repo": "b"}},
+		{Resource: "repo_setting", Target: "acme-core/c", Op: "update_repo_field", Risk: RiskSafe, Summary: "c", Args: map[string]any{"repo": "c", "field": "description", "value": "x"}},
+	}}
+	failFake := &fakeApplier{failOn: "create_repo b"}
+	var failSteps []string
+	applied, err := ApplyWithProgress(context.Background(), failPlan, failFake, func(index, total int, a Action, stepErr error) {
+		if stepErr != nil {
+			failSteps = append(failSteps, fmt.Sprintf("%d/%d ERR %s", index, total, a.Op))
+		} else {
+			failSteps = append(failSteps, fmt.Sprintf("%d/%d OK %s", index, total, a.Op))
+		}
+	})
+	if err == nil || applied != 1 {
+		t.Fatalf("expected failure after 1 applied: applied=%d err=%v", applied, err)
+	}
+	if len(failSteps) != 2 || failSteps[1] != "2/3 ERR create_repo" {
+		t.Fatalf("failure progress steps = %v", failSteps)
 	}
 }

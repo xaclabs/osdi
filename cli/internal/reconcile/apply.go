@@ -10,18 +10,20 @@ import (
 	"sort"
 	"strings"
 
+	osdiconfig "github.com/xaclabs/osdi/cli/internal/config"
 	"github.com/xaclabs/osdi/cli/internal/github"
 	"github.com/xaclabs/osdi/cli/internal/output"
 )
 
 // Applier is the mutating GitHub API surface used by apply.
 type Applier interface {
-	CreateTeam(ctx context.Context, org, slug, privacy, parentSlug string) error
-	UpdateTeam(ctx context.Context, org, slug, privacy, parentSlug string, parentChanged bool) error
+	CreateTeam(ctx context.Context, org, slug, privacy, parentSlug, description string) error
+	UpdateTeam(ctx context.Context, org, slug, privacy, parentSlug string, parentChanged bool, description string) error
 	SetTeamMembership(ctx context.Context, org, slug, login, role string) error
 	RemoveTeamMembership(ctx context.Context, org, slug, login string) error
 	SetOrgMembership(ctx context.Context, org, login, role string) error
 	RemoveOrgMembership(ctx context.Context, org, login string) error
+	UpdateOrgProfile(ctx context.Context, org string, fields map[string]any) error
 	CreateRepo(ctx context.Context, org, name, description, homepage string) error
 	UpdateRepo(ctx context.Context, org, repo string, fields map[string]any) error
 	SetTopics(ctx context.Context, org, repo string, topics []string) error
@@ -30,6 +32,8 @@ type Applier interface {
 	CreateLabel(ctx context.Context, org, repo, name, color, description string) error
 	UpdateLabel(ctx context.Context, org, repo, name, color, description string) error
 	DeleteLabel(ctx context.Context, org, repo, name string) error
+	CreateRepoRuleset(ctx context.Context, org, repo string, ruleset osdiconfig.RepoRuleset) error
+	UpdateRepoRuleset(ctx context.Context, org, repo string, id int64, ruleset osdiconfig.RepoRuleset) error
 }
 
 var _ Applier = (*github.Client)(nil)
@@ -119,6 +123,12 @@ func PromptConfirmation(p *Plan, in io.Reader, out io.Writer) (bool, error) {
 
 // Apply executes all non-unmanaged actions in a safe dependency order.
 func Apply(ctx context.Context, p *Plan, applier Applier) (int, error) {
+	return ApplyWithProgress(ctx, p, applier, nil)
+}
+
+// ApplyWithProgress executes all non-unmanaged actions in a safe dependency
+// order and invokes onStep after each action (or for the failed action).
+func ApplyWithProgress(ctx context.Context, p *Plan, applier Applier, onStep func(index, total int, action Action, err error)) (int, error) {
 	if p == nil {
 		return 0, nil
 	}
@@ -138,12 +148,24 @@ func Apply(ctx context.Context, p *Plan, applier Applier) (int, error) {
 	})
 	actions = orderCreateTeams(actions)
 	groups := groupActions(actions)
+	total := len(actions)
 	applied := 0
+	step := 0
 	for _, group := range groups {
 		if err := applyGroup(ctx, p.Org, applier, group); err != nil {
 			first := group[0]
+			step++
+			if onStep != nil {
+				onStep(step, total, first, err)
+			}
 			return applied, fmt.Errorf("applied %d of %d change(s) before failure: apply %s %s (%s): %w",
 				applied, len(actions), first.Resource, first.Target, first.Op, err)
+		}
+		for _, a := range group {
+			step++
+			if onStep != nil {
+				onStep(step, total, a, nil)
+			}
 		}
 		applied += len(group)
 	}
@@ -234,6 +256,36 @@ func argBool(args map[string]any, key string) bool {
 	return false
 }
 
+func argInt64(args map[string]any, key string) int64 {
+	if args == nil {
+		return 0
+	}
+	switch v := args[key].(type) {
+	case int64:
+		return v
+	case int:
+		return int64(v)
+	case float64:
+		return int64(v)
+	}
+	return 0
+}
+
+func argRuleset(args map[string]any) osdiconfig.RepoRuleset {
+	if args == nil {
+		return osdiconfig.RepoRuleset{}
+	}
+	switch v := args["ruleset"].(type) {
+	case osdiconfig.RepoRuleset:
+		return v
+	case *osdiconfig.RepoRuleset:
+		if v != nil {
+			return *v
+		}
+	}
+	return osdiconfig.RepoRuleset{}
+}
+
 func repoKeyForAction(a Action) string {
 	if r := argString(a.Args, "repo"); r != "" {
 		return strings.ToLower(r)
@@ -251,6 +303,7 @@ func groupActions(actions []Action) [][]Action {
 	var groups [][]Action
 	repoGroup := map[string]int{}
 	teamGroup := map[string]int{}
+	orgProfileGroup := -1
 	for _, a := range actions {
 		switch a.Op {
 		case "update_repo_field", "update_repo_setting":
@@ -261,13 +314,20 @@ func groupActions(actions []Action) [][]Action {
 			}
 			repoGroup[key] = len(groups)
 			groups = append(groups, []Action{a})
-		case "update_team_privacy", "update_team_parent":
+		case "update_team_privacy", "update_team_parent", "update_team_description":
 			key := github.NormalizeSlug(argString(a.Args, "slug"))
 			if idx, ok := teamGroup[key]; ok {
 				groups[idx] = append(groups[idx], a)
 				continue
 			}
 			teamGroup[key] = len(groups)
+			groups = append(groups, []Action{a})
+		case "update_org_profile":
+			if orgProfileGroup >= 0 {
+				groups[orgProfileGroup] = append(groups[orgProfileGroup], a)
+				continue
+			}
+			orgProfileGroup = len(groups)
 			groups = append(groups, []Action{a})
 		default:
 			groups = append(groups, []Action{a})
@@ -299,21 +359,35 @@ func applyGroup(ctx context.Context, org string, applier Applier, group []Action
 			}
 		}
 		return applier.UpdateRepo(ctx, org, argString(first.Args, "repo"), fields)
-	case "update_team_privacy", "update_team_parent":
+	case "update_team_privacy", "update_team_parent", "update_team_description":
 		slug := argString(first.Args, "slug")
 		privacy := ""
 		parent := ""
 		parentChanged := false
+		description := ""
 		for _, a := range group {
 			if p := argString(a.Args, "privacy"); p != "" {
 				privacy = p
+			}
+			if p := argString(a.Args, "description"); p != "" {
+				description = p
 			}
 			if a.Op == "update_team_parent" {
 				parent = argString(a.Args, "parent")
 				parentChanged = argBool(a.Args, "parentChanged")
 			}
 		}
-		return applier.UpdateTeam(ctx, org, slug, privacy, parent, parentChanged)
+		return applier.UpdateTeam(ctx, org, slug, privacy, parent, parentChanged, description)
+	case "update_org_profile":
+		fields := map[string]any{}
+		for _, a := range group {
+			field := argString(a.Args, "field")
+			if field == "" {
+				continue
+			}
+			fields[field] = argString(a.Args, "value")
+		}
+		return applier.UpdateOrgProfile(ctx, org, fields)
 	}
 	for _, a := range group {
 		if err := applyOne(ctx, org, applier, a); err != nil {
@@ -327,8 +401,10 @@ func actionPriority(a Action) int {
 	switch a.Op {
 	case "create_team":
 		return 10
-	case "update_team_privacy", "update_team_parent":
+	case "update_team_privacy", "update_team_parent", "update_team_description":
 		return 20
+	case "update_org_profile":
+		return 45
 	case "create_repo":
 		return 30
 	case "unarchive_repo":
@@ -341,6 +417,8 @@ func actionPriority(a Action) int {
 		return 55
 	case "add_repo_team_permission", "upgrade_repo_team_permission":
 		return 60
+	case "create_repo_ruleset", "update_repo_ruleset":
+		return 62
 	case "delete_repo_label":
 		return 70
 	case "remove_repo_team_permission", "downgrade_repo_team_permission":
@@ -360,11 +438,11 @@ func applyOne(ctx context.Context, org string, applier Applier, a Action) error 
 	bl := func(key string) bool { return argBool(args, key) }
 	switch a.Op {
 	case "create_team":
-		return applier.CreateTeam(ctx, org, str("slug"), str("privacy"), str("parent"))
-	case "update_team_privacy":
-		return applier.UpdateTeam(ctx, org, str("slug"), str("privacy"), str("parent"), false)
+		return applier.CreateTeam(ctx, org, str("slug"), str("privacy"), str("parent"), str("description"))
+	case "update_team_privacy", "update_team_description":
+		return applier.UpdateTeam(ctx, org, str("slug"), str("privacy"), str("parent"), false, str("description"))
 	case "update_team_parent":
-		return applier.UpdateTeam(ctx, org, str("slug"), str("privacy"), str("parent"), bl("parentChanged"))
+		return applier.UpdateTeam(ctx, org, str("slug"), str("privacy"), str("parent"), bl("parentChanged"), str("description"))
 	case "add_team_member", "upgrade_team_member_role", "demote_team_member_role":
 		return applier.SetTeamMembership(ctx, org, str("slug"), str("login"), str("role"))
 	case "remove_team_member":
@@ -373,8 +451,18 @@ func applyOne(ctx context.Context, org string, applier Applier, a Action) error 
 		return applier.SetOrgMembership(ctx, org, str("login"), str("role"))
 	case "remove_org_member":
 		return applier.RemoveOrgMembership(ctx, org, str("login"))
+	case "update_org_profile":
+		field := str("field")
+		if field == "" {
+			return nil
+		}
+		return applier.UpdateOrgProfile(ctx, org, map[string]any{field: str("value")})
 	case "create_repo":
 		return applier.CreateRepo(ctx, org, str("repo"), str("description"), str("homepage"))
+	case "create_repo_ruleset":
+		return applier.CreateRepoRuleset(ctx, org, str("repo"), argRuleset(args))
+	case "update_repo_ruleset":
+		return applier.UpdateRepoRuleset(ctx, org, str("repo"), argInt64(args, "id"), argRuleset(args))
 	case "update_repo_field":
 		return applier.UpdateRepo(ctx, org, str("repo"), map[string]any{str("field"): str("value")})
 	case "update_repo_setting":

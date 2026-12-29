@@ -156,10 +156,11 @@ var permissionRank = map[string]int{
 }
 
 type desiredTeam struct {
-	slug    string
-	privacy string
-	parent  string
-	roles   map[string]string
+	slug        string
+	description string
+	privacy     string
+	parent      string
+	roles       map[string]string
 }
 
 // Compute builds a deterministic plan from compiled IR and live state.
@@ -181,6 +182,7 @@ func Compute(ir *osdiconfig.IR, live *github.LiveState) *Plan {
 	if live.Members == nil {
 		live.Members = map[string]github.OrgMemberState{}
 	}
+	plan.Warnings = append(plan.Warnings, live.Warnings...)
 
 	add := func(a Action) { plan.Actions = append(plan.Actions, a) }
 
@@ -252,6 +254,31 @@ func Compute(ir *osdiconfig.IR, live *github.LiveState) *Plan {
 		}
 	}
 
+	// ---- Organization profile (display_name, description, website) ----
+	if !live.OrgProfileUnavailable {
+		profileFields := []struct {
+			yamlField string
+			apiField  string
+			desired   string
+			live      string
+		}{
+			{"display_name", "name", ir.Organization.DisplayName, live.OrgProfile.Name},
+			{"description", "description", ir.Organization.Description, live.OrgProfile.Description},
+			{"website", "blog", ir.Organization.Website, live.OrgProfile.Blog},
+		}
+		for _, f := range profileFields {
+			if f.desired == "" || f.desired == f.live {
+				continue
+			}
+			add(Action{
+				Resource: "org_profile", Target: ir.GitHubOrg, Op: "update_org_profile", Key: f.yamlField,
+				Risk: RiskSafe, Summary: fmt.Sprintf("update organization %s", f.yamlField),
+				Before: f.live, After: f.desired,
+				Args: map[string]any{"field": f.apiField, "value": f.desired},
+			})
+		}
+	}
+
 	// ---- Teams from groups with github_team blocks ----
 	desiredTeams := map[string]*desiredTeam{}
 	var teamSlugOrder []string
@@ -270,10 +297,11 @@ func Compute(ir *osdiconfig.IR, live *github.LiveState) *Plan {
 				privacy = "closed"
 			}
 			dt = &desiredTeam{
-				slug:    slug,
-				privacy: privacy,
-				parent:  github.NormalizeSlug(g.GitHubTeam.ParentTeam),
-				roles:   map[string]string{},
+				slug:        slug,
+				description: g.Description,
+				privacy:     privacy,
+				parent:      github.NormalizeSlug(g.GitHubTeam.ParentTeam),
+				roles:       map[string]string{},
 			}
 			desiredTeams[slug] = dt
 			teamSlugOrder = append(teamSlugOrder, slug)
@@ -314,7 +342,7 @@ func Compute(ir *osdiconfig.IR, live *github.LiveState) *Plan {
 				Risk:    RiskModerate,
 				Summary: fmt.Sprintf("create team %s (privacy=%s, parent=%s)", slug, dt.privacy, parentLabel),
 				Before:  "", After: dt.privacy,
-				Args: map[string]any{"slug": slug, "privacy": dt.privacy, "parent": dt.parent},
+				Args: map[string]any{"slug": slug, "privacy": dt.privacy, "parent": dt.parent, "description": dt.description},
 			})
 		} else {
 			curPrivacy := github.NormalizeSlug(liveTeam.Privacy)
@@ -347,6 +375,17 @@ func Compute(ir *osdiconfig.IR, live *github.LiveState) *Plan {
 					Args: map[string]any{
 						"slug": slug, "parent": dt.parent, "parentChanged": true, "beforeParent": curParent,
 						"privacy": dt.privacy,
+					},
+				})
+			}
+			if strings.TrimSpace(dt.description) != "" && dt.description != liveTeam.Description {
+				add(Action{
+					Resource: "team", Target: targetTeam(slug), Op: "update_team_description", Key: slug,
+					Risk: RiskSafe, Summary: fmt.Sprintf("update team %s description", slug),
+					Before: liveTeam.Description, After: dt.description,
+					Args: map[string]any{
+						"slug": slug, "description": dt.description, "privacy": dt.privacy,
+						"parent": dt.parent, "parentChanged": false,
 					},
 				})
 			}
@@ -643,6 +682,64 @@ func Compute(ir *osdiconfig.IR, live *github.LiveState) *Plan {
 				})
 			}
 		}
+		// Repository rulesets (managed by name; unmanaged rulesets are informational only).
+		if !liveRepo.RulesetsUnavailable {
+			desiredRulesets := append([]osdiconfig.RepoRuleset{}, repo.Rulesets...)
+			sort.SliceStable(desiredRulesets, func(i, j int) bool {
+				return strings.ToLower(desiredRulesets[i].Name) < strings.ToLower(desiredRulesets[j].Name)
+			})
+			desiredRulesetKeys := map[string]bool{}
+			for _, rs := range desiredRulesets {
+				rs = osdiconfig.CanonicalizeRepoRuleset(rs)
+				key := strings.ToLower(strings.TrimSpace(rs.Name))
+				if key == "" {
+					continue
+				}
+				desiredRulesetKeys[key] = true
+				liveEntry, found := liveRepo.Rulesets[key]
+				if !found {
+					add(Action{
+						Resource: "repo_ruleset", Target: fullName, Op: "create_repo_ruleset", Key: rs.Name,
+						Risk: RiskModerate, Summary: fmt.Sprintf("create repository ruleset %s (target=%s, enforcement=%s)", rs.Name, rs.Target, rs.Enforcement),
+						Before: "", After: fmt.Sprintf("target=%s enforcement=%s", rs.Target, rs.Enforcement),
+						Args: map[string]any{"repo": repoArg, "ruleset": rs},
+					})
+					continue
+				}
+				if osdiconfig.EqualRepoRulesets(liveEntry.Ruleset, rs) {
+					continue
+				}
+				risk := rulesetUpdateRisk(liveEntry.Ruleset, rs)
+				add(Action{
+					Resource: "repo_ruleset", Target: fullName, Op: "update_repo_ruleset", Key: rs.Name,
+					Risk: risk, Summary: fmt.Sprintf("update repository ruleset %s", rs.Name),
+					Before: fmt.Sprintf("target=%s enforcement=%s", liveEntry.Ruleset.Target, liveEntry.Ruleset.Enforcement),
+					After:  fmt.Sprintf("target=%s enforcement=%s", rs.Target, rs.Enforcement),
+					Args:   map[string]any{"repo": repoArg, "ruleset": rs, "id": liveEntry.ID},
+				})
+			}
+			liveRulesetKeys := make([]string, 0, len(liveRepo.Rulesets))
+			for key := range liveRepo.Rulesets {
+				liveRulesetKeys = append(liveRulesetKeys, key)
+			}
+			sort.Strings(liveRulesetKeys)
+			for _, key := range liveRulesetKeys {
+				if desiredRulesetKeys[key] {
+					continue
+				}
+				liveEntry := liveRepo.Rulesets[key]
+				name := liveEntry.Ruleset.Name
+				if name == "" {
+					name = key
+				}
+				add(Action{
+					Resource: "repo_ruleset", Target: fullName, Op: "unmanaged_ruleset", Key: name,
+					Risk:    RiskUnmanaged,
+					Summary: fmt.Sprintf("unmanaged ruleset %s (not declared in OSDI YAML; left untouched)", name),
+					Before:  liveEntry.Ruleset.Enforcement, After: liveEntry.Ruleset.Enforcement,
+				})
+			}
+		}
 	}
 	// Unmanaged live repositories (informational only; never modified/deleted).
 	liveRepoKeys := make([]string, 0, len(live.Repos))
@@ -674,6 +771,118 @@ func Compute(ir *osdiconfig.IR, live *github.LiveState) *Plan {
 		})
 	}
 	return plan
+}
+
+func rulesetUpdateRisk(live, desired osdiconfig.RepoRuleset) Risk {
+	live = osdiconfig.CanonicalizeRepoRuleset(live)
+	desired = osdiconfig.CanonicalizeRepoRuleset(desired)
+	if osdiconfig.RulesetEnforcementRank(desired.Enforcement) < osdiconfig.RulesetEnforcementRank(live.Enforcement) {
+		return RiskDestructive
+	}
+	if live.Rules.Deletion && !desired.Rules.Deletion {
+		return RiskDestructive
+	}
+	if live.Rules.NonFastForward && !desired.Rules.NonFastForward {
+		return RiskDestructive
+	}
+	if osdiconfig.RulesetReviewCount(desired) < osdiconfig.RulesetReviewCount(live) {
+		return RiskDestructive
+	}
+	return RiskModerate
+}
+
+var targetResourceTypes = map[string]bool{
+	"repo": true, "repo_ruleset": true, "repo_label": true, "repo_setting": true,
+	"repo_topic": true, "repo_team_permission": true, "team": true, "team_member": true,
+	"org_profile": true, "org_member": true,
+}
+
+// FilterTargets returns a copy of the plan containing only actions matching
+// the requested --target filters. Targets are case-insensitive and support
+// repo:<name>, team:<slug>, org_profile, org_member, or a resource type.
+func (p *Plan) FilterTargets(targets []string) (*Plan, error) {
+	if p == nil {
+		return nil, nil
+	}
+	if len(targets) == 0 {
+		out := &Plan{Org: p.Org, Warnings: append([]string{}, p.Warnings...)}
+		out.Actions = append(out.Actions, p.Actions...)
+		return out, nil
+	}
+	matchers := make([]func(Action) bool, 0, len(targets))
+	for _, rawTarget := range targets {
+		token := strings.ToLower(strings.TrimSpace(rawTarget))
+		if token == "" {
+			return nil, fmt.Errorf("invalid --target %q: target must not be empty", rawTarget)
+		}
+		switch {
+		case strings.HasPrefix(token, "repo:"):
+			name := strings.TrimSpace(token[len("repo:"):])
+			if name == "" || strings.ContainsAny(name, " \t\r\n") {
+				return nil, fmt.Errorf("invalid --target %q: expected repo:<name>", rawTarget)
+			}
+			matchers = append(matchers, func(a Action) bool { return actionMatchesRepo(a, name) })
+		case strings.HasPrefix(token, "team:"):
+			slug := strings.TrimSpace(token[len("team:"):])
+			if slug == "" || strings.ContainsAny(slug, " \t\r\n") {
+				return nil, fmt.Errorf("invalid --target %q: expected team:<slug>", rawTarget)
+			}
+			matchers = append(matchers, func(a Action) bool { return actionMatchesTeam(a, slug) })
+		case strings.Contains(token, ":"):
+			return nil, fmt.Errorf("invalid --target %q: unknown target prefix (expected repo:<name>, team:<slug>, org_profile, org_member, or a resource type)", rawTarget)
+		case targetResourceTypes[token]:
+			resource := token
+			matchers = append(matchers, func(a Action) bool { return strings.EqualFold(a.Resource, resource) })
+		default:
+			return nil, fmt.Errorf("invalid --target %q: unknown target or resource type", rawTarget)
+		}
+	}
+	out := &Plan{Org: p.Org, Warnings: append([]string{}, p.Warnings...)}
+	for _, a := range p.Actions {
+		for _, matches := range matchers {
+			if matches(a) {
+				out.Actions = append(out.Actions, a)
+				break
+			}
+		}
+	}
+	return out, nil
+}
+
+func actionMatchesRepo(a Action, target string) bool {
+	if a.Resource != "repo" && !strings.HasPrefix(a.Resource, "repo_") {
+		return false
+	}
+	target = strings.ToLower(target)
+	if strings.Contains(target, "/") {
+		return strings.EqualFold(a.Target, target)
+	}
+	if repoKeyForAction(a) == target {
+		return true
+	}
+	return a.Resource == "repo" && strings.EqualFold(a.Key, target)
+}
+
+func actionMatchesTeam(a Action, targetSlug string) bool {
+	if a.Resource != "team" && a.Resource != "team_member" {
+		return false
+	}
+	targetSlug = github.NormalizeSlug(targetSlug)
+	slug := github.NormalizeSlug(argString(a.Args, "slug"))
+	if slug == "" {
+		if a.Resource == "team" {
+			if idx := strings.LastIndex(a.Target, "/"); idx >= 0 {
+				slug = github.NormalizeSlug(a.Target[idx+1:])
+			} else {
+				slug = github.NormalizeSlug(a.Target)
+			}
+		} else if idx := strings.Index(a.Key, "/"); idx >= 0 {
+			slug = github.NormalizeSlug(a.Key[:idx])
+		} else {
+			slug = github.NormalizeSlug(a.Key)
+		}
+	}
+	return slug == targetSlug
 }
 
 func normalizeColor(c string) string {

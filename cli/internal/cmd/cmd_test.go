@@ -659,3 +659,152 @@ func TestInitCLI(t *testing.T) {
 		t.Fatalf("validate scaffold: %v", err)
 	}
 }
+
+func TestPlanApplyTargetOnlySafeAndProgress(t *testing.T) {
+	var mu sync.Mutex
+	failOther := false
+	coreDesc := "old core"
+	otherDesc := "old other"
+	corePatches := []map[string]any{}
+	otherPatches := []map[string]any{}
+	ghSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		mu.Lock()
+		cd, od, fail := coreDesc, otherDesc, failOther
+		mu.Unlock()
+		repoJSON := func(name, desc string) map[string]any {
+			return map[string]any{
+				"name": name, "full_name": "acme/" + name, "private": false, "description": desc, "homepage": "",
+				"topics": []string{}, "archived": false,
+				"has_issues": true, "has_discussions": false, "has_wiki": false, "has_projects": false,
+				"allow_squash_merge": true, "allow_merge_commit": false, "allow_rebase_merge": true, "delete_branch_on_merge": true,
+			}
+		}
+		switch {
+		case r.URL.Path == "/user":
+			w.Header().Set("X-OAuth-Scopes", "admin:org, repo")
+			_, _ = w.Write([]byte(`{"login":"tester"}`))
+		case r.URL.Path == "/orgs/acme" && r.Method == http.MethodGet:
+			_, _ = w.Write([]byte(`{"login":"acme","name":"acme","description":"","blog":""}`))
+		case r.URL.Path == "/orgs/acme/teams":
+			_, _ = w.Write([]byte(`[]`))
+		case r.URL.Path == "/orgs/acme/repos":
+			_ = json.NewEncoder(w).Encode([]map[string]any{repoJSON("core", cd), repoJSON("other", od)})
+		case r.URL.Path == "/repos/acme/core" && r.Method == http.MethodGet:
+			_ = json.NewEncoder(w).Encode(repoJSON("core", cd))
+		case r.URL.Path == "/repos/acme/other" && r.Method == http.MethodGet:
+			_ = json.NewEncoder(w).Encode(repoJSON("other", od))
+		case r.URL.Path == "/repos/acme/core/teams" || r.URL.Path == "/repos/acme/other/teams":
+			_, _ = w.Write([]byte(`[]`))
+		case r.URL.Path == "/repos/acme/core/labels" || r.URL.Path == "/repos/acme/other/labels":
+			_, _ = w.Write([]byte(`[]`))
+		case r.URL.Path == "/repos/acme/core/rulesets" || r.URL.Path == "/repos/acme/other/rulesets":
+			_, _ = w.Write([]byte(`[]`))
+		case r.URL.Path == "/repos/acme/core" && r.Method == http.MethodPatch:
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			mu.Lock()
+			corePatches = append(corePatches, body)
+			mu.Unlock()
+			_, _ = w.Write([]byte(`{}`))
+		case r.URL.Path == "/repos/acme/other" && r.Method == http.MethodPatch:
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			mu.Lock()
+			otherPatches = append(otherPatches, body)
+			mu.Unlock()
+			if fail {
+				http.Error(w, `{"message":"boom"}`, http.StatusUnprocessableEntity)
+				return
+			}
+			_, _ = w.Write([]byte(`{}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer ghSrv.Close()
+	t.Setenv("GITHUB_API_URL", ghSrv.URL)
+
+	dir := filepath.Join(t.TempDir(), ".osdi")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	yamlText := `organization:
+  github_org: acme
+repos:
+  core:
+    description: new core
+    archived: true
+  other:
+    description: new other
+`
+	if err := os.WriteFile(filepath.Join(dir, "osdi.yaml"), []byte(yamlText), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// --target repo:core filters plan to repo-scoped actions for core only.
+	out, _, err := execRoot(t, "plan", "--dir", dir, "--format", "jsonl", "--target", "repo:core", "--token", "test-token")
+	if err != nil {
+		t.Fatalf("plan --target: %v", err)
+	}
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("plan --target expected 2 actions (description + archive), got %q", out)
+	}
+	for _, line := range lines {
+		if !strings.Contains(line, "acme/core") {
+			t.Fatalf("plan --target leaked non-core action: %s", line)
+		}
+	}
+	// Unknown/malformed target syntax fails cleanly.
+	if _, _, err := execRoot(t, "plan", "--dir", dir, "--target", "bogus:nope", "--token", "test-token"); err == nil {
+		t.Fatal("expected invalid target error")
+	}
+
+	// --only-safe skips the destructive archive action and prints progress.
+	out, _, err = execRootInput(t, "y\n", "apply", "--dir", dir, "--only-safe", "--token", "test-token")
+	if err != nil {
+		t.Fatalf("apply --only-safe: %v", err)
+	}
+	if !strings.Contains(out, "Skipping 1 non-safe action(s)") {
+		t.Fatalf("missing skipped non-safe notice:\n%s", out)
+	}
+	for _, want := range []string{
+		"[1/2] ✓ [SAFE] repo_setting acme/core — update repository description",
+		"[2/2] ✓ [SAFE] repo_setting acme/other — update repository description",
+	} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("apply progress missing %q:\n%s", want, out)
+		}
+	}
+	mu.Lock()
+	if len(corePatches) != 1 || corePatches[0]["description"] != "new core" || corePatches[0]["archived"] != nil {
+		t.Fatalf("core patches = %+v", corePatches)
+	}
+	if len(otherPatches) != 1 || otherPatches[0]["description"] != "new other" {
+		t.Fatalf("other patches = %+v", otherPatches)
+	}
+	corePatches = nil
+	otherPatches = nil
+	failOther = true
+	mu.Unlock()
+
+	// Failure progress line makes partial progress explicit.
+	if _, _, err = execRootInput(t, "y\n", "apply", "--dir", dir, "--only-safe", "--target", "repo:core", "--token", "test-token"); err != nil {
+		t.Fatalf("apply --target core before reset: %v", err)
+	}
+	mu.Lock()
+	corePatches = nil
+	otherPatches = nil
+	mu.Unlock()
+	out, _, err = execRootInput(t, "y\n", "apply", "--dir", dir, "--only-safe", "--token", "test-token")
+	if err == nil {
+		t.Fatal("expected failure on other repo")
+	}
+	if !strings.Contains(out, "[2/2] ✗ [SAFE] repo_setting acme/other — update repository description:") {
+		t.Fatalf("failure progress line missing:\n%s", out)
+	}
+	if !strings.Contains(out, "Applied 1 change(s) before failure.") {
+		t.Fatalf("missing partial applied summary:\n%s", out)
+	}
+}
