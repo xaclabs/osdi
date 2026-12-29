@@ -166,8 +166,8 @@ func TestInitDefaultsToOSDICloud(t *testing.T) {
 		t.Fatal(err)
 	}
 	planText := string(planYML)
-	if !strings.Contains(planText, `run_plan: "false"`) {
-		t.Fatalf("default workflow should validate with run_plan=false:\n%s", planText)
+	if !strings.Contains(planText, `run_plan: "true"`) || !strings.Contains(planText, `plan_mode: "config-diff"`) {
+		t.Fatalf("default workflow should plan in zero-secret config-diff mode:\n%s", planText)
 	}
 	for _, line := range strings.Split(planText, "\n") {
 		trimmed := strings.TrimSpace(line)
@@ -178,10 +178,10 @@ func TestInitDefaultsToOSDICloud(t *testing.T) {
 			t.Fatalf("default workflow must be zero-secret, found: %q", line)
 		}
 		if strings.Contains(trimmed, "head.repo.full_name") {
-			t.Fatalf("validate job must run on all PRs without a head-repo filter: %q", line)
+			t.Fatalf("default plan job must run on all PRs without a head-repo filter: %q", line)
 		}
-		if trimmed == "plan:" {
-			t.Fatalf("optional plan job must be commented out by default:\n%s", planText)
+		if trimmed == "live-plan:" {
+			t.Fatalf("optional live plan job must be commented out by default:\n%s", planText)
 		}
 	}
 	if _, _, err := execRoot(t, "validate", dir); err != nil {

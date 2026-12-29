@@ -39,11 +39,20 @@ func TestScaffoldFilesAndCompile(t *testing.T) {
 	if !strings.Contains(planText, "xaclabs/osdi/actions/osdi-plan@v1") {
 		t.Fatalf("plan workflow should use the v1 xaclabs osdi-plan action:\n%s", planYML)
 	}
-	if !strings.Contains(planText, `run_plan: "false"`) {
-		t.Fatalf("validate job should run with run_plan=false:\n%s", planYML)
+	if !strings.Contains(planText, `run_plan: "true"`) {
+		t.Fatalf("default plan job should run with run_plan=true:\n%s", planYML)
 	}
-	if !strings.Contains(planText, "#         plan_token: ${{ secrets.OSDI_PLAN_TOKEN }}") {
-		t.Fatalf("optional plan job should document the OSDI_PLAN_TOKEN secret in comments:\n%s", planYML)
+	if !strings.Contains(planText, `plan_mode: "config-diff"`) {
+		t.Fatalf("default plan job should use zero-secret config-diff mode:\n%s", planYML)
+	}
+	if !strings.Contains(planText, "version: latest") {
+		t.Fatalf("default plan job should use version latest:\n%s", planYML)
+	}
+	if !strings.Contains(planText, "pull-requests: write") {
+		t.Fatalf("default plan job should request pull-requests write for sticky comments:\n%s", planYML)
+	}
+	if !strings.Contains(planText, "#         plan_mode: \"live\"") || !strings.Contains(planText, "#         plan_token: ${{ secrets.OSDI_PLAN_TOKEN }}") {
+		t.Fatalf("optional live plan job should document plan_mode live and the OSDI_PLAN_TOKEN secret in comments:\n%s", planYML)
 	}
 	if strings.Contains(planText, "plan_token: ${{ github.token }}") || strings.Contains(planText, "plan_token: ${{ secrets.GITHUB_TOKEN }}") || strings.Contains(planText, "GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}") {
 		t.Fatalf("plan workflow must not pass repo-scoped GITHUB_TOKEN as org plan token:\n%s", planYML)
@@ -60,10 +69,10 @@ func TestScaffoldFilesAndCompile(t *testing.T) {
 			t.Fatalf("default workflow must pass with zero GitHub Secrets, found: %q", line)
 		}
 		if strings.Contains(trimmed, "head.repo.full_name") {
-			t.Fatalf("validate job must run on all PRs without a head-repo filter: %q", line)
+			t.Fatalf("default plan job must run on all PRs without a head-repo filter: %q", line)
 		}
-		if trimmed == "plan:" {
-			t.Fatalf("optional plan job must be commented out by default:\n%s", planYML)
+		if trimmed == "live-plan:" {
+			t.Fatalf("optional live plan job must be commented out by default:\n%s", planYML)
 		}
 	}
 	gitignore, _ := os.ReadFile(filepath.Join(dir, ".gitignore"))
