@@ -200,7 +200,7 @@ func TestGenerateCLISpecStructureAndMappings(t *testing.T) {
 	}
 	wantSlugs := []string{
 		"apply", "backfill", "context", "contributor",
-		"contributors", "discord", "discussions", "events", "health", "init",
+		"contributors", "discord", "discussions", "events", "health", "import", "init",
 		"issues", "llm-guide", "org", "plan", "prs", "search", "setup",
 		"triage", "tui", "validate",
 	}

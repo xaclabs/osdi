@@ -780,6 +780,89 @@
       "sampleOutput": "# Health\n\n- status: ok\n- last_sync: 2026-03-11T09:45:00Z (2m ago)\n- webhook_heartbeat: 2026-03-11T09:44:30Z\n- threads_indexed: 1284\n- events_indexed: 3917\n- task_errors: 0"
     },
     {
+      "slug": "import",
+      "name": "import",
+      "path": "osdi import",
+      "use": "import <org>",
+      "category": "ops",
+      "short": "Reverse-scaffold an <org>/.osdi YAML repository from a live GitHub organization",
+      "long": "Discover a live GitHub organization's public repositories, labels, teams,\nmembers and memberships (read-only) and generate a complete, schema-valid\n<org>/.osdi YAML repository. Team and organization member discovery degrade\ngracefully with warnings when the token lacks read:org scope.",
+      "safety": "read-only",
+      "mode": "sandbox",
+      "args": [
+        {
+          "name": "org",
+          "required": true,
+          "placeholder": "acme-core"
+        }
+      ],
+      "flags": [
+        {
+          "name": "dir",
+          "shorthand": "",
+          "type": "string",
+          "default": ".",
+          "description": "Target output directory",
+          "inherited": false
+        },
+        {
+          "name": "endpoint",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "OSDI public endpoint URL (default: https://<org>.osdi.cloud)",
+          "inherited": false
+        },
+        {
+          "name": "force",
+          "shorthand": "",
+          "type": "bool",
+          "default": "false",
+          "description": "Overwrite existing files in --dir",
+          "inherited": false
+        },
+        {
+          "name": "include-archived",
+          "shorthand": "",
+          "type": "bool",
+          "default": "false",
+          "description": "Include archived public repositories",
+          "inherited": false
+        },
+        {
+          "name": "token",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "GitHub token override (default: GH_TOKEN/GITHUB_TOKEN, then gh auth token)",
+          "inherited": false
+        },
+        {
+          "name": "format",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Output format: md, json, jsonl, human (auto-detects TTY)",
+          "inherited": true
+        },
+        {
+          "name": "max-chars",
+          "shorthand": "",
+          "type": "int",
+          "default": "0",
+          "description": "Hard truncate output to at most N characters for LLM context budgets (0 = off)",
+          "inherited": true
+        }
+      ],
+      "sampleArgs": [
+        "acme-core"
+      ],
+      "sampleFlags": {
+        "format": "md"
+      },
+      "sampleOutput": "$ osdi import\nReverse-scaffold an <org>/.osdi YAML repository from a live GitHub organization\nstatus: ok\nformat: md\ncompleted successfully"
+    },
+    {
       "slug": "init",
       "name": "init",
       "path": "osdi init",

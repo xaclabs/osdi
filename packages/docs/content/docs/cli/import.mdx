@@ -1,0 +1,25 @@
+---
+title: "osdi import"
+description: "Reverse-scaffold an <org>/.osdi YAML repository from a live GitHub organization"
+---
+
+Discover a live GitHub organization's public repositories, labels, teams,
+members and memberships (read-only) and generate a complete, schema-valid
+&lt;org&gt;/.osdi YAML repository. Team and organization member discovery degrade
+gracefully with warnings when the token lacks read:org scope.
+
+## Usage
+
+```bash
+osdi import <org> [flags]
+```
+
+## Flags
+
+| Flag | Shorthand | Default | Description |
+| --- | --- | --- | --- |
+| `--dir` |  | `.` | Target output directory |
+| `--endpoint` |  | `""` | OSDI public endpoint URL (default: `https://<org>.osdi.cloud`) |
+| `--force` |  | `false` | Overwrite existing files in --dir |
+| `--include-archived` |  | `false` | Include archived public repositories |
+| `--token` |  | `""` | GitHub token override (default: GH_TOKEN/GITHUB_TOKEN, then gh auth token) |
