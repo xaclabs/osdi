@@ -530,3 +530,135 @@ func TestClientRulesetAndOrgProfileMutationPayloads(t *testing.T) {
 		t.Fatalf("update team call = %+v", calls[3])
 	}
 }
+
+func TestClientReadLiveStateOmittedMergeSettings(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/orgs/acme":
+			_, _ = w.Write([]byte(`{"login":"acme","name":"Acme","description":"","blog":""}`))
+		case "/orgs/acme/teams":
+			_, _ = w.Write([]byte(`[]`))
+		case "/orgs/acme/repos":
+			_, _ = w.Write([]byte(`[{"name":"engine","full_name":"acme/engine","private":false,"has_issues":true}]`))
+		case "/repos/acme/engine":
+			// Merge fields are null or absent: emulate a read-only cross-repo token.
+			_, _ = w.Write([]byte(`{"name":"engine","full_name":"acme/engine","private":false,"description":"d","has_issues":true,"has_discussions":false,"has_wiki":false,"has_projects":false,"allow_squash_merge":null,"allow_merge_commit":null}`))
+		case "/repos/acme/engine/teams", "/repos/acme/engine/labels", "/repos/acme/engine/rulesets":
+			_, _ = w.Write([]byte(`[]`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	c := NewClient("tok", srv.URL)
+	state, err := c.ReadLiveState(context.Background(), "acme", ManagedTargets{Repos: []string{"engine"}})
+	if err != nil {
+		t.Fatalf("ReadLiveState: %v", err)
+	}
+	repo := state.Repos["engine"]
+	for _, field := range []string{"allow_squash_merge", "allow_merge_commit", "allow_rebase_merge", "delete_branch_on_merge"} {
+		if !repo.UnavailableSettings[field] {
+			t.Fatalf("expected %s to be marked unavailable: %+v", field, repo.UnavailableSettings)
+		}
+	}
+	if !repo.Settings.HasIssues {
+		t.Fatalf("feature settings should still be read: %+v", repo.Settings)
+	}
+	joined := strings.Join(state.Warnings, " | ")
+	if !strings.Contains(joined, "merge settings") || !strings.Contains(joined, "allow_squash_merge") {
+		t.Fatalf("expected merge settings warning, got %q", joined)
+	}
+}
+
+func TestClientReadLiveStateForbiddenTeamsMembersAndRepoTeamsDegrade(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/orgs/acme":
+			_, _ = w.Write([]byte(`{"login":"acme","name":"Acme","description":"Org desc","blog":"https://acme.dev"}`))
+		case "/orgs/acme/teams":
+			http.Error(w, `{"message":"Forbidden"}`, http.StatusForbidden)
+		case "/orgs/acme/repos":
+			_, _ = w.Write([]byte(`[{"name":"engine","full_name":"acme/engine","private":false,"description":"d","has_issues":true}]`))
+		case "/repos/acme/engine":
+			_, _ = w.Write([]byte(`{"name":"engine","full_name":"acme/engine","private":false,"description":"d","homepage":"","topics":["go"],"archived":false,"has_issues":true,"has_discussions":false,"has_wiki":false,"has_projects":false,"allow_squash_merge":true,"allow_merge_commit":false,"allow_rebase_merge":true,"delete_branch_on_merge":true}`))
+		case "/repos/acme/engine/teams":
+			http.Error(w, `{"message":"Requires authentication"}`, http.StatusUnauthorized)
+		case "/repos/acme/engine/labels":
+			_, _ = w.Write([]byte(`[{"name":"bug","color":"D73A4A","description":"Bug"}]`))
+		case "/repos/acme/engine/rulesets":
+			_, _ = w.Write([]byte(`[{"id":1,"name":"main","target":"branch","enforcement":"active"}]`))
+		case "/repos/acme/engine/rulesets/1":
+			_, _ = w.Write([]byte(`{"id":1,"name":"main","target":"branch","enforcement":"active","rules":[{"type":"deletion"}]}`))
+		case "/orgs/acme/members":
+			http.Error(w, `{"message":"Forbidden"}`, http.StatusForbidden)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	c := NewClient("tok", srv.URL)
+	state, err := c.ReadLiveState(context.Background(), "acme", ManagedTargets{
+		Repos: []string{"engine"}, Teams: []string{"sig-runtime"}, IncludeOrgMember: true,
+	})
+	if err != nil {
+		t.Fatalf("401/403 must not fail ReadLiveState: %v", err)
+	}
+	if !state.TeamsUnavailable {
+		t.Fatalf("teams should be marked unavailable")
+	}
+	if !state.MembersUnavailable {
+		t.Fatalf("members should be marked unavailable")
+	}
+	repo := state.Repos["engine"]
+	if !repo.TeamsUnavailable {
+		t.Fatalf("repo teams should be marked unavailable")
+	}
+	if repo.RulesetsUnavailable || len(repo.Rulesets) != 1 || repo.Rulesets["main"].ID != 1 {
+		t.Fatalf("rulesets should still be read: unavailable=%v rulesets=%+v", repo.RulesetsUnavailable, repo.Rulesets)
+	}
+	if len(repo.Labels) != 1 || repo.Labels[0].Name != "bug" || repo.Labels[0].Color != "d73a4a" {
+		t.Fatalf("labels should still be read: %+v", repo.Labels)
+	}
+	if !repo.Settings.AllowSquashMerge || repo.Settings.AllowMergeCommit || !repo.Settings.AllowRebaseMerge || !repo.Settings.DeleteBranchOnMerge {
+		t.Fatalf("merge settings should still be read: %+v", repo.Settings)
+	}
+	joined := strings.Join(state.Warnings, " | ")
+	for _, want := range []string{"teams", "team permissions", "organization members"} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("warning missing %q: %s", want, joined)
+		}
+	}
+}
+
+func TestClientReadLiveStateTeamMembershipForbiddenDegrades(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/orgs/acme":
+			_, _ = w.Write([]byte(`{"login":"acme","name":"Acme"}`))
+		case "/orgs/acme/teams":
+			_, _ = w.Write([]byte(`[{"id":1,"slug":"sig-runtime","name":"SIG","privacy":"closed"}]`))
+		case "/orgs/acme/teams/sig-runtime/members":
+			http.Error(w, `{"message":"Forbidden"}`, http.StatusForbidden)
+		case "/orgs/acme/repos":
+			_, _ = w.Write([]byte(`[]`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	c := NewClient("tok", srv.URL)
+	state, err := c.ReadLiveState(context.Background(), "acme", ManagedTargets{Teams: []string{"sig-runtime"}})
+	if err != nil {
+		t.Fatalf("forbidden team memberships must degrade gracefully: %v", err)
+	}
+	if !state.TeamsUnavailable {
+		t.Fatalf("teams should be marked unavailable when memberships are forbidden")
+	}
+	joined := strings.Join(state.Warnings, " | ")
+	if !strings.Contains(joined, "sig-runtime") || !strings.Contains(joined, "members") {
+		t.Fatalf("warning missing team membership details: %s", joined)
+	}
+}

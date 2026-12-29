@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -807,4 +808,325 @@ repos:
 	if !strings.Contains(out, "Applied 1 change(s) before failure.") {
 		t.Fatalf("missing partial applied summary:\n%s", out)
 	}
+}
+
+func runGitTest(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v failed: %v\n%s", args, err, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+func TestPlanOfflineConfigDiffFlagValidation(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), ".osdi")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "osdi.yaml"), []byte(`organization:
+  github_org: acme
+`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GH_TOKEN", "")
+	t.Setenv("GITHUB_TOKEN", "")
+
+	_, _, err := execRoot(t, "plan", "--dir", dir, "--refresh=false")
+	if err == nil || !strings.Contains(err.Error(), "--refresh=false requires --base <git-ref-or-dir>") {
+		t.Fatalf("expected missing --base validation error, got %v", err)
+	}
+	_, _, err = execRoot(t, "plan", "--dir", dir, "--base", dir)
+	if err == nil || !strings.Contains(err.Error(), "--base can only be used with --refresh=false") {
+		t.Fatalf("expected --base with --refresh=true validation error, got %v", err)
+	}
+	_, _, err = execRoot(t, "plan", "--dir", dir, "--refresh=true", "--base", dir)
+	if err == nil || !strings.Contains(err.Error(), "--base can only be used with --refresh=false") {
+		t.Fatalf("expected explicit --refresh=true validation error, got %v", err)
+	}
+}
+
+func TestPlanOfflineConfigDiffBaseDirectory(t *testing.T) {
+	var mu sync.Mutex
+	networkCalls := 0
+	ghSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		networkCalls++
+		mu.Unlock()
+		http.Error(w, "offline plan must not call GitHub", http.StatusInternalServerError)
+	}))
+	defer ghSrv.Close()
+	t.Setenv("GITHUB_API_URL", ghSrv.URL)
+	t.Setenv("GH_TOKEN", "")
+	t.Setenv("GITHUB_TOKEN", "")
+
+	root := t.TempDir()
+	baseDir := filepath.Join(root, "base")
+	headDir := filepath.Join(root, "head")
+	for _, d := range []string{baseDir, headDir} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	baseYAML := `organization:
+  github_org: acme
+  display_name: Acme
+  repo_defaults:
+    label_sets: [standard]
+    has_issues: true
+    allow_squash_merge: true
+label_sets:
+  standard:
+    bug:
+      color: d73a4a
+      description: Old bug
+repos:
+  core:
+    description: old core
+    homepage: https://acme.dev
+`
+	headYAML := `organization:
+  github_org: acme
+  display_name: Acme
+  repo_defaults:
+    label_sets: [standard]
+    has_issues: true
+    allow_squash_merge: false
+    rulesets:
+      main:
+        target: branch
+        enforcement: active
+        include: ["~DEFAULT_BRANCH"]
+        rules:
+          deletion: true
+          non_fast_forward: true
+label_sets:
+  standard:
+    bug:
+      color: d73a4a
+      description: New bug
+    enhancement:
+      color: a2eeef
+      description: Feature
+repos:
+  core:
+    description: new core
+    homepage: https://acme.dev
+  cli:
+    description: cli repo
+`
+	if err := os.WriteFile(filepath.Join(baseDir, "osdi.yaml"), []byte(baseYAML), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(headDir, "osdi.yaml"), []byte(headYAML), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	out, _, err := execRoot(t, "plan", "--dir", headDir, "--format", "jsonl", "--refresh=false", "--base", baseDir, "--detailed-exitcode")
+	if err != nil {
+		t.Fatalf("offline plan dir base: %v", err)
+	}
+	if LastExitCode() != 2 {
+		t.Fatalf("offline drift exit code = %d, want 2", LastExitCode())
+	}
+	actions := parseJSONLObjects(t, out)
+	type actionKey struct{ resource, op, key, target string }
+	wantActions := []actionKey{
+		{"repo_setting", "update_repo_field", "description", "acme/core"},
+		{"repo_setting", "update_repo_setting", "allow_squash_merge", "acme/core"},
+		{"repo_label", "update_repo_label", "bug", "acme/core"},
+		{"repo_label", "create_repo_label", "enhancement", "acme/core"},
+		{"repo_ruleset", "create_repo_ruleset", "main", "acme/core"},
+		{"repo", "create_repo", "cli", "acme/cli"},
+	}
+	for _, want := range wantActions {
+		if !hasJSONLAction(actions, want.resource, want.op, want.key, want.target) {
+			t.Fatalf("offline plan missing %+v in:\n%s", want, out)
+		}
+	}
+	// repo_defaults ruleset and label set expand to the newly declared repo too.
+	if !hasJSONLAction(actions, "repo_ruleset", "create_repo_ruleset", "main", "acme/cli") {
+		t.Fatalf("offline plan did not expand repo_defaults ruleset to cli repo:\n%s", out)
+	}
+	if !hasJSONLAction(actions, "repo_label", "create_repo_label", "bug", "acme/cli") {
+		t.Fatalf("offline plan did not expand label_sets to cli repo:\n%s", out)
+	}
+
+	// --target filters offline semantic diff actions.
+	out, _, err = execRoot(t, "plan", "--dir", headDir, "--format", "jsonl", "--refresh=false", "--base", baseDir, "--target", "repo:core")
+	if err != nil {
+		t.Fatalf("offline plan --target repo:core: %v", err)
+	}
+	filtered := parseJSONLObjects(t, out)
+	if len(filtered) == 0 {
+		t.Fatalf("expected filtered actions for core")
+	}
+	for _, action := range filtered {
+		if action["target"] != "acme/core" {
+			t.Fatalf("--target repo:core leaked action: %+v", action)
+		}
+	}
+	out, _, err = execRoot(t, "plan", "--dir", headDir, "--format", "jsonl", "--refresh=false", "--base", baseDir, "--target", "repo_ruleset")
+	if err != nil {
+		t.Fatalf("offline plan --target repo_ruleset: %v", err)
+	}
+	filtered = parseJSONLObjects(t, out)
+	if len(filtered) != 2 {
+		t.Fatalf("--target repo_ruleset expected 2 actions, got %+v", filtered)
+	}
+
+	// Same base and head -> no changes and exit code 0.
+	out, _, err = execRoot(t, "plan", "--dir", headDir, "--format", "md", "--refresh=false", "--base", headDir, "--detailed-exitcode")
+	if err != nil {
+		t.Fatalf("offline plan no diff: %v", err)
+	}
+	if LastExitCode() != 0 {
+		t.Fatalf("offline no-drift exit code = %d, want 0", LastExitCode())
+	}
+	if !strings.Contains(out, "No changes detected") {
+		t.Fatalf("expected no changes output: %s", out)
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	if networkCalls != 0 {
+		t.Fatalf("offline plan made %d GitHub network call(s)", networkCalls)
+	}
+}
+
+func TestPlanOfflineConfigDiffBaseGitRef(t *testing.T) {
+	var mu sync.Mutex
+	networkCalls := 0
+	ghSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		networkCalls++
+		mu.Unlock()
+		http.Error(w, "offline plan must not call GitHub", http.StatusInternalServerError)
+	}))
+	defer ghSrv.Close()
+	t.Setenv("GITHUB_API_URL", ghSrv.URL)
+	t.Setenv("GH_TOKEN", "")
+	t.Setenv("GITHUB_TOKEN", "")
+
+	repoDir := t.TempDir()
+	runGitTest(t, repoDir, "init", "-q")
+	runGitTest(t, repoDir, "config", "user.email", "test@example.com")
+	runGitTest(t, repoDir, "config", "user.name", "Test")
+	runGitTest(t, repoDir, "commit", "-q", "--allow-empty", "-m", "empty")
+	runGitTest(t, repoDir, "tag", "empty-ref")
+
+	osdiDir := filepath.Join(repoDir, "acme", ".osdi")
+	if err := os.MkdirAll(osdiDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	baseYAML := `organization:
+  github_org: acme
+  repo_defaults:
+    allow_squash_merge: true
+repos:
+  core:
+    description: old core
+`
+	if err := os.WriteFile(filepath.Join(osdiDir, "osdi.yaml"), []byte(baseYAML), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runGitTest(t, repoDir, "add", ".")
+	runGitTest(t, repoDir, "commit", "-q", "-m", "base config")
+	runGitTest(t, repoDir, "tag", "base-ref")
+
+	headYAML := `organization:
+  github_org: acme
+  repo_defaults:
+    allow_squash_merge: false
+repos:
+  core:
+    description: new core
+`
+	if err := os.WriteFile(filepath.Join(osdiDir, "osdi.yaml"), []byte(headYAML), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	out, _, err := execRoot(t, "plan", "--dir", osdiDir, "--format", "jsonl", "--refresh=false", "--base", "base-ref", "--detailed-exitcode")
+	if err != nil {
+		t.Fatalf("offline plan git ref: %v", err)
+	}
+	if LastExitCode() != 2 {
+		t.Fatalf("offline git-ref drift exit code = %d, want 2", LastExitCode())
+	}
+	actions := parseJSONLObjects(t, out)
+	if !hasJSONLAction(actions, "repo_setting", "update_repo_field", "description", "acme/core") {
+		t.Fatalf("offline git-ref plan missing description update:\n%s", out)
+	}
+	if !hasJSONLAction(actions, "repo_setting", "update_repo_setting", "allow_squash_merge", "acme/core") {
+		t.Fatalf("offline git-ref plan missing setting update:\n%s", out)
+	}
+
+	// Base ref that predates the .osdi directory is treated as an empty base with a warning.
+	out, _, err = execRoot(t, "plan", "--dir", osdiDir, "--format", "json", "--refresh=false", "--base", "empty-ref")
+	if err != nil {
+		t.Fatalf("offline plan empty base ref: %v", err)
+	}
+	var planPayload struct {
+		Warnings []string `json:"warnings"`
+		Actions  []struct {
+			Resource string `json:"resource"`
+			Op       string `json:"op"`
+			Key      string `json:"key"`
+		} `json:"actions"`
+	}
+	if err := json.Unmarshal([]byte(out), &planPayload); err != nil {
+		t.Fatalf("parse plan json: %v\n%s", err, out)
+	}
+	if !strings.Contains(strings.Join(planPayload.Warnings, " | "), "no OSDI YAML files") {
+		t.Fatalf("expected informative empty-base warning, got %+v", planPayload.Warnings)
+	}
+	foundCreate := false
+	for _, a := range planPayload.Actions {
+		if a.Resource == "repo" && a.Op == "create_repo" && a.Key == "core" {
+			foundCreate = true
+		}
+	}
+	if !foundCreate {
+		t.Fatalf("empty base should treat declared repo as new: %+v", planPayload.Actions)
+	}
+
+	// Missing git ref errors clearly.
+	_, _, err = execRoot(t, "plan", "--dir", osdiDir, "--token", "", "--refresh=false", "--base", "does-not-exist-ref")
+	if err == nil || !strings.Contains(err.Error(), "not found") {
+		t.Fatalf("expected missing base ref error, got %v", err)
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	if networkCalls != 0 {
+		t.Fatalf("offline git-ref plan made %d GitHub network call(s)", networkCalls)
+	}
+}
+
+func parseJSONLObjects(t *testing.T, out string) []map[string]any {
+	t.Helper()
+	var objects []map[string]any
+	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		var obj map[string]any
+		if err := json.Unmarshal([]byte(line), &obj); err != nil {
+			t.Fatalf("invalid jsonl line %q: %v", line, err)
+		}
+		objects = append(objects, obj)
+	}
+	return objects
+}
+
+func hasJSONLAction(actions []map[string]any, resource, op, key, target string) bool {
+	for _, action := range actions {
+		gotKey, _ := action["key"].(string)
+		if action["resource"] == resource && action["op"] == op && (key == "" || gotKey == key) && action["target"] == target {
+			return true
+		}
+	}
+	return false
 }

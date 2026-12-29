@@ -309,10 +309,10 @@ type apiRepo struct {
 	HasDiscussions      bool     `json:"has_discussions"`
 	HasWiki             bool     `json:"has_wiki"`
 	HasProjects         bool     `json:"has_projects"`
-	AllowSquashMerge    bool     `json:"allow_squash_merge"`
-	AllowMergeCommit    bool     `json:"allow_merge_commit"`
-	AllowRebaseMerge    bool     `json:"allow_rebase_merge"`
-	DeleteBranchOnMerge bool     `json:"delete_branch_on_merge"`
+	AllowSquashMerge    *bool    `json:"allow_squash_merge"`
+	AllowMergeCommit    *bool    `json:"allow_merge_commit"`
+	AllowRebaseMerge    *bool    `json:"allow_rebase_merge"`
+	DeleteBranchOnMerge *bool    `json:"delete_branch_on_merge"`
 }
 
 type apiRepoTeam struct {
@@ -386,30 +386,44 @@ func (c *Client) ReadLiveState(ctx context.Context, org string, targets ManagedT
 	// Teams.
 	teams, err := listAll[apiTeam](ctx, c, fmt.Sprintf("/orgs/%s/teams", esc(org)))
 	if err != nil {
-		return nil, err
-	}
-	for _, t := range teams {
-		slug := NormalizeSlug(t.Slug)
-		parent := ""
-		if t.Parent != nil {
-			parent = NormalizeSlug(t.Parent.Slug)
+		if status, ok := unauthorizedOrForbidden(err); ok {
+			state.TeamsUnavailable = true
+			state.Warnings = append(state.Warnings, fmt.Sprintf(
+				"could not read teams for %s (%d): %s; skipping team reconciliation", org, status, err))
+		} else {
+			return nil, err
 		}
-		ts := TeamState{
-			Slug:        slug,
-			Name:        t.Name,
-			Description: t.Description,
-			Privacy:     strings.ToLower(strings.TrimSpace(t.Privacy)),
-			ParentTeam:  parent,
-			Members:     map[string]string{},
-		}
-		if managedTeams[slug] {
-			members, err := c.listTeamMemberships(ctx, org, slug)
-			if err != nil {
-				return nil, err
+	} else {
+	teamsLoop:
+		for _, t := range teams {
+			slug := NormalizeSlug(t.Slug)
+			parent := ""
+			if t.Parent != nil {
+				parent = NormalizeSlug(t.Parent.Slug)
 			}
-			ts.Members = members
+			ts := TeamState{
+				Slug:        slug,
+				Name:        t.Name,
+				Description: t.Description,
+				Privacy:     strings.ToLower(strings.TrimSpace(t.Privacy)),
+				ParentTeam:  parent,
+				Members:     map[string]string{},
+			}
+			if managedTeams[slug] {
+				members, err := c.listTeamMemberships(ctx, org, slug)
+				if err != nil {
+					if status, ok := unauthorizedOrForbidden(err); ok {
+						state.TeamsUnavailable = true
+						state.Warnings = append(state.Warnings, fmt.Sprintf(
+							"could not read members for team %s in %s (%d): %s; skipping team reconciliation", slug, org, status, err))
+						break teamsLoop
+					}
+					return nil, err
+				}
+				ts.Members = members
+			}
+			state.Teams[slug] = ts
 		}
-		state.Teams[slug] = ts
 	}
 
 	// Public repositories only: private repos must never leak into state/plans.
@@ -425,6 +439,24 @@ func (c *Client) ReadLiveState(ctx context.Context, org string, targets ManagedT
 		key := strings.ToLower(r.Name)
 		repoNames[key] = r.Name
 		topics := append([]string{}, r.Topics...)
+		settings := osdiconfig.RepoSettings{
+			HasIssues:      r.HasIssues,
+			HasDiscussions: r.HasDiscussions,
+			HasWiki:        r.HasWiki,
+			HasProjects:    r.HasProjects,
+		}
+		if r.AllowSquashMerge != nil {
+			settings.AllowSquashMerge = *r.AllowSquashMerge
+		}
+		if r.AllowMergeCommit != nil {
+			settings.AllowMergeCommit = *r.AllowMergeCommit
+		}
+		if r.AllowRebaseMerge != nil {
+			settings.AllowRebaseMerge = *r.AllowRebaseMerge
+		}
+		if r.DeleteBranchOnMerge != nil {
+			settings.DeleteBranchOnMerge = *r.DeleteBranchOnMerge
+		}
 		state.Repos[key] = RepoState{
 			Exists:      true,
 			Name:        r.Name,
@@ -433,19 +465,10 @@ func (c *Client) ReadLiveState(ctx context.Context, org string, targets ManagedT
 			Homepage:    r.Homepage,
 			Topics:      topics,
 			Archived:    r.Archived,
-			Settings: osdiconfig.RepoSettings{
-				HasIssues:           r.HasIssues,
-				HasDiscussions:      r.HasDiscussions,
-				HasWiki:             r.HasWiki,
-				HasProjects:         r.HasProjects,
-				AllowSquashMerge:    r.AllowSquashMerge,
-				AllowMergeCommit:    r.AllowMergeCommit,
-				AllowRebaseMerge:    r.AllowRebaseMerge,
-				DeleteBranchOnMerge: r.DeleteBranchOnMerge,
-			},
-			Teams:    map[string]string{},
-			Labels:   []osdiconfig.Label{},
-			Rulesets: map[string]RepoRulesetState{},
+			Settings:    settings,
+			Teams:       map[string]string{},
+			Labels:      []osdiconfig.Label{},
+			Rulesets:    map[string]RepoRulesetState{},
 		}
 	}
 	desiredRulesetNames := map[string]map[string]bool{}
@@ -474,27 +497,51 @@ func (c *Client) ReadLiveState(ctx context.Context, org string, targets ManagedT
 		}
 		if detail.Name != "" {
 			rs.Settings = osdiconfig.RepoSettings{
-				HasIssues:           detail.HasIssues,
-				HasDiscussions:      detail.HasDiscussions,
-				HasWiki:             detail.HasWiki,
-				HasProjects:         detail.HasProjects,
-				AllowSquashMerge:    detail.AllowSquashMerge,
-				AllowMergeCommit:    detail.AllowMergeCommit,
-				AllowRebaseMerge:    detail.AllowRebaseMerge,
-				DeleteBranchOnMerge: detail.DeleteBranchOnMerge,
+				HasIssues:      detail.HasIssues,
+				HasDiscussions: detail.HasDiscussions,
+				HasWiki:        detail.HasWiki,
+				HasProjects:    detail.HasProjects,
+			}
+			var omitted []string
+			setMerge := func(field string, ptr *bool, dst *bool) {
+				if ptr == nil {
+					if rs.UnavailableSettings == nil {
+						rs.UnavailableSettings = map[string]bool{}
+					}
+					rs.UnavailableSettings[field] = true
+					omitted = append(omitted, field)
+					return
+				}
+				*dst = *ptr
+			}
+			setMerge("allow_squash_merge", detail.AllowSquashMerge, &rs.Settings.AllowSquashMerge)
+			setMerge("allow_merge_commit", detail.AllowMergeCommit, &rs.Settings.AllowMergeCommit)
+			setMerge("allow_rebase_merge", detail.AllowRebaseMerge, &rs.Settings.AllowRebaseMerge)
+			setMerge("delete_branch_on_merge", detail.DeleteBranchOnMerge, &rs.Settings.DeleteBranchOnMerge)
+			if len(omitted) > 0 {
+				state.Warnings = append(state.Warnings, fmt.Sprintf(
+					"GitHub omitted merge settings (%s) for %s/%s; token may lack admin/push permission on this repository; skipping those settings",
+					strings.Join(omitted, ", "), org, name))
 			}
 		}
 		teams, err := listAll[apiRepoTeam](ctx, c, fmt.Sprintf("/repos/%s/%s/teams", esc(org), esc(name)))
 		if err != nil {
-			return nil, err
-		}
-		for _, t := range teams {
-			perm := strings.ToLower(strings.TrimSpace(t.Permission))
-			if perm == "" {
-				perm = permissionFromMap(t.Permissions)
+			if status, ok := unauthorizedOrForbidden(err); ok {
+				rs.TeamsUnavailable = true
+				state.Warnings = append(state.Warnings, fmt.Sprintf(
+					"could not read team permissions for %s/%s (%d): %s; skipping repository team permission reconciliation", org, name, status, err))
+			} else {
+				return nil, err
 			}
-			if perm != "" {
-				rs.Teams[NormalizeSlug(t.Slug)] = perm
+		} else {
+			for _, t := range teams {
+				perm := strings.ToLower(strings.TrimSpace(t.Permission))
+				if perm == "" {
+					perm = permissionFromMap(t.Permissions)
+				}
+				if perm != "" {
+					rs.Teams[NormalizeSlug(t.Slug)] = perm
+				}
 			}
 		}
 		labels, err := listAll[apiLabel](ctx, c, fmt.Sprintf("/repos/%s/%s/labels", esc(org), esc(name)))
@@ -524,25 +571,39 @@ func (c *Client) ReadLiveState(ctx context.Context, org string, targets ManagedT
 	if targets.IncludeOrgMember {
 		admins, err := listAll[apiUser](ctx, c, fmt.Sprintf("/orgs/%s/members?role=admin", esc(org)))
 		if err != nil {
-			return nil, err
-		}
-		for _, u := range admins {
-			login := NormalizeLogin(u.Login)
-			if login != "" {
-				state.Members[login] = OrgMemberState{Login: login, Role: "owner"}
+			if status, ok := unauthorizedOrForbidden(err); ok {
+				state.MembersUnavailable = true
+				state.Warnings = append(state.Warnings, fmt.Sprintf(
+					"could not read organization members for %s (%d): %s; skipping org membership reconciliation", org, status, err))
+			} else {
+				return nil, err
 			}
-		}
-		members, err := listAll[apiUser](ctx, c, fmt.Sprintf("/orgs/%s/members?role=member", esc(org)))
-		if err != nil {
-			return nil, err
-		}
-		for _, u := range members {
-			login := NormalizeLogin(u.Login)
-			if login == "" {
-				continue
+		} else {
+			for _, u := range admins {
+				login := NormalizeLogin(u.Login)
+				if login != "" {
+					state.Members[login] = OrgMemberState{Login: login, Role: "owner"}
+				}
 			}
-			if _, isAdmin := state.Members[login]; !isAdmin {
-				state.Members[login] = OrgMemberState{Login: login, Role: "member"}
+			members, err := listAll[apiUser](ctx, c, fmt.Sprintf("/orgs/%s/members?role=member", esc(org)))
+			if err != nil {
+				if status, ok := unauthorizedOrForbidden(err); ok {
+					state.MembersUnavailable = true
+					state.Warnings = append(state.Warnings, fmt.Sprintf(
+						"could not read organization members for %s (%d): %s; skipping org membership reconciliation", org, status, err))
+				} else {
+					return nil, err
+				}
+			} else {
+				for _, u := range members {
+					login := NormalizeLogin(u.Login)
+					if login == "" {
+						continue
+					}
+					if _, isAdmin := state.Members[login]; !isAdmin {
+						state.Members[login] = OrgMemberState{Login: login, Role: "member"}
+					}
+				}
 			}
 		}
 	}

@@ -1055,3 +1055,186 @@ func TestApplyRulesetOrgProfileTeamDescriptionAndProgress(t *testing.T) {
 		t.Fatalf("failure progress steps = %v", failSteps)
 	}
 }
+
+func findActionOn(p *Plan, resource, op, key, target string) *Action {
+	for i := range p.Actions {
+		a := &p.Actions[i]
+		if a.Resource == resource && a.Op == op && (key == "" || a.Key == key) && (target == "" || strings.EqualFold(a.Target, target)) {
+			return a
+		}
+	}
+	return nil
+}
+
+func TestPlanSkipsOmittedMergeSettings(t *testing.T) {
+	ir := baseIR()
+	ir.Repos[0].Settings.HasIssues = false
+	ir.Repos[0].Settings.AllowSquashMerge = false
+	ir.Repos[0].Settings.AllowMergeCommit = true
+	ir.Repos[0].Settings.AllowRebaseMerge = false
+	ir.Repos[0].Settings.DeleteBranchOnMerge = false
+	live := liveBase()
+	repo := live.Repos["engine"]
+	repo.UnavailableSettings = map[string]bool{
+		"allow_squash_merge":     true,
+		"allow_merge_commit":     true,
+		"allow_rebase_merge":     true,
+		"delete_branch_on_merge": true,
+	}
+	live.Repos["engine"] = repo
+	plan := Compute(ir, live)
+	for _, field := range []string{"allow_squash_merge", "allow_merge_commit", "allow_rebase_merge", "delete_branch_on_merge"} {
+		if a := findAction(plan, "repo_setting", "update_repo_setting", field); a != nil {
+			t.Fatalf("omitted merge setting %s must not produce a diff: %+v", field, a)
+		}
+	}
+	if a := findAction(plan, "repo_setting", "update_repo_setting", "has_issues"); a == nil {
+		t.Fatalf("known feature settings should still diff")
+	}
+}
+
+func TestPlanSkipsUnavailableTeamsMembersAndRepoTeams(t *testing.T) {
+	ir := baseIR()
+	ir.Organization.ManageOrgMembers = true
+	live := liveBase()
+	live.TeamsUnavailable = true
+	live.MembersUnavailable = true
+	repo := live.Repos["engine"]
+	repo.TeamsUnavailable = true
+	live.Repos["engine"] = repo
+	plan := Compute(ir, live)
+	for _, a := range plan.Actions {
+		switch a.Resource {
+		case "team", "team_member", "org_member", "repo_team_permission":
+			t.Fatalf("unavailable resource must be skipped, got %+v", a)
+		}
+	}
+	// Public repo metadata, labels, and settings still diff normally.
+	if findAction(plan, "repo_setting", "update_repo_field", "description") == nil {
+		t.Fatalf("repo description should still diff")
+	}
+	if findAction(plan, "repo_label", "update_repo_label", "bug") == nil {
+		t.Fatalf("repo labels should still diff")
+	}
+}
+
+func TestLiveStateFromIRMapping(t *testing.T) {
+	base := baseIR()
+	base.Organization.Description = "Org desc"
+	base.Organization.Website = "https://acme.dev"
+	base.Groups[0].GitHubTeam.ParentTeam = "ops"
+	base.Repos[0].Rulesets = []osdiconfig.RepoRuleset{{
+		Name: "main", Target: "branch", Enforcement: "active",
+		Include: []string{"~DEFAULT_BRANCH"}, Exclude: []string{}, BypassActors: []osdiconfig.RulesetBypassActor{},
+		Rules: osdiconfig.RulesetRules{Deletion: true},
+	}}
+	live := LiveStateFromIR(base)
+	if live.Org != "acme-core" {
+		t.Fatalf("org = %q", live.Org)
+	}
+	if live.OrgProfile.Name != "Acme Core" || live.OrgProfile.Description != "Org desc" || live.OrgProfile.Blog != "https://acme.dev" {
+		t.Fatalf("org profile = %+v", live.OrgProfile)
+	}
+	if live.Members["alice"].Role != "owner" || live.Members["bob"].Role != "member" {
+		t.Fatalf("members = %+v", live.Members)
+	}
+	team := live.Teams["sig-runtime"]
+	if team.Slug != "sig-runtime" || team.Description != "Runtime" || team.Privacy != "closed" || team.ParentTeam != "ops" ||
+		team.Members["alice"] != "maintainer" || team.Members["bob"] != "member" {
+		t.Fatalf("team = %+v", team)
+	}
+	repo := live.Repos["engine"]
+	if !repo.Exists || repo.Name != "engine" || repo.FullName != "acme-core/engine" || repo.Description != "New description" ||
+		repo.Homepage != "https://acme.dev/engine" || strings.Join(repo.Topics, ",") != "go,runtime" || repo.Archived ||
+		repo.Settings != base.Repos[0].Settings || len(repo.Labels) != 2 || repo.Teams["sig-runtime"] != "maintain" {
+		t.Fatalf("repo = %+v", repo)
+	}
+	if rs, ok := repo.Rulesets["main"]; !ok || rs.Ruleset.Name != "main" || !rs.Ruleset.Rules.Deletion {
+		t.Fatalf("repo rulesets = %+v", repo.Rulesets)
+	}
+
+	empty := LiveStateFromIR(nil)
+	if empty.Org != "" || len(empty.Teams) != 0 || len(empty.Repos) != 0 || len(empty.Members) != 0 {
+		t.Fatalf("nil base mapping = %+v", empty)
+	}
+}
+
+func TestComputeConfigDiff(t *testing.T) {
+	// Nil base treats every declared resource as new and uses head org.
+	fromEmpty := ComputeConfigDiff(nil, baseIR())
+	if fromEmpty.Org != "acme-core" {
+		t.Fatalf("plan org = %q", fromEmpty.Org)
+	}
+	if findAction(fromEmpty, "repo", "create_repo", "engine") == nil {
+		t.Fatalf("nil base should create declared repo: %+v", fromEmpty.Actions)
+	}
+	if findAction(fromEmpty, "team", "create_team", "sig-runtime") == nil {
+		t.Fatalf("nil base should create declared team: %+v", fromEmpty.Actions)
+	}
+
+	// Identical base and head produce no changes.
+	if plan := ComputeConfigDiff(baseIR(), baseIR()); plan.HasChanges() {
+		t.Fatalf("identical base/head should have no changes:\n%s", RenderMarkdown(plan))
+	}
+
+	// Semantic diff expands defaults, labels, rulesets, team changes, and repo settings.
+	base := baseIR()
+	head := baseIR()
+	head.Organization.Description = "New org description"
+	head.Organization.ManageOrgMembers = true
+	head.Members = append(head.Members, osdiconfig.Member{Key: "carol", GitHubLogin: "carol", OrgRole: "member"})
+	head.Groups[0].Description = "Runtime v2"
+	head.Groups[0].GitHubTeam.Privacy = "secret"
+	head.Groups[0].GitHubTeam.ParentTeam = "ops"
+	head.Groups[0].Members = append(head.Groups[0].Members, "carol")
+
+	head.Repos[0].Description = "Newer description"
+	head.Repos[0].Homepage = "https://acme.dev/new"
+	head.Repos[0].Topics = append(head.Repos[0].Topics, "cli")
+	head.Repos[0].Archived = true
+	head.Repos[0].Settings.HasIssues = false
+	head.Repos[0].Labels[0].Color = "ffffff"
+	head.Repos[0].Labels = append(head.Repos[0].Labels, osdiconfig.Label{Name: "security", Color: "ff0000", Description: "Security"})
+	head.Repos[0].TeamPermissions["sig-runtime"] = "admin"
+	head.Repos[0].TeamPermissions["ops"] = "pull"
+	head.Repos[0].Rulesets = []osdiconfig.RepoRuleset{{
+		Name: "main", Target: "branch", Enforcement: "active",
+		Include: []string{"~DEFAULT_BRANCH"}, Exclude: []string{}, BypassActors: []osdiconfig.RulesetBypassActor{},
+		Rules: osdiconfig.RulesetRules{Deletion: true, NonFastForward: true},
+	}}
+	head.Repos = append(head.Repos, osdiconfig.Repo{
+		Name: "cli", FullName: "acme-core/cli", Settings: osdiconfig.DefaultRepoSettings(),
+		Topics: []string{}, Labels: []osdiconfig.Label{}, TeamPermissions: map[string]string{},
+	})
+
+	plan := ComputeConfigDiff(base, head)
+	if plan.DetailedExitCode() != 2 {
+		t.Fatalf("expected drift exit code 2")
+	}
+	checks := []struct {
+		resource, op, key, target string
+	}{
+		{"org_profile", "update_org_profile", "description", "acme-core"},
+		{"org_member", "add_org_member", "carol", "acme-core/carol"},
+		{"team", "update_team_privacy", "sig-runtime", "acme-core/sig-runtime"},
+		{"team", "update_team_description", "sig-runtime", "acme-core/sig-runtime"},
+		{"team", "update_team_parent", "sig-runtime", "acme-core/sig-runtime"},
+		{"team_member", "add_team_member", "sig-runtime/carol", "acme-core/sig-runtime/carol"},
+		{"repo_setting", "update_repo_field", "description", "acme-core/engine"},
+		{"repo_setting", "update_repo_field", "homepage", "acme-core/engine"},
+		{"repo_topic", "update_repo_topics", "topics", "acme-core/engine"},
+		{"repo_setting", "archive_repo", "archived", "acme-core/engine"},
+		{"repo_setting", "update_repo_setting", "has_issues", "acme-core/engine"},
+		{"repo_label", "update_repo_label", "bug", "acme-core/engine"},
+		{"repo_label", "create_repo_label", "security", "acme-core/engine"},
+		{"repo_team_permission", "upgrade_repo_team_permission", "sig-runtime", "acme-core/engine"},
+		{"repo_team_permission", "add_repo_team_permission", "ops", "acme-core/engine"},
+		{"repo_ruleset", "create_repo_ruleset", "main", "acme-core/engine"},
+		{"repo", "create_repo", "cli", "acme-core/cli"},
+	}
+	for _, c := range checks {
+		if a := findActionOn(plan, c.resource, c.op, c.key, c.target); a == nil {
+			t.Fatalf("missing %s %s %s on %s:\n%s", c.resource, c.op, c.key, c.target, RenderMarkdown(plan))
+		}
+	}
+}
