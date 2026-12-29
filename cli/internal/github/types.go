@@ -38,6 +38,14 @@ type RepoState struct {
 	Labels              []osdiconfig.Label
 	Rulesets            map[string]RepoRulesetState // lowercase name -> state
 	RulesetsUnavailable bool
+	// TeamsUnavailable is true when the token could not read repository team
+	// permissions (401/403/404); repo_team_permission diffing is skipped.
+	TeamsUnavailable bool
+	// UnavailableSettings contains setting names (for example
+	// "allow_squash_merge") that GitHub omitted from the repository response
+	// because the token lacks admin/push access. Nil or empty means every
+	// setting is known.
+	UnavailableSettings map[string]bool
 }
 
 // TeamState is the live GitHub organization team state.
@@ -69,8 +77,10 @@ type LiveState struct {
 	OrgProfile            OrgProfileState
 	OrgProfileUnavailable bool
 	Teams                 map[string]TeamState
+	TeamsUnavailable      bool
 	Repos                 map[string]RepoState
 	Members               map[string]OrgMemberState
+	MembersUnavailable    bool
 	Warnings              []string
 }
 

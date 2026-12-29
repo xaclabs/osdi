@@ -1238,6 +1238,14 @@
       "args": [],
       "flags": [
         {
+          "name": "base",
+          "shorthand": "",
+          "type": "string",
+          "default": "",
+          "description": "Base git ref (e.g. origin/main) or directory path to compare against when --refresh=false",
+          "inherited": false
+        },
+        {
           "name": "detailed-exitcode",
           "shorthand": "",
           "type": "bool",
@@ -1251,6 +1259,14 @@
           "type": "string",
           "default": ".",
           "description": "Path to the <org>/.osdi directory",
+          "inherited": false
+        },
+        {
+          "name": "refresh",
+          "shorthand": "",
+          "type": "bool",
+          "default": "true",
+          "description": "Read live GitHub state before computing the plan; set --refresh=false with --base for offline semantic config diff",
           "inherited": false
         },
         {

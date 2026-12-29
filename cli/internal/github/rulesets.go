@@ -60,6 +60,27 @@ func forbiddenOrNotFound(err error) (int, bool) {
 	return 0, false
 }
 
+// unauthorizedOrForbidden reports whether err is a GitHub API error that
+// indicates the token cannot read the resource (401/403, or 404 when GitHub
+// masks inaccessible resources).
+func unauthorizedOrForbidden(err error) (int, bool) {
+	var apiErr *APIError
+	if errors.As(err, &apiErr) {
+		switch apiErr.Status {
+		case http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound:
+			return apiErr.Status, true
+		}
+	}
+	return 0, false
+}
+
+func boolValueOrFalse(v *bool) bool {
+	if v == nil {
+		return false
+	}
+	return *v
+}
+
 func rulesetFromAPI(api apiRuleset, fallbackName string) osdiconfig.RepoRuleset {
 	name := strings.TrimSpace(api.Name)
 	if name == "" {

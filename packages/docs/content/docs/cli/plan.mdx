@@ -13,7 +13,9 @@ osdi plan [flags]
 
 | Flag | Shorthand | Default | Description |
 | --- | --- | --- | --- |
+| `--base` |  | `""` | Base git ref (e.g. origin/main) or directory path to compare against when --refresh=false |
 | `--detailed-exitcode` |  | `false` | Exit 2 when drift/changes are detected (0 = no changes, 1 = error) |
 | `--dir` |  | `.` | Path to the &lt;org&gt;/.osdi directory |
+| `--refresh` |  | `true` | Read live GitHub state before computing the plan; set --refresh=false with --base for offline semantic config diff |
 | `--target` |  | `[]` | Filter plan to matching targets (repo:&lt;name&gt;, team:&lt;slug&gt;, org_profile, org_member, or resource type); repeatable |
 | `--token` |  | `""` | GitHub token override (default: GH_TOKEN/GITHUB_TOKEN, then gh auth token) |

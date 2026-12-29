@@ -187,7 +187,7 @@ func Compute(ir *osdiconfig.IR, live *github.LiveState) *Plan {
 	add := func(a Action) { plan.Actions = append(plan.Actions, a) }
 
 	// ---- Org membership (only when manage_org_members = true) ----
-	if ir.Organization.ManageOrgMembers {
+	if ir.Organization.ManageOrgMembers && !live.MembersUnavailable {
 		desiredMembers := map[string]string{}
 		for _, m := range ir.Members {
 			login := github.NormalizeLogin(m.GitHubLogin)
@@ -323,147 +323,149 @@ func Compute(ir *osdiconfig.IR, live *github.LiveState) *Plan {
 	}
 	sort.Strings(teamSlugOrder)
 	targetTeam := func(slug string) string { return ir.GitHubOrg + "/" + slug }
-	for _, slug := range teamSlugOrder {
-		dt := desiredTeams[slug]
-		liveTeam, exists := live.Teams[slug]
-		liveMembers := map[string]string{}
-		if exists {
-			for l, role := range liveTeam.Members {
-				liveMembers[github.NormalizeLogin(l)] = strings.ToLower(strings.TrimSpace(role))
-			}
-		}
-		if !exists {
-			parentLabel := dt.parent
-			if parentLabel == "" {
-				parentLabel = "(none)"
-			}
-			add(Action{
-				Resource: "team", Target: targetTeam(slug), Op: "create_team", Key: slug,
-				Risk:    RiskModerate,
-				Summary: fmt.Sprintf("create team %s (privacy=%s, parent=%s)", slug, dt.privacy, parentLabel),
-				Before:  "", After: dt.privacy,
-				Args: map[string]any{"slug": slug, "privacy": dt.privacy, "parent": dt.parent, "description": dt.description},
-			})
-		} else {
-			curPrivacy := github.NormalizeSlug(liveTeam.Privacy)
-			if curPrivacy == "" {
-				curPrivacy = "closed"
-			}
-			if curPrivacy != dt.privacy {
-				add(Action{
-					Resource: "team", Target: targetTeam(slug), Op: "update_team_privacy", Key: slug,
-					Risk:    RiskModerate,
-					Summary: fmt.Sprintf("update team %s privacy %s -> %s", slug, curPrivacy, dt.privacy),
-					Before:  curPrivacy, After: dt.privacy,
-					Args: map[string]any{"slug": slug, "privacy": dt.privacy},
-				})
-			}
-			curParent := github.NormalizeSlug(liveTeam.ParentTeam)
-			if curParent != dt.parent {
-				beforeLabel, afterLabel := curParent, dt.parent
-				if beforeLabel == "" {
-					beforeLabel = "(none)"
+	if !live.TeamsUnavailable {
+		for _, slug := range teamSlugOrder {
+			dt := desiredTeams[slug]
+			liveTeam, exists := live.Teams[slug]
+			liveMembers := map[string]string{}
+			if exists {
+				for l, role := range liveTeam.Members {
+					liveMembers[github.NormalizeLogin(l)] = strings.ToLower(strings.TrimSpace(role))
 				}
-				if afterLabel == "" {
-					afterLabel = "(none)"
+			}
+			if !exists {
+				parentLabel := dt.parent
+				if parentLabel == "" {
+					parentLabel = "(none)"
 				}
 				add(Action{
-					Resource: "team", Target: targetTeam(slug), Op: "update_team_parent", Key: slug,
+					Resource: "team", Target: targetTeam(slug), Op: "create_team", Key: slug,
 					Risk:    RiskModerate,
-					Summary: fmt.Sprintf("update team %s parent %s -> %s", slug, beforeLabel, afterLabel),
-					Before:  curParent, After: dt.parent,
-					Args: map[string]any{
-						"slug": slug, "parent": dt.parent, "parentChanged": true, "beforeParent": curParent,
-						"privacy": dt.privacy,
-					},
+					Summary: fmt.Sprintf("create team %s (privacy=%s, parent=%s)", slug, dt.privacy, parentLabel),
+					Before:  "", After: dt.privacy,
+					Args: map[string]any{"slug": slug, "privacy": dt.privacy, "parent": dt.parent, "description": dt.description},
 				})
+			} else {
+				curPrivacy := github.NormalizeSlug(liveTeam.Privacy)
+				if curPrivacy == "" {
+					curPrivacy = "closed"
+				}
+				if curPrivacy != dt.privacy {
+					add(Action{
+						Resource: "team", Target: targetTeam(slug), Op: "update_team_privacy", Key: slug,
+						Risk:    RiskModerate,
+						Summary: fmt.Sprintf("update team %s privacy %s -> %s", slug, curPrivacy, dt.privacy),
+						Before:  curPrivacy, After: dt.privacy,
+						Args: map[string]any{"slug": slug, "privacy": dt.privacy},
+					})
+				}
+				curParent := github.NormalizeSlug(liveTeam.ParentTeam)
+				if curParent != dt.parent {
+					beforeLabel, afterLabel := curParent, dt.parent
+					if beforeLabel == "" {
+						beforeLabel = "(none)"
+					}
+					if afterLabel == "" {
+						afterLabel = "(none)"
+					}
+					add(Action{
+						Resource: "team", Target: targetTeam(slug), Op: "update_team_parent", Key: slug,
+						Risk:    RiskModerate,
+						Summary: fmt.Sprintf("update team %s parent %s -> %s", slug, beforeLabel, afterLabel),
+						Before:  curParent, After: dt.parent,
+						Args: map[string]any{
+							"slug": slug, "parent": dt.parent, "parentChanged": true, "beforeParent": curParent,
+							"privacy": dt.privacy,
+						},
+					})
+				}
+				if strings.TrimSpace(dt.description) != "" && dt.description != liveTeam.Description {
+					add(Action{
+						Resource: "team", Target: targetTeam(slug), Op: "update_team_description", Key: slug,
+						Risk: RiskSafe, Summary: fmt.Sprintf("update team %s description", slug),
+						Before: liveTeam.Description, After: dt.description,
+						Args: map[string]any{
+							"slug": slug, "description": dt.description, "privacy": dt.privacy,
+							"parent": dt.parent, "parentChanged": false,
+						},
+					})
+				}
 			}
-			if strings.TrimSpace(dt.description) != "" && dt.description != liveTeam.Description {
+			// Team memberships.
+			desiredLogins := sortedKeys(dt.roles)
+			for _, login := range desiredLogins {
+				desiredRole := dt.roles[login]
+				curRole, memberExists := liveMembers[login]
+				if !memberExists {
+					add(Action{
+						Resource: "team_member", Target: targetTeam(slug) + "/" + login, Op: "add_team_member", Key: slug + "/" + login,
+						Risk:    RiskModerate,
+						Summary: fmt.Sprintf("add %s to team %s as %s", login, slug, desiredRole),
+						Before:  "", After: desiredRole,
+						Args: map[string]any{"slug": slug, "login": login, "role": desiredRole},
+					})
+					continue
+				}
+				if curRole == "" {
+					curRole = "member"
+				}
+				if curRole != desiredRole {
+					risk := RiskModerate
+					op := "upgrade_team_member_role"
+					summary := fmt.Sprintf("promote %s in team %s: %s -> %s", login, slug, curRole, desiredRole)
+					if desiredRole == "member" && curRole == "maintainer" {
+						risk = RiskDestructive
+						op = "demote_team_member_role"
+						summary = fmt.Sprintf("demote %s in team %s: %s -> %s", login, slug, curRole, desiredRole)
+					}
+					add(Action{
+						Resource: "team_member", Target: targetTeam(slug) + "/" + login, Op: op, Key: slug + "/" + login,
+						Risk: risk, Summary: summary, Before: curRole, After: desiredRole,
+						Args: map[string]any{"slug": slug, "login": login, "role": desiredRole},
+					})
+				}
+			}
+			liveLogins := make([]string, 0, len(liveMembers))
+			for login := range liveMembers {
+				liveLogins = append(liveLogins, login)
+			}
+			sort.Strings(liveLogins)
+			for _, login := range liveLogins {
+				if _, ok := dt.roles[login]; ok {
+					continue
+				}
+				curRole := liveMembers[login]
+				if curRole == "" {
+					curRole = "member"
+				}
 				add(Action{
-					Resource: "team", Target: targetTeam(slug), Op: "update_team_description", Key: slug,
-					Risk: RiskSafe, Summary: fmt.Sprintf("update team %s description", slug),
-					Before: liveTeam.Description, After: dt.description,
-					Args: map[string]any{
-						"slug": slug, "description": dt.description, "privacy": dt.privacy,
-						"parent": dt.parent, "parentChanged": false,
-					},
+					Resource: "team_member", Target: targetTeam(slug) + "/" + login, Op: "remove_team_member", Key: slug + "/" + login,
+					Risk:    RiskDestructive,
+					Summary: fmt.Sprintf("remove %s from team %s", login, slug),
+					Before:  curRole, After: "",
+					Args: map[string]any{"slug": slug, "login": login},
 				})
 			}
 		}
-		// Team memberships.
-		desiredLogins := sortedKeys(dt.roles)
-		for _, login := range desiredLogins {
-			desiredRole := dt.roles[login]
-			curRole, memberExists := liveMembers[login]
-			if !memberExists {
-				add(Action{
-					Resource: "team_member", Target: targetTeam(slug) + "/" + login, Op: "add_team_member", Key: slug + "/" + login,
-					Risk:    RiskModerate,
-					Summary: fmt.Sprintf("add %s to team %s as %s", login, slug, desiredRole),
-					Before:  "", After: desiredRole,
-					Args: map[string]any{"slug": slug, "login": login, "role": desiredRole},
-				})
+		// Unmanaged live teams (informational only; never modified or deleted).
+		liveTeamSlugs := make([]string, 0, len(live.Teams))
+		for slug := range live.Teams {
+			liveTeamSlugs = append(liveTeamSlugs, slug)
+		}
+		sort.Strings(liveTeamSlugs)
+		for _, rawSlug := range liveTeamSlugs {
+			slug := github.NormalizeSlug(rawSlug)
+			if _, managed := desiredTeams[slug]; managed {
 				continue
 			}
-			if curRole == "" {
-				curRole = "member"
-			}
-			if curRole != desiredRole {
-				risk := RiskModerate
-				op := "upgrade_team_member_role"
-				summary := fmt.Sprintf("promote %s in team %s: %s -> %s", login, slug, curRole, desiredRole)
-				if desiredRole == "member" && curRole == "maintainer" {
-					risk = RiskDestructive
-					op = "demote_team_member_role"
-					summary = fmt.Sprintf("demote %s in team %s: %s -> %s", login, slug, curRole, desiredRole)
-				}
-				add(Action{
-					Resource: "team_member", Target: targetTeam(slug) + "/" + login, Op: op, Key: slug + "/" + login,
-					Risk: risk, Summary: summary, Before: curRole, After: desiredRole,
-					Args: map[string]any{"slug": slug, "login": login, "role": desiredRole},
-				})
-			}
-		}
-		liveLogins := make([]string, 0, len(liveMembers))
-		for login := range liveMembers {
-			liveLogins = append(liveLogins, login)
-		}
-		sort.Strings(liveLogins)
-		for _, login := range liveLogins {
-			if _, ok := dt.roles[login]; ok {
-				continue
-			}
-			curRole := liveMembers[login]
-			if curRole == "" {
-				curRole = "member"
-			}
+			lt := live.Teams[rawSlug]
 			add(Action{
-				Resource: "team_member", Target: targetTeam(slug) + "/" + login, Op: "remove_team_member", Key: slug + "/" + login,
-				Risk:    RiskDestructive,
-				Summary: fmt.Sprintf("remove %s from team %s", login, slug),
-				Before:  curRole, After: "",
-				Args: map[string]any{"slug": slug, "login": login},
+				Resource: "team", Target: targetTeam(slug), Op: "unmanaged", Key: slug,
+				Risk:    RiskUnmanaged,
+				Summary: fmt.Sprintf("unmanaged team %s (not declared in OSDI YAML; left untouched)", slug),
+				Before:  lt.Privacy, After: lt.Privacy,
 			})
 		}
-	}
-	// Unmanaged live teams (informational only; never modified or deleted).
-	liveTeamSlugs := make([]string, 0, len(live.Teams))
-	for slug := range live.Teams {
-		liveTeamSlugs = append(liveTeamSlugs, slug)
-	}
-	sort.Strings(liveTeamSlugs)
-	for _, rawSlug := range liveTeamSlugs {
-		slug := github.NormalizeSlug(rawSlug)
-		if _, managed := desiredTeams[slug]; managed {
-			continue
-		}
-		lt := live.Teams[rawSlug]
-		add(Action{
-			Resource: "team", Target: targetTeam(slug), Op: "unmanaged", Key: slug,
-			Risk:    RiskUnmanaged,
-			Summary: fmt.Sprintf("unmanaged team %s (not declared in OSDI YAML; left untouched)", slug),
-			Before:  lt.Privacy, After: lt.Privacy,
-		})
 	}
 
 	// ---- Managed repositories ----
@@ -552,6 +554,9 @@ func Compute(ir *osdiconfig.IR, live *github.LiveState) *Plan {
 
 		// Feature/merge settings ([SAFE]).
 		for _, name := range settingsOrder {
+			if liveRepo.UnavailableSettings[name] {
+				continue
+			}
 			want := settingValue(repo.Settings, name)
 			got := settingValue(liveRepo.Settings, name)
 			if want == got {
@@ -627,59 +632,61 @@ func Compute(ir *osdiconfig.IR, live *github.LiveState) *Plan {
 		}
 
 		// Repo team permissions.
-		livePerms := map[string]string{}
-		for slug, perm := range liveRepo.Teams {
-			livePerms[github.NormalizeSlug(slug)] = strings.ToLower(strings.TrimSpace(perm))
-		}
-		desiredPerms := map[string]string{}
-		for slug, perm := range repo.TeamPermissions {
-			desiredPerms[github.NormalizeSlug(slug)] = strings.ToLower(strings.TrimSpace(perm))
-		}
-		for _, slug := range sortedKeys(desiredPerms) {
-			want := desiredPerms[slug]
-			cur, ok := livePerms[slug]
-			if !ok || cur == "" {
+		if !liveRepo.TeamsUnavailable {
+			livePerms := map[string]string{}
+			for slug, perm := range liveRepo.Teams {
+				livePerms[github.NormalizeSlug(slug)] = strings.ToLower(strings.TrimSpace(perm))
+			}
+			desiredPerms := map[string]string{}
+			for slug, perm := range repo.TeamPermissions {
+				desiredPerms[github.NormalizeSlug(slug)] = strings.ToLower(strings.TrimSpace(perm))
+			}
+			for _, slug := range sortedKeys(desiredPerms) {
+				want := desiredPerms[slug]
+				cur, ok := livePerms[slug]
+				if !ok || cur == "" {
+					add(Action{
+						Resource: "repo_team_permission", Target: fullName, Op: "add_repo_team_permission", Key: slug,
+						Risk: RiskModerate, Summary: fmt.Sprintf("grant team %s %s permission on repository", slug, want),
+						Before: "", After: want,
+						Args: map[string]any{"repo": repoArg, "slug": slug, "permission": want},
+					})
+					continue
+				}
+				if cur == want {
+					continue
+				}
+				risk, op, verb := RiskModerate, "upgrade_repo_team_permission", "change"
+				if permissionRank[want] < permissionRank[cur] {
+					risk, op, verb = RiskDestructive, "downgrade_repo_team_permission", "downgrade"
+				}
 				add(Action{
-					Resource: "repo_team_permission", Target: fullName, Op: "add_repo_team_permission", Key: slug,
-					Risk: RiskModerate, Summary: fmt.Sprintf("grant team %s %s permission on repository", slug, want),
-					Before: "", After: want,
+					Resource: "repo_team_permission", Target: fullName, Op: op, Key: slug,
+					Risk: risk, Summary: fmt.Sprintf("%s team %s permission %s -> %s", verb, slug, cur, want),
+					Before: cur, After: want,
 					Args: map[string]any{"repo": repoArg, "slug": slug, "permission": want},
 				})
-				continue
 			}
-			if cur == want {
-				continue
-			}
-			risk, op, verb := RiskModerate, "upgrade_repo_team_permission", "change"
-			if permissionRank[want] < permissionRank[cur] {
-				risk, op, verb = RiskDestructive, "downgrade_repo_team_permission", "downgrade"
-			}
-			add(Action{
-				Resource: "repo_team_permission", Target: fullName, Op: op, Key: slug,
-				Risk: risk, Summary: fmt.Sprintf("%s team %s permission %s -> %s", verb, slug, cur, want),
-				Before: cur, After: want,
-				Args: map[string]any{"repo": repoArg, "slug": slug, "permission": want},
-			})
-		}
-		for _, slug := range sortedKeys(livePerms) {
-			cur := livePerms[slug]
-			if _, ok := desiredPerms[slug]; ok {
-				continue
-			}
-			if _, managedTeam := desiredTeams[slug]; managedTeam {
-				add(Action{
-					Resource: "repo_team_permission", Target: fullName, Op: "remove_repo_team_permission", Key: slug,
-					Risk: RiskDestructive, Summary: fmt.Sprintf("revoke team %s permission %s on repository", slug, cur),
-					Before: cur, After: "",
-					Args: map[string]any{"repo": repoArg, "slug": slug, "permission": cur},
-				})
-			} else {
-				add(Action{
-					Resource: "repo_team_permission", Target: fullName, Op: "unmanaged_team_permission", Key: slug,
-					Risk:    RiskUnmanaged,
-					Summary: fmt.Sprintf("unmanaged team %s permission %s on repository (left untouched)", slug, cur),
-					Before:  cur, After: cur,
-				})
+			for _, slug := range sortedKeys(livePerms) {
+				cur := livePerms[slug]
+				if _, ok := desiredPerms[slug]; ok {
+					continue
+				}
+				if _, managedTeam := desiredTeams[slug]; managedTeam {
+					add(Action{
+						Resource: "repo_team_permission", Target: fullName, Op: "remove_repo_team_permission", Key: slug,
+						Risk: RiskDestructive, Summary: fmt.Sprintf("revoke team %s permission %s on repository", slug, cur),
+						Before: cur, After: "",
+						Args: map[string]any{"repo": repoArg, "slug": slug, "permission": cur},
+					})
+				} else {
+					add(Action{
+						Resource: "repo_team_permission", Target: fullName, Op: "unmanaged_team_permission", Key: slug,
+						Risk:    RiskUnmanaged,
+						Summary: fmt.Sprintf("unmanaged team %s permission %s on repository (left untouched)", slug, cur),
+						Before:  cur, After: cur,
+					})
+				}
 			}
 		}
 		// Repository rulesets (managed by name; unmanaged rulesets are informational only).
