@@ -437,6 +437,18 @@ describe('MIGRATIONS parity', () => {
     expect(MIGRATIONS[0]?.id).toBe('0001_init');
     expect(MIGRATIONS[0]?.sql.trim()).toBe(diskSql.trim());
   });
+
+  it('embeds 0002_contribution_replies.sql verbatim', () => {
+    const diskSql = readFileSync(
+      fileURLToPath(new URL('../migrations/0002_contribution_replies.sql', import.meta.url)),
+      'utf8',
+    );
+    expect(MIGRATIONS.map((migration) => migration.id)).toEqual([
+      '0001_init',
+      '0002_contribution_replies',
+    ]);
+    expect(MIGRATIONS[1]?.sql.trim()).toBe(diskSql.trim());
+  });
 });
 
 function writeTarString(header: Uint8Array, offset: number, length: number, value: string): void {

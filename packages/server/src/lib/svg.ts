@@ -47,6 +47,9 @@ export interface ContributorCardInput {
     issues_opened: number;
     discussions_opened: number;
     discussions_answered: number;
+    issues_replied?: number;
+    discord_posts_opened?: number;
+    community_replied?: number;
     total_additions: number;
     total_deletions: number;
   };
@@ -139,8 +142,11 @@ export function renderContributorCardSvg(input: ContributorCardInput): string {
 
   const merged = safeCount(input.totals.prs_merged);
   const reviews = safeCount(input.totals.prs_reviewed);
-  const issues = safeCount(input.totals.issues_opened);
-  const qa = safeCount(input.totals.discussions_answered);
+  const issues = safeCount(input.totals.issues_opened) + safeCount(input.totals.issues_replied);
+  const qa = Math.max(
+    safeCount(input.totals.community_replied),
+    safeCount(input.totals.discussions_answered),
+  );
   const additions = safeCount(input.totals.total_additions);
   const deletions = safeCount(input.totals.total_deletions);
 

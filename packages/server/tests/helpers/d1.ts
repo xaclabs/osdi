@@ -1,12 +1,21 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 
-const MIGRATION_PATH = fileURLToPath(new URL('../../migrations/0001_init.sql', import.meta.url));
+const MIGRATIONS_DIR = fileURLToPath(new URL('../../migrations', import.meta.url));
 let migrationSqlCache: string | null = null;
 
 function migrationSql(): string {
-  if (migrationSqlCache === null) migrationSqlCache = readFileSync(MIGRATION_PATH, 'utf8');
+  if (migrationSqlCache === null) {
+    const files = readdirSync(MIGRATIONS_DIR)
+      .filter((name) => name.endsWith('.sql'))
+      .sort();
+    migrationSqlCache = files
+      .map((name) =>
+        readFileSync(fileURLToPath(new URL(`../../migrations/${name}`, import.meta.url)), 'utf8'),
+      )
+      .join('\n');
+  }
   return migrationSqlCache;
 }
 
