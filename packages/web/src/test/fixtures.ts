@@ -1,7 +1,9 @@
 import type {
   ContextResponse,
   ContributorDetail,
+  ContributorOrg,
   ContributorsResponse,
+  ContributorTotals,
   EventsResponse,
   HealthResponse,
   MetaResponse,
@@ -483,6 +485,103 @@ export const contributorDetailFixture: ContributorDetail = {
       },
     ],
   },
+};
+
+/**
+ * Payload from an updated backend with reply/community metrics populated
+ * (including unresolved Discord Forum replies where `discussions_answered` is 0).
+ */
+export const contributorReplyTotalsFixture: ContributorTotals = {
+  prs_opened: 9,
+  prs_merged: 5,
+  prs_reviewed: 6,
+  issues_opened: 12,
+  issues_replied: 8,
+  discussions_opened: 2,
+  discord_posts_opened: 3,
+  discussions_answered: 0,
+  community_replied: 14,
+  total_additions: 240,
+  total_deletions: 45,
+};
+
+export const contributorReplyOrgsFixture: ContributorOrg[] = [
+  {
+    github_login: 'alice',
+    github_org: 'acme-core',
+    is_bot: false,
+    avatar_url: 'https://avatars.example/alice',
+    prs_opened: 6,
+    prs_merged: 3,
+    prs_reviewed: 4,
+    issues_opened: 7,
+    issues_replied: 5,
+    discussions_opened: 1,
+    discord_posts_opened: 2,
+    discussions_answered: 0,
+    community_replied: 9,
+    total_additions: 150,
+    total_deletions: 30,
+    first_seen_at: T - 30 * 86_400_000,
+    last_active_at: T,
+    updated_at: T,
+    role: 'owner',
+  },
+  {
+    github_login: 'alice',
+    github_org: 'acme-labs',
+    is_bot: false,
+    avatar_url: 'https://avatars.example/alice',
+    prs_opened: 3,
+    prs_merged: 2,
+    prs_reviewed: 2,
+    issues_opened: 5,
+    issues_replied: 3,
+    discussions_opened: 1,
+    discord_posts_opened: 1,
+    discussions_answered: 0,
+    community_replied: 5,
+    total_additions: 90,
+    total_deletions: 15,
+    first_seen_at: T - 20 * 86_400_000,
+    last_active_at: T - 3_600_000,
+    updated_at: T,
+    role: 'member',
+  },
+];
+
+export const contributorReplyDetailFixture: ContributorDetail = {
+  ...contributorDetailFixture,
+  totals: contributorReplyTotalsFixture,
+  orgs: contributorReplyOrgsFixture,
+};
+
+export const contributorsReplyFixture: ContributorsResponse = {
+  ...contributorsFixture,
+  contributors: [
+    {
+      ...contributorsFixture.contributors[0],
+      ...contributorReplyTotalsFixture,
+      orgs: ['acme-core', 'acme-labs'],
+    },
+    {
+      github_login: 'bob',
+      is_bot: false,
+      avatar_url: null,
+      prs_opened: 2,
+      prs_merged: 1,
+      prs_reviewed: 3,
+      issues_opened: 4,
+      discussions_opened: 2,
+      discussions_answered: 3,
+      total_additions: 80,
+      total_deletions: 12,
+      first_seen_at: T - 10 * 86_400_000,
+      last_active_at: T - 3_600_000,
+      orgs: ['acme-core'],
+    },
+  ],
+  total: 2,
 };
 
 export function proofBaseFixture(): Omit<ProofDocument, 'signature'> {

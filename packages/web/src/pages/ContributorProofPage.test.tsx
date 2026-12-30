@@ -3,6 +3,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { createSignedProof } from '../test/crypto';
 import {
   contributorDetailFixture,
+  contributorReplyDetailFixture,
+  contributorReplyOrgsFixture,
+  contributorReplyTotalsFixture,
   metaFixture,
   orgFixture,
   proofBaseFixture,
@@ -301,5 +304,154 @@ describe('Contributor proof page /c/:login', () => {
     const urls = fetchUrls(fetchMock);
     expect(urls.some((url) => url.startsWith('/c/nobody/proof.json'))).toBe(false);
     expect(urls).not.toContain('/.well-known/osdi-pubkey.json');
+  });
+
+  it('renders legacy stats identically without reply breakdown chrome when optional fields are omitted', async () => {
+    const { proof, publicJwk } = await createSignedProof(proofBaseFixture());
+    installFetchMock({ handler: proofPageHandler({ proof, publicJwk }) });
+    renderApp('/c/alice');
+
+    expect(await screen.findByTestId('proof-summary')).toHaveTextContent(
+      'Total PRs 3 · Reviews 4 · Issues 1 · Q&A 1',
+    );
+    expect(screen.queryByTestId('proof-summary-breakdown')).not.toBeInTheDocument();
+
+    expect(screen.getByTestId('proof-kpi-issues-value')).toHaveTextContent('1');
+    expect(screen.getByTestId('proof-kpi-qa-value')).toHaveTextContent('1');
+    expect(screen.getByTestId('proof-kpi-issues')).toHaveTextContent('Threads & Issues');
+    expect(screen.getByTestId('proof-kpi-issues')).not.toHaveTextContent(/helped/);
+    expect(screen.getByTestId('proof-kpi-qa')).toHaveTextContent('Issues / Q&A');
+
+    expect(screen.getByTestId('radar-value-triage')).toHaveTextContent('1');
+    expect(screen.getByTestId('radar-detail-triage')).toHaveTextContent('1 issues opened');
+    expect(screen.getByTestId('radar-value-qa')).toHaveTextContent('1');
+    expect(screen.getByTestId('radar-detail-qa')).toHaveTextContent('1 answers');
+
+    expect(screen.getByTestId('org-issues-acme-core')).toHaveTextContent('1');
+    expect(screen.getByTestId('org-qa-acme-core')).toHaveTextContent('1');
+    expect(document.body.textContent).not.toMatch(/NaN|undefined/);
+  });
+
+  it('updates radar, KPI cards, summary, highlights, and per-org table with reply/community metrics', async () => {
+    const base = proofBaseFixture();
+    const { proof, publicJwk } = await createSignedProof({
+      ...base,
+      stats: {
+        ...contributorReplyTotalsFixture,
+        first_seen_at: contributorReplyDetailFixture.first_seen_at,
+        last_active_at: contributorReplyDetailFixture.last_active_at,
+      },
+      orgs: contributorReplyOrgsFixture,
+    });
+
+    installFetchMock({
+      handler: (url) => {
+        if (url.pathname === '/api/v1/orgs/acme-labs') {
+          return { ...orgFixture, github_org: 'acme-labs' };
+        }
+        return proofPageHandler({
+          proof,
+          publicJwk,
+          detail: contributorReplyDetailFixture,
+        })(url);
+      },
+    });
+    renderApp('/c/alice');
+
+    expect(await screen.findByTestId('proof-summary')).toBeInTheDocument();
+
+    // 4-axis radar uses opened + helped issues (12 + 8 = 20) and total community replies (14).
+    expect(screen.getByTestId('radar-value-triage')).toHaveTextContent('20');
+    expect(screen.getByTestId('radar-axis-triage')).toHaveTextContent('20');
+    expect(screen.getByTestId('radar-detail-triage')).toHaveTextContent('12 opened · 8 helped');
+    expect(screen.getByTestId('radar-secondary-triage')).toHaveTextContent('5 community threads');
+
+    expect(screen.getByTestId('radar-value-qa')).toHaveTextContent('14');
+    expect(screen.getByTestId('radar-axis-qa')).toHaveTextContent('14');
+    expect(screen.getByTestId('radar-detail-qa')).toHaveTextContent('14 community replies');
+    expect(screen.getByTestId('radar-secondary-qa')).toHaveTextContent(
+      '5 community threads opened',
+    );
+
+    // KPI cards keep existing labels while showing unified totals and subtle hints.
+    expect(screen.getByTestId('proof-kpi-issues-value')).toHaveTextContent('20');
+    expect(screen.getByTestId('proof-kpi-issues')).toHaveTextContent('Threads & Issues');
+    expect(screen.getByTestId('proof-kpi-issues')).toHaveTextContent('12 opened · 8 helped');
+
+    expect(screen.getByTestId('proof-kpi-qa-value')).toHaveTextContent('14');
+    expect(screen.getByTestId('proof-kpi-qa')).toHaveTextContent('Issues / Q&A');
+    expect(screen.getByTestId('proof-kpi-qa')).toHaveTextContent('0 accepted');
+
+    // Highlight summary uses unified totals plus a compact breakdown line.
+    expect(screen.getByTestId('proof-summary')).toHaveTextContent(
+      'Total PRs 9 · Reviews 6 · Issues 20 · Q&A 14',
+    );
+    expect(screen.getByTestId('proof-summary-breakdown')).toHaveTextContent(
+      'Issues: 12 opened + 8 helped · Community: 5 opened + 14 replied',
+    );
+
+    // Highlight chips derive from unified totals even with discussions_answered === 0.
+    const highlights = screen.getByTestId('proof-highlights');
+    expect(within(highlights).getByText('Community Helper')).toBeInTheDocument();
+    expect(within(highlights).getByText('Issue Triage')).toBeInTheDocument();
+
+    // Per-org breakdown uses each org's own unified metrics.
+    expect(screen.getByTestId('org-issues-acme-core')).toHaveTextContent('12');
+    expect(screen.getByTestId('org-qa-acme-core')).toHaveTextContent('9');
+    expect(screen.getByTestId('org-issues-acme-core')).toHaveAttribute(
+      'title',
+      '7 opened · 5 helped',
+    );
+    expect(screen.getByTestId('org-qa-acme-core')).toHaveAttribute(
+      'title',
+      '9 community replies · 0 accepted',
+    );
+    expect(screen.getByTestId('org-issues-acme-labs')).toHaveTextContent('8');
+    expect(screen.getByTestId('org-qa-acme-labs')).toHaveTextContent('5');
+
+    expect(document.body.textContent).not.toMatch(/NaN|undefined/);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('proof-verification-label')).toHaveTextContent(
+        'Verified in browser',
+      );
+    });
+  });
+
+  it('localizes reply-aware summary and radar metrics in Chinese', async () => {
+    window.localStorage.setItem('osdi-locale', 'zh');
+    const base = proofBaseFixture();
+    const { proof, publicJwk } = await createSignedProof({
+      ...base,
+      stats: {
+        ...contributorReplyTotalsFixture,
+        first_seen_at: contributorReplyDetailFixture.first_seen_at,
+        last_active_at: contributorReplyDetailFixture.last_active_at,
+      },
+    });
+
+    installFetchMock({
+      handler: proofPageHandler({
+        proof,
+        publicJwk,
+        detail: {
+          ...contributorReplyDetailFixture,
+          orgs: [contributorReplyOrgsFixture[0]],
+        },
+      }),
+    });
+    renderApp('/c/alice');
+
+    expect(await screen.findByTestId('radar-detail-triage')).toHaveTextContent('发起 12 · 协助 8');
+    expect(screen.getByTestId('radar-detail-qa')).toHaveTextContent('14 次社区答疑');
+    expect(screen.getByTestId('proof-summary')).toHaveTextContent(
+      '累计 PR 9 · 评审 6 · Issue 20 · 问答 14',
+    );
+    expect(screen.getByTestId('proof-summary-breakdown')).toHaveTextContent(
+      'Issue：发起 12 + 协助 8 · 社区：发起 5 + 答疑 14',
+    );
+    expect(screen.getByTestId('proof-kpi-issues-value')).toHaveTextContent('20');
+    expect(screen.getByTestId('proof-kpi-qa-value')).toHaveTextContent('14');
+    expect(document.body.textContent).not.toMatch(/NaN|undefined/);
   });
 });

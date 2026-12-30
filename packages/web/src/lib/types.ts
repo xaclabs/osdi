@@ -249,8 +249,11 @@ export interface ContributorSummary {
   prs_merged: number;
   prs_reviewed: number;
   issues_opened: number;
+  issues_replied?: number;
   discussions_opened: number;
+  discord_posts_opened?: number;
   discussions_answered: number;
+  community_replied?: number;
   total_additions: number;
   total_deletions: number;
   first_seen_at: number;
@@ -272,8 +275,11 @@ export interface ContributorTotals {
   prs_merged: number;
   prs_reviewed: number;
   issues_opened: number;
+  issues_replied?: number;
   discussions_opened: number;
+  discord_posts_opened?: number;
   discussions_answered: number;
+  community_replied?: number;
   total_additions: number;
   total_deletions: number;
 }
@@ -287,8 +293,11 @@ export interface ContributorOrg {
   prs_merged: number;
   prs_reviewed: number;
   issues_opened: number;
+  issues_replied?: number;
   discussions_opened: number;
+  discord_posts_opened?: number;
   discussions_answered: number;
+  community_replied?: number;
   total_additions: number;
   total_deletions: number;
   first_seen_at: number;
@@ -296,6 +305,9 @@ export interface ContributorOrg {
   updated_at: number;
   role: string | null;
 }
+
+/** Alias matching the server's per-organization contributor stats type name. */
+export type ContributorOrgStats = ContributorOrg;
 
 export interface ContributorRole {
   github_org: string;
@@ -353,6 +365,11 @@ export interface ProofCommentFact {
   created_at: number;
 }
 
+export type ContributorProofStats = ContributorTotals & {
+  first_seen_at: number;
+  last_active_at: number;
+};
+
 export interface ProofDocument {
   version: number;
   type: string;
@@ -365,10 +382,7 @@ export interface ProofDocument {
     public_url: string;
   };
   generated_at: number;
-  stats: ContributorTotals & {
-    first_seen_at: number;
-    last_active_at: number;
-  };
+  stats: ContributorProofStats;
   orgs: ContributorOrg[];
   roles: ContributorRole[];
   recent: {
@@ -385,6 +399,9 @@ export interface ProofDocument {
   };
   signature: string;
 }
+
+/** Signed contributor proof document (`/c/:login/proof.json`). */
+export type ContributorProof = ProofDocument;
 
 export interface SyncTask {
   task_key: string;

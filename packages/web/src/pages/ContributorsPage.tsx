@@ -17,6 +17,7 @@ import { EmptyState, ErrorState, PageHeader, Panel, SkeletonBlock } from '../com
 import { useOrg } from '../context/OrgContext';
 import { useLocale } from '../i18n/LocaleContext';
 import { getContributors } from '../lib/api';
+import { getCommunityRepliesTotal, getIssuesTotal } from '../lib/contributorMetrics';
 import { cn, formatNumber, formatRelativeTime, truncate } from '../lib/format';
 import { queryKeys } from '../lib/queries';
 import { useDebouncedValue } from '../lib/useDebouncedValue';
@@ -246,13 +247,23 @@ export function ContributorsPage() {
                       />
                       <Metric
                         label={t('contributors.metric.issues')}
-                        value={formatNumber(contributor.issues_opened)}
+                        value={formatNumber(getIssuesTotal(contributor))}
                         accent="text-signal-ink"
+                        title={t('radar.issuesOpenedHelped', {
+                          opened: formatNumber(contributor.issues_opened ?? 0),
+                          replied: formatNumber(contributor.issues_replied ?? 0),
+                        })}
+                        testId={`metric-issues-${contributor.github_login}`}
                       />
                       <Metric
                         label={t('contributors.metric.qa')}
-                        value={formatNumber(contributor.discussions_answered)}
+                        value={formatNumber(getCommunityRepliesTotal(contributor))}
                         accent="text-amber"
+                        title={t('proof.table.communityRepliesHint', {
+                          count: formatNumber(getCommunityRepliesTotal(contributor)),
+                          accepted: formatNumber(contributor.discussions_answered ?? 0),
+                        })}
+                        testId={`metric-qa-${contributor.github_login}`}
                       />
                     </div>
 
@@ -319,19 +330,28 @@ function Metric({
   value,
   accent,
   icon,
+  title,
+  testId,
 }: {
   label: string;
   value: string;
   accent: string;
   icon?: React.ReactNode;
+  title?: string;
+  testId?: string;
 }) {
   return (
-    <div>
-      <div className="flex items-center gap-1 text-[9px] font-semibold uppercase tracking-wider text-muted">
+    <div className="min-w-0" title={title}>
+      <div className="flex items-center gap-1 whitespace-nowrap text-[9px] font-semibold uppercase tracking-wider text-muted">
         {icon}
         {label}
       </div>
-      <div className={cn('mt-0.5 font-mono text-sm font-semibold', accent)}>{value}</div>
+      <div
+        className={cn('mt-0.5 font-mono text-sm font-semibold tabular-nums', accent)}
+        data-testid={testId}
+      >
+        {value}
+      </div>
     </div>
   );
 }
