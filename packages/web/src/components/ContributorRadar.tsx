@@ -1,5 +1,10 @@
 import { useId } from 'react';
 import { useLocale } from '../i18n/LocaleContext';
+import {
+  getCommunityPostsTotal,
+  getCommunityRepliesTotal,
+  getIssuesTotal,
+} from '../lib/contributorMetrics';
 import { formatCompactNumber, formatNumber } from '../lib/format';
 import type { ContributorTotals } from '../lib/types';
 
@@ -28,6 +33,34 @@ export function ContributorRadar({ totals }: { totals: ContributorTotals }) {
   const radarUid = useId().replace(/:/g, '');
   const fillGradientId = `radar-fill-${radarUid}`;
   const strokeGradientId = `radar-stroke-${radarUid}`;
+
+  const issuesOpened = totals.issues_opened ?? 0;
+  const issuesReplied = totals.issues_replied ?? 0;
+  const discussionsAnswered = totals.discussions_answered ?? 0;
+  const communityReplied = totals.community_replied ?? 0;
+  const discordPostsOpened = totals.discord_posts_opened ?? 0;
+  const issuesTotal = getIssuesTotal(totals);
+  const communityRepliesTotal = getCommunityRepliesTotal(totals);
+  const communityPostsTotal = getCommunityPostsTotal(totals);
+
+  const issuesDetail =
+    issuesReplied > 0
+      ? t('radar.issuesOpenedHelped', {
+          opened: formatNumber(issuesOpened),
+          replied: formatNumber(issuesReplied),
+        })
+      : t('radar.issuesOpened', { count: formatNumber(issuesOpened) });
+
+  const communityDetail =
+    communityReplied > 0
+      ? discussionsAnswered > 0 && communityReplied > discussionsAnswered
+        ? t('radar.communityRepliesAccepted', {
+            count: formatNumber(communityRepliesTotal),
+            accepted: formatNumber(discussionsAnswered),
+          })
+        : t('radar.communityReplies', { count: formatNumber(communityRepliesTotal) })
+      : t('radar.answers', { count: formatNumber(discussionsAnswered) });
+
   const dimensions: Dimension[] = [
     {
       key: 'code',
@@ -53,18 +86,24 @@ export function ContributorRadar({ totals }: { totals: ContributorTotals }) {
     {
       key: 'triage',
       label: t('radar.triage'),
-      value: totals.issues_opened,
-      detail: t('radar.issuesOpened', { count: formatNumber(totals.issues_opened) }),
-      secondary: t('radar.discussions', { count: formatNumber(totals.discussions_opened) }),
+      value: issuesTotal,
+      detail: issuesDetail,
+      secondary:
+        discordPostsOpened > 0
+          ? t('radar.communityThreads', { count: formatNumber(communityPostsTotal) })
+          : t('radar.discussions', { count: formatNumber(communityPostsTotal) }),
       color: 'var(--osdi-signal)',
       textColor: 'var(--osdi-signal-ink)',
     },
     {
       key: 'qa',
       label: t('radar.qa'),
-      value: totals.discussions_answered,
-      detail: t('radar.answers', { count: formatNumber(totals.discussions_answered) }),
-      secondary: t('radar.discussionsOpened', { count: formatNumber(totals.discussions_opened) }),
+      value: communityRepliesTotal,
+      detail: communityDetail,
+      secondary:
+        discordPostsOpened > 0
+          ? t('radar.communityThreadsOpened', { count: formatNumber(communityPostsTotal) })
+          : t('radar.discussionsOpened', { count: formatNumber(communityPostsTotal) }),
       color: 'var(--osdi-lilac)',
       textColor: 'var(--osdi-muted)',
     },
@@ -196,6 +235,7 @@ export function ContributorRadar({ totals }: { totals: ContributorTotals }) {
                   fontWeight="700"
                   fill={dimension.textColor}
                   fontFamily="ui-monospace, monospace"
+                  data-testid={`radar-axis-${dimension.key}`}
                 >
                   {formatNumber(dimension.value)}
                 </text>
@@ -209,17 +249,25 @@ export function ContributorRadar({ totals }: { totals: ContributorTotals }) {
         {dimensions.map((dimension) => {
           const percentage = Math.round((dimension.value / maxValue) * 100);
           return (
-            <div key={dimension.key}>
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <div className="flex items-center gap-2">
+            <div key={dimension.key} data-testid={`radar-dimension-${dimension.key}`}>
+              <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+                <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
                   <span
-                    className="h-2.5 w-2.5 rounded-full"
+                    className="h-2.5 w-2.5 shrink-0 rounded-full"
                     style={{ backgroundColor: dimension.color }}
                   />
                   <span className="text-sm font-semibold text-ink">{dimension.label}</span>
-                  <span className="text-[11px] text-muted">{dimension.detail}</span>
+                  <span
+                    className="text-[11px] tabular-nums text-muted"
+                    data-testid={`radar-detail-${dimension.key}`}
+                  >
+                    {dimension.detail}
+                  </span>
                 </div>
-                <span className="font-mono text-xs font-semibold text-ink">
+                <span
+                  className="font-mono text-xs font-semibold tabular-nums text-ink"
+                  data-testid={`radar-value-${dimension.key}`}
+                >
                   {formatNumber(dimension.value)}
                 </span>
               </div>
@@ -233,7 +281,12 @@ export function ContributorRadar({ totals }: { totals: ContributorTotals }) {
                 />
               </div>
               {dimension.secondary ? (
-                <div className="mt-1 text-[11px] text-muted">{dimension.secondary}</div>
+                <div
+                  className="mt-1 text-[11px] tabular-nums text-muted"
+                  data-testid={`radar-secondary-${dimension.key}`}
+                >
+                  {dimension.secondary}
+                </div>
               ) : null}
             </div>
           );

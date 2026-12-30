@@ -1,15 +1,14 @@
-import { defineConfig } from 'vitest/config';
-import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
+import react from '@vitejs/plugin-react';
+import { defineConfig } from 'vitest/config';
 
 const PROXY_TARGET = 'http://localhost:8787';
 const PROXY_PREFIX_PATHS = ['/api', '/webhooks', '/.well-known', '/openapi.json'];
 
 const proxy = Object.fromEntries([
-  ...PROXY_PREFIX_PATHS.map((path) => [
-    path,
-    { target: PROXY_TARGET, changeOrigin: true },
-  ] as const),
+  ...PROXY_PREFIX_PATHS.map(
+    (path) => [path, { target: PROXY_TARGET, changeOrigin: true }] as const,
+  ),
   // Only proxy the actual proof/card asset endpoints; `/c/alice` must fall through to the SPA.
   ['^/c/[^/]+/(proof\\.json|card\\.svg)$', { target: PROXY_TARGET, changeOrigin: true }],
 ]);

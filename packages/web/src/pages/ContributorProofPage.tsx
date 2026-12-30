@@ -51,6 +51,11 @@ import type { TranslateFn } from '../i18n/LocaleContext';
 import { useLocale } from '../i18n/LocaleContext';
 import { ApiError, cardUrl, getContributor, getOrg, proofUrl } from '../lib/api';
 import { copyToClipboard } from '../lib/clipboard';
+import {
+  getCommunityPostsTotal,
+  getCommunityRepliesTotal,
+  getIssuesTotal,
+} from '../lib/contributorMetrics';
 import { formatDateTime, formatNumber, formatRelativeTime, truncate } from '../lib/format';
 import { queryKeys } from '../lib/queries';
 import type { ContributorDetail, ThreadComment } from '../lib/types';
@@ -697,7 +702,7 @@ function buildHighlights(
       className: 'border-line-soft bg-coral-soft text-coral-ink',
     });
   }
-  if (detail.totals.discussions_answered > 0) {
+  if (getCommunityRepliesTotal(detail.totals) > 0) {
     signals.push({
       key: 'community-helper',
       label: t('proof.highlight.communityHelper'),
@@ -705,7 +710,7 @@ function buildHighlights(
       className: 'border-line-soft bg-signal-soft text-signal-ink',
     });
   }
-  if (detail.totals.issues_opened > 0) {
+  if (getIssuesTotal(detail.totals) > 0) {
     signals.push({
       key: 'issue-triage',
       label: t('proof.highlight.issueTriage'),
@@ -941,6 +946,58 @@ export function ContributorProofPage() {
   const issuerOrgs = orgNames.length > 0 ? orgNames.join(', ') : (meta?.site_name ?? 'OSDI');
   const highlights = buildHighlights(detail, sigRoles, t);
 
+  const issuesOpened = detail.totals.issues_opened ?? 0;
+  const issuesReplied = detail.totals.issues_replied ?? 0;
+  const issuesTotal = getIssuesTotal(detail.totals);
+  const discussionsAnswered = detail.totals.discussions_answered ?? 0;
+  const communityReplied = detail.totals.community_replied ?? 0;
+  const communityRepliesTotal = getCommunityRepliesTotal(detail.totals);
+  const discordPostsOpened = detail.totals.discord_posts_opened ?? 0;
+  const communityPostsTotal = getCommunityPostsTotal(detail.totals);
+  const hasReplyBreakdown = issuesReplied > 0 || communityReplied > 0 || discordPostsOpened > 0;
+
+  const summaryStats: Array<{
+    key: string;
+    label: string;
+    value: string;
+    hint?: string;
+    title?: string;
+  }> = [
+    {
+      key: 'prs-opened',
+      label: t('proof.prsOpenedLabel'),
+      value: formatNumber(detail.totals.prs_opened),
+    },
+    {
+      key: 'pr-reviews',
+      label: t('proof.stat.prReviews'),
+      value: formatNumber(detail.totals.prs_reviewed),
+    },
+    {
+      key: 'issues',
+      label: t('proof.facts.threads'),
+      value: formatNumber(issuesTotal),
+      hint:
+        issuesReplied > 0
+          ? t('radar.issuesOpenedHelped', {
+              opened: formatNumber(issuesOpened),
+              replied: formatNumber(issuesReplied),
+            })
+          : undefined,
+      title: t('proof.table.issuesHint'),
+    },
+    {
+      key: 'qa',
+      label: t('proof.stat.issuesQa'),
+      value: formatNumber(communityRepliesTotal),
+      hint:
+        communityReplied > 0
+          ? t('proof.stat.acceptedHint', { count: formatNumber(discussionsAnswered) })
+          : undefined,
+      title: t('proof.table.answersHint'),
+    },
+  ];
+
   const evidenceTabs: Array<{
     id: 'prs' | 'threads' | 'comments';
     label: string;
@@ -1165,13 +1222,31 @@ export function ContributorProofPage() {
                     </span>
                   </span>
                 </div>
-                <div className="rounded-[4px] border border-line-soft bg-surface-2 px-3 py-2 text-[11px] text-muted">
-                  {t('proof.summary', {
-                    prs: formatNumber(detail.totals.prs_opened),
-                    reviews: formatNumber(detail.totals.prs_reviewed),
-                    issues: formatNumber(detail.totals.issues_opened),
-                    qa: formatNumber(detail.totals.discussions_answered),
-                  })}
+                <div
+                  className="rounded-[4px] border border-line-soft bg-surface-2 px-3 py-2 text-[11px] tabular-nums text-muted"
+                  data-testid="proof-summary"
+                >
+                  <div>
+                    {t('proof.summary', {
+                      prs: formatNumber(detail.totals.prs_opened),
+                      reviews: formatNumber(detail.totals.prs_reviewed),
+                      issues: formatNumber(issuesTotal),
+                      qa: formatNumber(communityRepliesTotal),
+                    })}
+                  </div>
+                  {hasReplyBreakdown ? (
+                    <div
+                      className="mt-1 text-[10px] leading-relaxed tabular-nums"
+                      data-testid="proof-summary-breakdown"
+                    >
+                      {t('proof.summaryBreakdown', {
+                        opened: formatNumber(issuesOpened),
+                        helped: formatNumber(issuesReplied),
+                        posts: formatNumber(communityPostsTotal),
+                        replied: formatNumber(communityReplied),
+                      })}
+                    </div>
+                  ) : null}
                 </div>
 
                 <div data-testid="proof-highlights">
@@ -1238,32 +1313,30 @@ export function ContributorProofPage() {
             <div className="flex flex-1 flex-col p-4 sm:p-5">
               <ContributorRadar totals={detail.totals} />
               <div className="mt-5 grid grid-cols-2 gap-3 border-t border-line-soft pt-4 sm:grid-cols-4">
-                {[
-                  {
-                    label: t('proof.prsOpenedLabel'),
-                    value: formatNumber(detail.totals.prs_opened),
-                  },
-                  {
-                    label: t('proof.stat.prReviews'),
-                    value: formatNumber(detail.totals.prs_reviewed),
-                  },
-                  {
-                    label: t('proof.facts.threads'),
-                    value: formatNumber(detail.totals.issues_opened),
-                  },
-                  {
-                    label: t('proof.stat.issuesQa'),
-                    value: formatNumber(detail.totals.discussions_answered),
-                  },
-                ].map((stat) => (
+                {summaryStats.map((stat) => (
                   <div
-                    key={stat.label}
-                    className="rounded-[4px] border border-line-soft bg-surface-2 px-3 py-2.5"
+                    key={stat.key}
+                    data-testid={`proof-kpi-${stat.key}`}
+                    title={stat.title}
+                    className="min-w-0 rounded-[4px] border border-line-soft bg-surface-2 px-3 py-2.5"
                   >
-                    <div className="text-[10px] font-semibold uppercase tracking-wider text-muted">
+                    <div
+                      className="truncate text-[10px] font-semibold uppercase tracking-wider text-muted"
+                      title={stat.label}
+                    >
                       {stat.label}
                     </div>
-                    <div className="mt-1 font-mono text-base font-bold text-ink">{stat.value}</div>
+                    <div
+                      className="mt-1 break-all font-mono text-base font-bold tabular-nums text-ink"
+                      data-testid={`proof-kpi-${stat.key}-value`}
+                    >
+                      {stat.value}
+                    </div>
+                    {stat.hint ? (
+                      <div className="mt-0.5 text-[10px] leading-snug tabular-nums text-muted">
+                        {stat.hint}
+                      </div>
+                    ) : null}
                   </div>
                 ))}
               </div>
@@ -1315,10 +1388,16 @@ export function ContributorProofPage() {
                       <th className="px-3 py-3 text-right font-semibold">
                         {t('proof.table.reviews')}
                       </th>
-                      <th className="px-3 py-3 text-right font-semibold">
+                      <th
+                        className="px-3 py-3 text-right font-semibold"
+                        title={t('proof.table.issuesHint')}
+                      >
                         {t('proof.table.issues')}
                       </th>
-                      <th className="px-3 py-3 text-right font-semibold">
+                      <th
+                        className="px-3 py-3 text-right font-semibold"
+                        title={t('proof.table.answersHint')}
+                      >
                         {t('proof.table.answers')}
                       </th>
                       <th className="px-4 py-3 text-right font-semibold">
@@ -1344,17 +1423,39 @@ export function ContributorProofPage() {
                             <span className="text-muted">—</span>
                           )}
                         </td>
-                        <td className="px-3 py-3.5 text-right font-mono text-ink">
+                        <td className="px-3 py-3.5 text-right font-mono tabular-nums text-ink">
                           {formatNumber(org.prs_merged)}
                         </td>
-                        <td className="px-3 py-3.5 text-right font-mono text-ink">
+                        <td className="px-3 py-3.5 text-right font-mono tabular-nums text-ink">
                           {formatNumber(org.prs_reviewed)}
                         </td>
-                        <td className="px-3 py-3.5 text-right font-mono text-ink">
-                          {formatNumber(org.issues_opened)}
+                        <td
+                          className="px-3 py-3.5 text-right font-mono tabular-nums text-ink"
+                          data-testid={`org-issues-${org.github_org}`}
+                          title={
+                            (org.issues_replied ?? 0) > 0
+                              ? t('radar.issuesOpenedHelped', {
+                                  opened: formatNumber(org.issues_opened ?? 0),
+                                  replied: formatNumber(org.issues_replied ?? 0),
+                                })
+                              : undefined
+                          }
+                        >
+                          {formatNumber(getIssuesTotal(org))}
                         </td>
-                        <td className="px-3 py-3.5 text-right font-mono text-ink">
-                          {formatNumber(org.discussions_answered)}
+                        <td
+                          className="px-3 py-3.5 text-right font-mono tabular-nums text-ink"
+                          data-testid={`org-qa-${org.github_org}`}
+                          title={
+                            (org.community_replied ?? 0) > 0
+                              ? t('proof.table.communityRepliesHint', {
+                                  count: formatNumber(getCommunityRepliesTotal(org)),
+                                  accepted: formatNumber(org.discussions_answered ?? 0),
+                                })
+                              : undefined
+                          }
+                        >
+                          {formatNumber(getCommunityRepliesTotal(org))}
                         </td>
                         <td
                           className="px-4 py-3.5 text-right text-muted"
