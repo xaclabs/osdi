@@ -40,7 +40,7 @@ export interface IngestPrDetailsPayload {
 export interface IngestCommentPayload {
   id: string;
   thread_uri: string;
-  kind: 'comment' | 'pr_review' | 'discussion_comment';
+  kind: 'comment' | 'pr_review' | 'discussion_comment' | 'discord_reply';
   author_handle: string;
   author_github_login: string | null;
   is_bot: boolean;
@@ -54,11 +54,12 @@ export interface IngestCommentPayload {
 
 export interface IngestThreadPayload {
   uri: string;
-  kind: 'pr' | 'issue' | 'discussion';
+  kind: 'pr' | 'issue' | 'discussion' | 'discord_post';
   github_org: string;
-  repo_full_name: string;
+  repo_full_name: string | null;
+  channel_id?: string | null;
   external_id: string;
-  number: number;
+  number: number | null;
   title: string;
   body: string;
   state: string;

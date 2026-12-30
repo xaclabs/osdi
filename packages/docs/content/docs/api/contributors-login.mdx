@@ -37,6 +37,9 @@ Example response:
     "issues_opened": 0,
     "discussions_opened": 0,
     "discussions_answered": 0,
+    "issues_replied": 0,
+    "discord_posts_opened": 0,
+    "community_replied": 0,
     "total_additions": 0,
     "total_deletions": 0
   },
@@ -52,6 +55,9 @@ Example response:
       "issues_opened": 0,
       "discussions_opened": 0,
       "discussions_answered": 0,
+      "issues_replied": 0,
+      "discord_posts_opened": 0,
+      "community_replied": 0,
       "total_additions": 0,
       "total_deletions": 0,
       "first_seen_at": 0,
@@ -149,6 +155,9 @@ Response fields:
 | `totals.issues_opened` | integer | yes | Issues opened |
 | `totals.discussions_opened` | integer | yes | Discussions opened |
 | `totals.discussions_answered` | integer | yes | Discussions answered |
+| `totals.issues_replied` | integer | yes | Distinct GitHub issues replied to |
+| `totals.discord_posts_opened` | integer | yes | Discord forum posts opened |
+| `totals.community_replied` | integer | yes | Distinct GitHub Discussions and Discord forum posts replied to |
 | `totals.total_additions` | integer | yes | Total lines added across merged pull requests |
 | `totals.total_deletions` | integer | yes | Total lines deleted across merged pull requests |
 | `orgs` | array of `ContributorOrg` | yes | Per-organization contribution breakdown |
@@ -162,6 +171,9 @@ Response fields:
 | `orgs[].issues_opened` | integer | yes | Issues opened in this org |
 | `orgs[].discussions_opened` | integer | yes | Discussions opened in this org |
 | `orgs[].discussions_answered` | integer | yes | Discussions answered in this org |
+| `orgs[].issues_replied` | integer | yes | Distinct GitHub issues replied to in this org |
+| `orgs[].discord_posts_opened` | integer | yes | Discord forum posts opened in this org |
+| `orgs[].community_replied` | integer | yes | Distinct GitHub Discussions and Discord forum posts replied to in this org |
 | `orgs[].total_additions` | integer | yes | Total lines added in this org |
 | `orgs[].total_deletions` | integer | yes | Total lines deleted in this org |
 | `orgs[].first_seen_at` | integer | yes | First activity timestamp in this org, in epoch milliseconds |
@@ -210,12 +222,6 @@ Response fields:
 | `recent.comments[].url` | string \| null | yes | Canonical web URL for the comment, if available |
 | `recent.comments[].created_at` | integer | yes | Creation timestamp in epoch milliseconds |
 | `recent.comments[].updated_at` | integer | yes | Last update timestamp in epoch milliseconds |
-| `recent.merged_prs` | array of `MergedPrFact` | yes | Most recent merged pull requests authored by the contributor |
-| `recent.merged_prs[].thread_uri` | string | yes | Canonical URI of the pull request thread |
-| `recent.merged_prs[].github_org` | string | yes | GitHub organization slug |
-| `recent.merged_prs[].repo_full_name` | string | yes | Repository full name (org/repo) |
-| `recent.merged_prs[].title` | string | yes | Pull request title |
-| `recent.merged_prs[].url` | string | yes | Canonical web URL for the pull request |
 
 _Additional nested fields omitted for brevity._
 

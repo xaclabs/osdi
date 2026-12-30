@@ -38,6 +38,9 @@ Example response:
       "issues_opened": 0,
       "discussions_opened": 0,
       "discussions_answered": 0,
+      "issues_replied": 0,
+      "discord_posts_opened": 0,
+      "community_replied": 0,
       "total_additions": 0,
       "total_deletions": 0,
       "first_seen_at": 0,
@@ -69,6 +72,9 @@ Response fields:
 | `contributors[].issues_opened` | integer | yes | Issues opened |
 | `contributors[].discussions_opened` | integer | yes | Discussions opened |
 | `contributors[].discussions_answered` | integer | yes | Discussions answered |
+| `contributors[].issues_replied` | integer | yes | Distinct GitHub issues replied to |
+| `contributors[].discord_posts_opened` | integer | yes | Discord forum posts opened |
+| `contributors[].community_replied` | integer | yes | Distinct GitHub Discussions and Discord forum posts replied to |
 | `contributors[].total_additions` | integer | yes | Total lines added across merged pull requests |
 | `contributors[].total_deletions` | integer | yes | Total lines deleted across merged pull requests |
 | `contributors[].first_seen_at` | integer | yes | First activity timestamp in epoch milliseconds |

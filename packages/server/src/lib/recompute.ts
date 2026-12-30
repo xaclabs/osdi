@@ -204,6 +204,7 @@ export async function recomputeContributor(
          COALESCE(SUM(CASE WHEN kind = 'pr' THEN 1 ELSE 0 END), 0) AS prs_opened,
          COALESCE(SUM(CASE WHEN kind = 'issue' THEN 1 ELSE 0 END), 0) AS issues_opened,
          COALESCE(SUM(CASE WHEN kind = 'discussion' THEN 1 ELSE 0 END), 0) AS discussions_opened,
+         COALESCE(SUM(CASE WHEN kind = 'discord_post' THEN 1 ELSE 0 END), 0) AS discord_posts_opened,
          MIN(created_at) AS min_created,
          MAX(updated_at) AS max_updated,
          COALESCE(MAX(is_bot), 0) AS max_bot
@@ -235,6 +236,22 @@ export async function recomputeContributor(
            AND (pd.author_login IS NULL OR LOWER(c.author_github_login) != LOWER(pd.author_login))
            THEN 1 ELSE 0 END), 0) AS prs_reviewed,
          COALESCE(SUM(CASE WHEN c.kind = 'discussion_comment' AND c.is_answer = 1 THEN 1 ELSE 0 END), 0) AS discussions_answered,
+         COUNT(DISTINCT CASE
+           WHEN t.kind = 'issue'
+             AND c.kind = 'comment'
+             AND c.is_bot = 0
+             AND (t.author_github_login IS NULL OR LOWER(c.author_github_login) != LOWER(t.author_github_login))
+           THEN c.thread_uri
+           ELSE NULL
+         END) AS issues_replied,
+         COUNT(DISTINCT CASE
+           WHEN ((t.kind = 'discussion' AND c.kind = 'discussion_comment')
+              OR (t.kind = 'discord_post' AND c.kind = 'discord_reply'))
+             AND c.is_bot = 0
+             AND (t.author_github_login IS NULL OR LOWER(c.author_github_login) != LOWER(t.author_github_login))
+           THEN c.thread_uri
+           ELSE NULL
+         END) AS community_replied,
          MIN(c.created_at) AS min_created,
          MAX(c.updated_at) AS max_updated,
          COALESCE(MAX(c.is_bot), 0) AS max_bot
@@ -255,6 +272,7 @@ export async function recomputeContributor(
         prs_opened: number;
         issues_opened: number;
         discussions_opened: number;
+        discord_posts_opened: number;
         min_created: number | null;
         max_updated: number | null;
         max_bot: number;
@@ -273,6 +291,8 @@ export async function recomputeContributor(
     | {
         prs_reviewed: number;
         discussions_answered: number;
+        issues_replied: number;
+        community_replied: number;
         min_created: number | null;
         max_updated: number | null;
         max_bot: number;
@@ -314,9 +334,10 @@ export async function recomputeContributor(
          github_login, github_org, is_bot, avatar_url,
          prs_opened, prs_merged, prs_reviewed, issues_opened,
          discussions_opened, discussions_answered,
+         issues_replied, discord_posts_opened, community_replied,
          total_additions, total_deletions,
          first_seen_at, last_active_at, updated_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(github_login, github_org) DO UPDATE SET
          is_bot = excluded.is_bot,
          avatar_url = COALESCE(excluded.avatar_url, contributor_stats.avatar_url),
@@ -326,6 +347,9 @@ export async function recomputeContributor(
          issues_opened = excluded.issues_opened,
          discussions_opened = excluded.discussions_opened,
          discussions_answered = excluded.discussions_answered,
+         issues_replied = excluded.issues_replied,
+         discord_posts_opened = excluded.discord_posts_opened,
+         community_replied = excluded.community_replied,
          total_additions = excluded.total_additions,
          total_deletions = excluded.total_deletions,
          first_seen_at = excluded.first_seen_at,
@@ -343,6 +367,9 @@ export async function recomputeContributor(
       Number(threadRow?.issues_opened ?? 0),
       Number(threadRow?.discussions_opened ?? 0),
       Number(commentRow?.discussions_answered ?? 0),
+      Number(commentRow?.issues_replied ?? 0),
+      Number(threadRow?.discord_posts_opened ?? 0),
+      Number(commentRow?.community_replied ?? 0),
       Number(mergedRow?.total_additions ?? 0),
       Number(mergedRow?.total_deletions ?? 0),
       firstSeenAt,

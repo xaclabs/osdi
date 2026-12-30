@@ -361,6 +361,61 @@ describe('Verifiable contributor proof and SVG card', () => {
     expect(escapeXml('<passport>')).toBe('&lt;passport&gt;');
   });
 
+  it('reflects issues_replied and community_replied in the KPI/radar inputs backward-compatibly', () => {
+    const baseTotals = {
+      prs_opened: 1,
+      prs_merged: 2,
+      prs_reviewed: 3,
+      issues_opened: 4,
+      discussions_opened: 0,
+      discussions_answered: 5,
+      total_additions: 100,
+      total_deletions: 20,
+    };
+    const base = {
+      login: 'alice',
+      siteName: 'OSDI',
+      totals: baseTotals,
+      roles: [],
+      firstSeenAt: Date.parse('2026-05-01T00:00:00.000Z'),
+      lastActiveAt: Date.parse('2026-05-02T00:00:00.000Z'),
+    };
+    const baseline = renderContributorCardSvg(base);
+    const omittedExplicitUndefined = renderContributorCardSvg({
+      ...base,
+      totals: {
+        ...baseTotals,
+        issues_replied: undefined,
+        community_replied: undefined,
+        discord_posts_opened: undefined,
+      },
+    });
+    expect(omittedExplicitUndefined).toBe(baseline);
+
+    const withReplies = renderContributorCardSvg({
+      ...base,
+      totals: {
+        ...baseTotals,
+        issues_replied: 6,
+        discord_posts_opened: 2,
+        community_replied: 9,
+      },
+    });
+    // Issues KPI/radar uses issues_opened (4) + issues_replied (6) = 10; Q&A uses max(community_replied 9, answered 5) = 9.
+    expect(withReplies).toContain('font-weight="800" fill="#000000">10</text>');
+    expect(withReplies).toContain('font-weight="800" fill="#000000">9</text>');
+    expect(withReplies).not.toBe(baseline);
+
+    const answeredWins = renderContributorCardSvg({
+      ...base,
+      totals: {
+        ...baseTotals,
+        community_replied: 2,
+      },
+    });
+    expect(answeredWins).toContain('font-weight="800" fill="#000000">5</text>');
+  });
+
   it('escapes all interpolated strings in the SVG card template', () => {
     const svg = renderContributorCardSvg({
       login: 'a<script>&"\'',

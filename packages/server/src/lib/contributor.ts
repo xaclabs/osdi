@@ -12,6 +12,9 @@ export interface ContributorOrgStats {
   issues_opened: number;
   discussions_opened: number;
   discussions_answered: number;
+  issues_replied: number;
+  discord_posts_opened: number;
+  community_replied: number;
   total_additions: number;
   total_deletions: number;
   first_seen_at: number;
@@ -39,6 +42,9 @@ interface StatsRow {
   issues_opened: number;
   discussions_opened: number;
   discussions_answered: number;
+  issues_replied: number;
+  discord_posts_opened: number;
+  community_replied: number;
   total_additions: number;
   total_deletions: number;
   first_seen_at: number;
@@ -54,6 +60,9 @@ function aggregateStatsRows(rows: StatsRow[]) {
     issues_opened: 0,
     discussions_opened: 0,
     discussions_answered: 0,
+    issues_replied: 0,
+    discord_posts_opened: 0,
+    community_replied: 0,
     total_additions: 0,
     total_deletions: 0,
   };
@@ -68,6 +77,9 @@ function aggregateStatsRows(rows: StatsRow[]) {
     totals.issues_opened += Number(row.issues_opened ?? 0);
     totals.discussions_opened += Number(row.discussions_opened ?? 0);
     totals.discussions_answered += Number(row.discussions_answered ?? 0);
+    totals.issues_replied += Number(row.issues_replied ?? 0);
+    totals.discord_posts_opened += Number(row.discord_posts_opened ?? 0);
+    totals.community_replied += Number(row.community_replied ?? 0);
     totals.total_additions += Number(row.total_additions ?? 0);
     totals.total_deletions += Number(row.total_deletions ?? 0);
     if (row.is_bot === 1) isBot = true;
@@ -236,8 +248,11 @@ export async function fetchContributorProfile(
     prs_merged: Number(row.prs_merged),
     prs_reviewed: Number(row.prs_reviewed),
     issues_opened: Number(row.issues_opened),
-    discussions_opened: Number(row.discussions_opened),
-    discussions_answered: Number(row.discussions_answered),
+    discussions_opened: Number(row.discussions_opened ?? 0),
+    discussions_answered: Number(row.discussions_answered ?? 0),
+    issues_replied: Number(row.issues_replied ?? 0),
+    discord_posts_opened: Number(row.discord_posts_opened ?? 0),
+    community_replied: Number(row.community_replied ?? 0),
     total_additions: Number(row.total_additions),
     total_deletions: Number(row.total_deletions),
     first_seen_at: Number(row.first_seen_at),

@@ -31,6 +31,8 @@ type ContributorDetailResponse struct {
 
 type ContributorOrg struct {
 	AvatarURL           *string `json:"avatar_url"`
+	CommunityReplied    int64   `json:"community_replied"`
+	DiscordPostsOpened  int64   `json:"discord_posts_opened"`
 	DiscussionsAnswered int64   `json:"discussions_answered"`
 	DiscussionsOpened   int64   `json:"discussions_opened"`
 	FirstSeenAt         int64   `json:"first_seen_at"`
@@ -38,6 +40,7 @@ type ContributorOrg struct {
 	GitHubOrg           string  `json:"github_org"`
 	IsBot               bool    `json:"is_bot"`
 	IssuesOpened        int64   `json:"issues_opened"`
+	IssuesReplied       int64   `json:"issues_replied"`
 	LastActiveAt        int64   `json:"last_active_at"`
 	PRsMerged           int64   `json:"prs_merged"`
 	PRsOpened           int64   `json:"prs_opened"`
@@ -63,10 +66,13 @@ type ContributorProofResponse struct {
 		PublicURL string `json:"public_url"`
 	} `json:"site"`
 	Stats struct {
+		CommunityReplied    int64 `json:"community_replied"`
+		DiscordPostsOpened  int64 `json:"discord_posts_opened"`
 		DiscussionsAnswered int64 `json:"discussions_answered"`
 		DiscussionsOpened   int64 `json:"discussions_opened"`
 		FirstSeenAt         int64 `json:"first_seen_at"`
 		IssuesOpened        int64 `json:"issues_opened"`
+		IssuesReplied       int64 `json:"issues_replied"`
 		LastActiveAt        int64 `json:"last_active_at"`
 		PRsMerged           int64 `json:"prs_merged"`
 		PRsOpened           int64 `json:"prs_opened"`
@@ -100,12 +106,15 @@ type ContributorRole struct {
 
 type ContributorSummary struct {
 	AvatarURL           *string  `json:"avatar_url"`
+	CommunityReplied    int64    `json:"community_replied"`
+	DiscordPostsOpened  int64    `json:"discord_posts_opened"`
 	DiscussionsAnswered int64    `json:"discussions_answered"`
 	DiscussionsOpened   int64    `json:"discussions_opened"`
 	FirstSeenAt         int64    `json:"first_seen_at"`
 	GitHubLogin         string   `json:"github_login"`
 	IsBot               bool     `json:"is_bot"`
 	IssuesOpened        int64    `json:"issues_opened"`
+	IssuesReplied       int64    `json:"issues_replied"`
 	LastActiveAt        int64    `json:"last_active_at"`
 	Orgs                []string `json:"orgs"`
 	PRsMerged           int64    `json:"prs_merged"`
@@ -116,9 +125,12 @@ type ContributorSummary struct {
 }
 
 type ContributorTotals struct {
+	CommunityReplied    int64 `json:"community_replied"`
+	DiscordPostsOpened  int64 `json:"discord_posts_opened"`
 	DiscussionsAnswered int64 `json:"discussions_answered"`
 	DiscussionsOpened   int64 `json:"discussions_opened"`
 	IssuesOpened        int64 `json:"issues_opened"`
+	IssuesReplied       int64 `json:"issues_replied"`
 	PRsMerged           int64 `json:"prs_merged"`
 	PRsOpened           int64 `json:"prs_opened"`
 	PRsReviewed         int64 `json:"prs_reviewed"`

@@ -340,6 +340,12 @@ export const ContributorSummarySchema = z
     issues_opened: z.number().int().describe('Issues opened'),
     discussions_opened: z.number().int().describe('Discussions opened'),
     discussions_answered: z.number().int().describe('Discussions answered'),
+    issues_replied: z.number().int().describe('Distinct GitHub issues replied to'),
+    discord_posts_opened: z.number().int().describe('Discord forum posts opened'),
+    community_replied: z
+      .number()
+      .int()
+      .describe('Distinct GitHub Discussions and Discord forum posts replied to'),
     total_additions: z.number().int().describe('Total lines added across merged pull requests'),
     total_deletions: z.number().int().describe('Total lines deleted across merged pull requests'),
     first_seen_at: z.number().int().describe('First activity timestamp in epoch milliseconds'),
@@ -372,6 +378,12 @@ export const ContributorTotalsSchema = z
     issues_opened: z.number().int().describe('Issues opened'),
     discussions_opened: z.number().int().describe('Discussions opened'),
     discussions_answered: z.number().int().describe('Discussions answered'),
+    issues_replied: z.number().int().describe('Distinct GitHub issues replied to'),
+    discord_posts_opened: z.number().int().describe('Discord forum posts opened'),
+    community_replied: z
+      .number()
+      .int()
+      .describe('Distinct GitHub Discussions and Discord forum posts replied to'),
     total_additions: z.number().int().describe('Total lines added across merged pull requests'),
     total_deletions: z.number().int().describe('Total lines deleted across merged pull requests'),
   })
@@ -389,6 +401,12 @@ export const ContributorOrgSchema = z
     issues_opened: z.number().int().describe('Issues opened in this org'),
     discussions_opened: z.number().int().describe('Discussions opened in this org'),
     discussions_answered: z.number().int().describe('Discussions answered in this org'),
+    issues_replied: z.number().int().describe('Distinct GitHub issues replied to in this org'),
+    discord_posts_opened: z.number().int().describe('Discord forum posts opened in this org'),
+    community_replied: z
+      .number()
+      .int()
+      .describe('Distinct GitHub Discussions and Discord forum posts replied to in this org'),
     total_additions: z.number().int().describe('Total lines added in this org'),
     total_deletions: z.number().int().describe('Total lines deleted in this org'),
     first_seen_at: z

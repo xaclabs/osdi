@@ -105,6 +105,21 @@ describe('D1 migration schema + SQLite FTS5 trigram triggers', () => {
     expect(ftsSql).toContain('trigram');
   });
 
+  it('applies 0001_init and 0002_contribution_replies cleanly on a fresh database', async () => {
+    const { d1, close } = createTestDb();
+    cleanups.push(close);
+    const columns = await d1
+      .prepare('PRAGMA table_info(contributor_stats)')
+      .all<{ name: string; notnull: number; dflt_value: string | null }>();
+    const byName = new Map((columns.results ?? []).map((column) => [column.name, column]));
+    for (const name of ['issues_replied', 'discord_posts_opened', 'community_replied']) {
+      const column = byName.get(name);
+      expect(column, `missing contributor_stats.${name}`).toBeTruthy();
+      expect(column?.notnull).toBe(1);
+      expect(column?.dflt_value).toBe('0');
+    }
+  });
+
   it('keeps external-content FTS5 trigram indexes synchronized via triggers', async () => {
     const { d1, close } = createTestDb();
     cleanups.push(close);

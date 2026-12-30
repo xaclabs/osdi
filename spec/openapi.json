@@ -1181,6 +1181,18 @@
             "type": "integer",
             "description": "Discussions answered"
           },
+          "issues_replied": {
+            "type": "integer",
+            "description": "Distinct GitHub issues replied to"
+          },
+          "discord_posts_opened": {
+            "type": "integer",
+            "description": "Discord forum posts opened"
+          },
+          "community_replied": {
+            "type": "integer",
+            "description": "Distinct GitHub Discussions and Discord forum posts replied to"
+          },
           "total_additions": {
             "type": "integer",
             "description": "Total lines added across merged pull requests"
@@ -1215,6 +1227,9 @@
           "issues_opened",
           "discussions_opened",
           "discussions_answered",
+          "issues_replied",
+          "discord_posts_opened",
+          "community_replied",
           "total_additions",
           "total_deletions",
           "first_seen_at",
@@ -1341,6 +1356,18 @@
             "type": "integer",
             "description": "Discussions answered"
           },
+          "issues_replied": {
+            "type": "integer",
+            "description": "Distinct GitHub issues replied to"
+          },
+          "discord_posts_opened": {
+            "type": "integer",
+            "description": "Discord forum posts opened"
+          },
+          "community_replied": {
+            "type": "integer",
+            "description": "Distinct GitHub Discussions and Discord forum posts replied to"
+          },
           "total_additions": {
             "type": "integer",
             "description": "Total lines added across merged pull requests"
@@ -1357,6 +1384,9 @@
           "issues_opened",
           "discussions_opened",
           "discussions_answered",
+          "issues_replied",
+          "discord_posts_opened",
+          "community_replied",
           "total_additions",
           "total_deletions"
         ]
@@ -1407,6 +1437,18 @@
             "type": "integer",
             "description": "Discussions answered in this org"
           },
+          "issues_replied": {
+            "type": "integer",
+            "description": "Distinct GitHub issues replied to in this org"
+          },
+          "discord_posts_opened": {
+            "type": "integer",
+            "description": "Discord forum posts opened in this org"
+          },
+          "community_replied": {
+            "type": "integer",
+            "description": "Distinct GitHub Discussions and Discord forum posts replied to in this org"
+          },
           "total_additions": {
             "type": "integer",
             "description": "Total lines added in this org"
@@ -1446,6 +1488,9 @@
           "issues_opened",
           "discussions_opened",
           "discussions_answered",
+          "issues_replied",
+          "discord_posts_opened",
+          "community_replied",
           "total_additions",
           "total_deletions",
           "first_seen_at",

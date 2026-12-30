@@ -64,6 +64,9 @@ describe('Cron P1 Discord Forum incremental sync', () => {
       }
       const headers = new Headers(init?.headers);
       calls.push({ url, method: init?.method ?? 'GET', auth: headers.get('authorization') });
+      if (url === 'https://discord.com/api/v10/guilds/900/roles') {
+        return json([{ id: '900', permissions: '1024' }]);
+      }
       if (url === 'https://discord.com/api/v10/guilds/900/threads/active') {
         return json({ threads: [activeThread] });
       }
@@ -74,6 +77,7 @@ describe('Cron P1 Discord Forum incremental sync', () => {
       if (url === 'https://discord.com/api/v10/channels/200') {
         return json({
           id: '200',
+          type: 15,
           available_tags: [
             { id: '10', name: 'Bug' },
             { id: '20', name: 'Feature' },
@@ -177,6 +181,9 @@ describe('Cron P1 Discord Forum incremental sync', () => {
       if (url.startsWith('https://api.github.com/repos/') && url.endsWith('/.osdi/commits/main')) {
         return new Response(null, { status: 304 });
       }
+      if (url === 'https://discord.com/api/v10/guilds/900/roles') {
+        return json([{ id: '900', permissions: '1024' }]);
+      }
       if (url === 'https://discord.com/api/v10/guilds/900/threads/active') {
         return json({
           threads: [
@@ -204,7 +211,7 @@ describe('Cron P1 Discord Forum incremental sync', () => {
         ]);
       }
       if (url === 'https://discord.com/api/v10/channels/200') {
-        return json({ id: '200', available_tags: [] });
+        return json({ id: '200', type: 15, available_tags: [] });
       }
       if (url.startsWith('https://discord.com/api/v10/channels/200/threads/archived/public')) {
         return json({ threads: [] });
@@ -244,11 +251,14 @@ describe('Cron P1 Discord Forum incremental sync', () => {
       if (url.startsWith('https://api.github.com/repos/') && url.endsWith('/.osdi/commits/main')) {
         return new Response(null, { status: 304 });
       }
+      if (url === 'https://discord.com/api/v10/guilds/900/roles') {
+        return json([{ id: '900', permissions: '1024' }]);
+      }
       if (url === 'https://discord.com/api/v10/guilds/900/threads/active') {
         return json({ threads: [] });
       }
       if (url === 'https://discord.com/api/v10/channels/200') {
-        return json({ id: '200', available_tags: [{ id: '10', name: 'Bug' }] });
+        return json({ id: '200', type: 15, available_tags: [{ id: '10', name: 'Bug' }] });
       }
       if (url.startsWith('https://discord.com/api/v10/channels/200/threads/archived/public')) {
         return json({
@@ -317,11 +327,11 @@ describe('Cron P1 Discord Forum incremental sync', () => {
       if (url.startsWith('https://api.github.com/repos/') && url.endsWith('/.osdi/commits/main')) {
         return new Response(null, { status: 304 });
       }
+      if (url === 'https://discord.com/api/v10/guilds/900/roles') {
+        return json([{ id: '900', permissions: '1024' }]);
+      }
       if (url === 'https://discord.com/api/v10/guilds/900/threads/active') {
         return json({ threads: [activeThread] });
-      }
-      if (url === 'https://discord.com/api/v10/channels/4000/messages?limit=100') {
-        return json(replies);
       }
       if (url === 'https://discord.com/api/v10/channels/4000/messages/4000') {
         directOpeningCalls.push(url);
@@ -332,8 +342,12 @@ describe('Cron P1 Discord Forum incremental sync', () => {
           author: { username: 'alice' },
         });
       }
+      if (url.startsWith('https://discord.com/api/v10/channels/4000/messages')) {
+        if (url.includes('after=')) return json([]);
+        return json(replies);
+      }
       if (url === 'https://discord.com/api/v10/channels/200') {
-        return json({ id: '200', available_tags: [] });
+        return json({ id: '200', type: 15, available_tags: [] });
       }
       if (url.startsWith('https://discord.com/api/v10/channels/200/threads/archived/public')) {
         return json({ threads: [] });
@@ -377,10 +391,13 @@ describe('Cron P1 Discord Forum incremental sync', () => {
       if (url.startsWith('https://api.github.com/repos/') && url.endsWith('/.osdi/commits/main')) {
         return new Response(null, { status: 304 });
       }
+      if (url === 'https://discord.com/api/v10/guilds/900/roles') {
+        return json([{ id: '900', permissions: '1024' }]);
+      }
       if (url === 'https://discord.com/api/v10/guilds/900/threads/active')
         return json({ threads: [] });
       if (url === 'https://discord.com/api/v10/channels/200') {
-        return json({ id: '200', available_tags: [] });
+        return json({ id: '200', type: 15, available_tags: [] });
       }
       if (url.startsWith('https://discord.com/api/v10/channels/200/threads/archived/public')) {
         return json({
@@ -443,6 +460,9 @@ describe('Cron P1 Discord Forum incremental sync', () => {
       if (url.startsWith('https://api.github.com/repos/') && url.endsWith('/.osdi/commits/main')) {
         return new Response(null, { status: 304 });
       }
+      if (url === 'https://discord.com/api/v10/guilds/900/roles') {
+        return json([{ id: '900', permissions: '1024' }]);
+      }
       if (url === 'https://discord.com/api/v10/guilds/900/threads/active') {
         return json({ threads: activeThreads });
       }
@@ -485,7 +505,7 @@ describe('Cron P1 Discord Forum incremental sync', () => {
         ]);
       }
       if (url === 'https://discord.com/api/v10/channels/200') {
-        return json({ id: '200', available_tags: [] });
+        return json({ id: '200', type: 15, available_tags: [] });
       }
       if (url.startsWith('https://discord.com/api/v10/channels/200/threads/archived/public')) {
         return json({ threads: [] });
